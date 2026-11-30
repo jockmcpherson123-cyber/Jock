@@ -166,7 +166,7 @@ export default function GreensToday({ ctx, courseId, manage, user, activeImagery
     return (
       <div>
         {manage && <div className="flex justify-end mb-3"><button onClick={() => setAddOpen(true)} className="inline-flex items-center gap-1.5 font-body text-[12px] font-bold px-3 py-2 rounded-xl text-white" style={{ backgroundColor: FOREST }}><Upload size={14} /> Add readings</button></div>}
-        {addOpen && <AddReadings ctx={ctx} courseId={courseId} greens={greens} onClose={() => setAddOpen(false)} onDone={() => { setAddOpen(false); load() }} />}
+        {addOpen && <AddReadings ctx={ctx} courseId={courseId} greens={greens} aerial={aerial} georef={activeImagery} onClose={() => setAddOpen(false)} onDone={() => { setAddOpen(false); load() }} />}
         <div className="rounded-2xl border border-dashed p-8 text-center" style={{ borderColor: HAIR }}><p className="font-body text-[13px]" style={{ color: INK_2 }}>Draw your greens on the <b>Map</b> tab first.</p></div>
       </div>
     )
@@ -243,7 +243,7 @@ export default function GreensToday({ ctx, courseId, manage, user, activeImagery
         </div>
         {manage && <button onClick={() => setAddOpen(true)} className="inline-flex items-center gap-1.5 font-body text-[12px] font-bold px-3 py-2 rounded-xl text-white" style={{ backgroundColor: FOREST }}><Upload size={14} /> Add readings</button>}
       </div>
-      {addOpen && <AddReadings ctx={ctx} courseId={courseId} greens={greens} onClose={() => setAddOpen(false)} onDone={() => { setAddOpen(false); load() }} />}
+      {addOpen && <AddReadings ctx={ctx} courseId={courseId} greens={greens} aerial={aerial} georef={activeImagery} onClose={() => setAddOpen(false)} onDone={() => { setAddOpen(false); load() }} />}
 
       {/* Green buttons */}
       <div className="flex flex-wrap gap-1.5 mb-4" style={staleDate ? { opacity: 0.85 } : undefined}>
@@ -514,7 +514,7 @@ const Mini = ({ label, v, warn }) => (
 // type a %VWC for each test spot (temp/salinity optional), optionally capture the
 // phone's GPS per spot, and it writes to the same moisture tables a DEACON import
 // does — so both build the same heatmap.
-function ManualReadings({ ctx, courseId, greens, onDone }) {
+function ManualReadings({ ctx, courseId, greens, onDone, aerial, georef }) {
   const [greenId, setGreenId] = useState(greens[0]?.id || '')
   const [date, setDate] = useState(todayISO())
   const [time, setTime] = useState(() => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` })
@@ -639,7 +639,7 @@ function ManualReadings({ ctx, courseId, greens, onDone }) {
       {showMap && green?.ring?.length >= 3 && (
         <div className="mb-3">
           <p className="font-body text-[11px] mb-1.5" style={{ color: INK_2 }}>Tap the green to drop <b>Spot {activeSpot + 1}</b>. It moves to the next spot each tap.</p>
-          <GreenTapMap green={green} spots={spots} activeSpot={activeSpot} onPlace={placeOnMap} />
+          <GreenTapMap green={green} spots={spots} activeSpot={activeSpot} onPlace={placeOnMap} aerial={aerial} georef={georef} />
           <div className="flex flex-wrap gap-1 mt-2">
             {spots.map((s, i) => (
               <button key={i} type="button" onClick={() => setActiveSpot(i)} className="font-body text-[11px] font-bold w-7 h-7 rounded-full flex items-center justify-center" style={i === activeSpot ? { backgroundColor: FOREST, color: 'white' } : s.lat != null ? { backgroundColor: FERN, color: 'white' } : { border: `1px solid ${HAIR}`, color: INK_2 }}>{i + 1}</button>
@@ -669,11 +669,15 @@ function ManualReadings({ ctx, courseId, greens, onDone }) {
   )
 }
 
-// A plain outline of the green (no aerial) that the crew taps to drop a reading
-// spot. The ring is projected to EPSG:3857 so the shape keeps its true aspect;
-// a tap is inverted back to lon/lat. Placed spots draw as numbered dots.
-function GreenTapMap({ green, spots, activeSpot, onPlace }) {
+// The green the crew taps to drop a reading spot. The club's aerial is laid
+// behind the outline (clipped to the ring) when one is uploaded, so the real
+// green is visible while placing spots; without an aerial it falls back to a
+// plain fill. The ring is projected to EPSG:3857 so the shape keeps its true
+// aspect — and lonLatToPixel is a plain affine in 3857, so the aerial crop
+// lines up exactly with the tap coordinates. A tap is inverted back to lon/lat.
+function GreenTapMap({ green, spots, activeSpot, onPlace, aerial, georef }) {
   const wrapRef = useRef(null)
+  const bgRef = useRef(null)
   const W = 320
   const proj = useMemo(() => {
     const ring = green.ring.map(([lon, lat]) => lonLatTo3857(lon, lat))
@@ -693,6 +697,30 @@ function GreenTapMap({ green, spots, activeSpot, onPlace }) {
   const pts = proj.ring.map((p) => proj.toPx(p[0], p[1]))
   const dPath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ') + ' Z'
 
+  // Paint the aerial behind the outline, clipped to the green. lonLatToPixel is
+  // linear and axis-aligned in EPSG:3857 (col=(x−ulX)/pxSizeX), so the canvas
+  // corners → 3857 (toMerc) → pixel give a plain source crop that matches toPx.
+  const H = proj.H
+  const haveGeoref = !!(aerial && georef && georef.ulX != null && georef.pxSizeX)
+  useEffect(() => {
+    const cv = bgRef.current
+    if (!cv) return
+    cv.width = W; cv.height = H
+    const ctx = cv.getContext('2d')
+    ctx.clearRect(0, 0, W, H)
+    ctx.fillStyle = '#E4EEE2'; ctx.fillRect(0, 0, W, H)
+    if (!haveGeoref) return
+    const path = new Path2D()
+    pts.forEach((p, i) => { if (i === 0) path.moveTo(p.x, p.y); else path.lineTo(p.x, p.y) })
+    path.closePath()
+    const c0 = proj.toMerc(0, 0), c1 = proj.toMerc(W, H)
+    const colA = (c0.x - georef.ulX) / georef.pxSizeX, colB = (c1.x - georef.ulX) / georef.pxSizeX
+    const rowA = (c0.y - georef.ulY) / georef.pxSizeY, rowB = (c1.y - georef.ulY) / georef.pxSizeY
+    const col0 = Math.min(colA, colB), row0 = Math.min(rowA, rowB)
+    const cw = Math.abs(colB - colA), ch = Math.abs(rowB - rowA)
+    try { ctx.save(); ctx.clip(path); ctx.drawImage(aerial, col0, row0, cw, ch, 0, 0, W, H); ctx.restore() } catch { /* tainted/CORS — keep the plain fill */ }
+  }, [green.id, aerial, georef, haveGeoref, H])
+
   const handleTap = (e) => {
     const rect = wrapRef.current.getBoundingClientRect()
     const src = e.touches?.[0] || e.changedTouches?.[0] || e
@@ -704,9 +732,10 @@ function GreenTapMap({ green, spots, activeSpot, onPlace }) {
   }
 
   return (
-    <div ref={wrapRef} className="rounded-xl overflow-hidden select-none" style={{ border: `1px solid ${HAIR}`, backgroundColor: PAPER, touchAction: 'manipulation', maxWidth: W }}>
-      <svg viewBox={`0 0 ${W} ${proj.H}`} width="100%" style={{ display: 'block', cursor: 'crosshair' }} onClick={handleTap}>
-        <path d={dPath} fill="#E4EEE2" stroke={FOREST} strokeWidth="2" />
+    <div ref={wrapRef} className="rounded-xl overflow-hidden select-none relative" style={{ border: `1px solid ${HAIR}`, backgroundColor: PAPER, touchAction: 'manipulation', maxWidth: W }}>
+      <canvas ref={bgRef} className="absolute inset-0 w-full h-full" style={{ display: 'block' }} />
+      <svg viewBox={`0 0 ${W} ${proj.H}`} width="100%" className="relative" style={{ display: 'block', cursor: 'crosshair' }} onClick={handleTap}>
+        <path d={dPath} fill={haveGeoref ? 'rgba(0,0,0,0)' : '#E4EEE2'} stroke={FOREST} strokeWidth="2" />
         {spots.map((s, i) => {
           if (s.lat == null || s.lon == null) return null
           const [mx, my] = lonLatTo3857(s.lon, s.lat)
@@ -724,7 +753,7 @@ function GreenTapMap({ green, spots, activeSpot, onPlace }) {
   )
 }
 
-export function AddReadings({ ctx, courseId, greens, onClose, onDone }) {
+export function AddReadings({ ctx, courseId, greens, onClose, onDone, aerial, georef }) {
   const [mode, setMode] = useState('manual')
   const [stage, setStage] = useState('file')
   const [fileName, setFileName] = useState('')
@@ -788,7 +817,7 @@ export function AddReadings({ ctx, courseId, greens, onClose, onDone }) {
           ))}
         </div>
         {error && <div className="mb-3 rounded-xl px-3 py-2 font-body text-[12px]" style={{ backgroundColor: '#F6E5E2', color: RED }}>{error}</div>}
-        {mode === 'manual' && <ManualReadings ctx={ctx} courseId={courseId} greens={greens} onDone={onDone} />}
+        {mode === 'manual' && <ManualReadings ctx={ctx} courseId={courseId} greens={greens} aerial={aerial} georef={georef} onDone={onDone} />}
         {mode === 'file' && stage === 'file' && (
           <label className="block rounded-2xl border-2 border-dashed p-8 text-center cursor-pointer" style={{ borderColor: HAIR, color: FERN }}><Upload size={22} className="inline" /><p className="font-body text-[13px] font-bold mt-1">Choose a DEACON CSV or Excel file</p><input type="file" accept=".csv,.xlsx,.xls" className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} /></label>
         )}
