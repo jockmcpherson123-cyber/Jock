@@ -4051,6 +4051,30 @@ function SheetEditor({ sheet, onSave, onCancel, saving, products, areas, operato
             <div>
               <FieldLabel>Date</FieldLabel>
               <input type="date" value={s.date} onChange={(e) => update({ date: e.target.value })} className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-body" />
+              {(() => {
+                // Rough is sprayed on Mondays (lightest play) and not twice in one
+                // week. Warn — never block — when a rough sheet breaks either rule.
+                if (soilSection(s.area) !== 'Rough' || !s.date) return null
+                let dow = null
+                try { dow = new Date(s.date + 'T00:00:00').getDay() } catch { dow = null }
+                const notMonday = dow != null && dow !== 1
+                // Monday of this date's week → the Mon–Sun window.
+                let weekMsg = null
+                try {
+                  const d = new Date(s.date + 'T00:00:00')
+                  const monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+                  const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6)
+                  const inWeek = (iso) => { try { const x = new Date(iso + 'T00:00:00'); return x >= monday && x <= sunday } catch { return false } }
+                  const clash = (sheets || []).filter((o) => o.id !== s.id && soilSection(o.area) === 'Rough' && o.date && inWeek(o.date))
+                  if (clash.length) weekMsg = `Another rough spray is already set this week (${clash.map((o) => `${o.area} ${fmtDate(o.date)}`).slice(0, 2).join(', ')}).`
+                } catch { /* ignore */ }
+                if (!notMonday && !weekMsg) return null
+                return (
+                  <p className="font-body text-[11px] font-semibold mt-1.5 rounded-lg px-2.5 py-1.5" style={{ color: '#92660D', backgroundColor: '#FFFBEB', border: '1px solid #FDE68A' }}>
+                    ⚠ {notMonday ? 'Rough is usually sprayed on a Monday. ' : ''}{weekMsg || ''}
+                  </p>
+                )
+              })()}
             </div>
             <div>
               <FieldLabel>Operator</FieldLabel>
