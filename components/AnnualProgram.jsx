@@ -368,7 +368,7 @@ function typeColor(type) {
 // accident); library cells (case size, oz/case, cost/case) edit the product for
 // every row; totals recompute live from the same calculator the plan uses. Rows
 // tied to an already-sprayed sheet are locked.
-function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCommit, onCommitProduct, requestConfirm, saved = {} }) {
+function ProgramGrid({ apps = [], spares = [], products = [], areas = {}, year, areaName, doneSheetIds, onCommit, onCommitProduct, requestConfirm, saved = {} }) {
   const [draft, setDraft] = useState({})
   const touchedRef = useRef(new Set()) // cell groups the user actually typed in
   const skipRef = useRef(new Set())    // cells whose next blur must NOT commit (Esc)
@@ -529,29 +529,110 @@ function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCom
   if (apps.length === 0) return <div className="bg-white rounded-2xl border border-black/5 p-8 text-center text-slate-400 font-body text-sm">No planned sprays to show.</div>
 
   let rowIdx = 0 // running index across product rows (for Enter/↑↓ navigation)
+  const NCOLS = 17 // columns after dropping the narrow Notes column
+
+  // One product row — shared by the dated day groups and the EXTRA (spare) rows.
+  const renderProductRow = (a) => {
+    const c = calc(a)
+    const locked = a.linkedSheetId && doneSheetIds?.has(a.linkedSheetId)
+    const rowBg = locked ? '#F6F7F6' : 'white'
+    const row = rowIdx++
+    const skipped = (a.tanks === 0 || a.tanks === '0')
+    const libCell = cell + ' text-right'
+    const libStyle = { background: '#FBF7EA' }
+    // Fill the whole row with its type colour, like the plan spreadsheet
+    // (one source — lib/typeColors). No colour = today's look.
+    const tc = typeColorOf(c.prod?.type || a.type)
+    const ink = tc ? tc.text : undefined
+    const faint = tc ? tc.text : '#64748B'
+    return (
+      <tr key={a.id} style={{ borderTop: '1px solid #EEF1EE', background: tc ? tc.bg : rowBg, opacity: locked ? 0.7 : 1 }}>
+        <td className={td + ' text-left'} style={{ ...stick(0), background: tc ? tc.bg : rowBg, minWidth: 160 }}>
+          <span className="font-semibold flex items-center gap-1 truncate" style={{ color: tc ? tc.text : '#1e293b' }} title={a.product}>{locked && <span title="Linked to a sprayed sheet — locked">🔒</span>}{a.product}{skipped && <span className="font-body text-[8px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: 'rgba(255,255,255,0.72)', color: '#64748B' }}>SKIPPED</span>}{saved[a.id] && <span className="font-body text-[9px] font-bold" style={{ color: tc ? tc.text : FERN }}>Saved ✓</span>}</span>
+        </td>
+        <td className={td}><input disabled={locked} data-gcol="target" data-grow={row} value={g(a, 'target', a.target || '')} onChange={(e) => setD(a, 'target', e.target.value)} onBlur={(e) => commitField(a, 'target', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'target', row)} className={cell + ' text-left'} style={{ width: 90 }} placeholder="—" /></td>
+        <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="rateOzM" data-grow={row} value={g(a, 'rateOzM', c.rateM != null ? r2(c.rateM) : '')} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, [K(a.id, 'rateOzM')]: v, [K(a.id, 'rateOzA')]: v === '' ? '' : String(ozA(v)) })); touchedRef.current.add(K(a.id, 'rate')) }} onBlur={() => commitRate(a)} onKeyDown={(e) => handleKey(e, a, 'rateOzM', row)} className={cell} style={{ width: 56, borderColor: GOLD }} /></td>
+        <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="rateOzA" data-grow={row} value={g(a, 'rateOzA', c.rateM != null ? ozA(c.rateM) : '')} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, [K(a.id, 'rateOzA')]: v, [K(a.id, 'rateOzM')]: v === '' ? '' : String(r3(Number(v) / 43.56)) })); touchedRef.current.add(K(a.id, 'rate')) }} onBlur={() => commitRate(a)} onKeyDown={(e) => handleKey(e, a, 'rateOzA', row)} className={cell} style={{ width: 56 }} /></td>
+        <td className={td}>{(() => { const txt = labelText(c.prod); if (!txt && !c.label) return <span style={{ color: tc ? tc.text : '#cbd5e1' }}>—</span>; return <span className="font-body text-[10px]" style={{ color: ink }}>{txt}{c.label && <span className="font-bold ml-1 px-1 rounded" style={{ backgroundColor: 'rgba(255,255,255,0.88)', color: c.label === 'over' ? '#B91C1C' : '#B07A16' }}>{c.label === 'over' ? 'OVER' : 'UNDER'}</span>}</span> })()}</td>
+        <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="sqft" data-grow={row} value={g(a, 'sqftPerTankOverride', c.effSqft || '')} onChange={(e) => setD(a, 'sqftPerTankOverride', e.target.value)} onBlur={(e) => commitField(a, 'sqftPerTankOverride', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'sqft', row)} className={cell} style={{ width: 72, color: c.override ? FOREST : '#94A3B8' }} title={c.override ? 'Row override' : 'Area default — type to override'} /></td>
+        <td className={td + ' grid-moreonly'} style={{ color: faint }} title="Per-tank area × tanks — the whole area this spray covers">{c.totalArea != null ? Math.round(c.totalArea).toLocaleString() : '—'}</td>
+        <td className={td}>
+          {c.courseTanks ? (
+            <span className="font-body text-[10px] font-semibold" style={{ color: ink || FOREST }} title="Per-course tanks — edit in Settings → Areas. One sheet per course.">{Object.entries(c.courseTanks).map(([cn, t]) => `${String(cn).slice(0, 4)} ${t}`).join(' · ')}<span className="block text-[8px]" style={{ color: faint }}>= {c.tanks} total</span></span>
+          ) : (
+            <>
+              <input disabled={locked} inputMode="decimal" data-gcol="tanks" data-grow={row} value={g(a, 'tanks', a.tanks ?? c.tanks)} onChange={(e) => setD(a, 'tanks', e.target.value)} onBlur={(e) => commitField(a, 'tanks', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'tanks', row)} className={cell} style={{ width: 48 }} title={c.partialGal > 0 ? `${Math.floor(c.tanks)} full + 1 partial (${c.partialGal} gal)` : ''} />
+              {c.partialGal > 0 && <span className="font-body text-[8px] block grid-moreonly" style={{ color: tc ? tc.text : '#B07A16' }} title={`${Math.floor(c.tanks)} full + 1 partial (${c.partialGal} gal)`}>+{c.partialGal} gal</span>}
+            </>
+          )}
+        </td>
+        <td className={td} style={{ color: ink }}>{c.ozPerTank != null ? round1(c.ozPerTank).toLocaleString() : '—'}</td>
+        <td className={td} style={{ color: faint }}>{galOz(c.ozPerTank, c.dry)}</td>
+        <td className={td} style={{ color: ink }}>{c.totalOz != null ? round1(c.totalOz).toLocaleString() : '—'}</td>
+        <td className={td} style={{ color: faint }}>{galOz(c.totalOz, c.dry)}</td>
+        <td className={td} style={{ color: ink }}>{c.cases != null ? c.cases.toFixed(2) : '—'}</td>
+        <td className={td} style={libStyle}><input disabled={locked} title="Changes this product everywhere" data-gcol="caseSize" data-grow={row} value={g(a, 'caseSize', c.prod.caseSize || '')} onChange={(e) => setD(a, 'caseSize', e.target.value)} onBlur={(e) => commitLib(a, 'caseSize', e.target.value, 'case size')} onKeyDown={(e) => handleKey(e, a, 'caseSize', row)} className={libCell + ' text-left'} style={{ width: 72 }} placeholder="—" /></td>
+        <td className={td} style={libStyle}><input disabled={locked} inputMode="decimal" title="Changes this product everywhere" data-gcol="ozPerCase" data-grow={row} value={g(a, 'ozPerCase', c.ozPerCase ?? '')} onChange={(e) => setD(a, 'ozPerCase', e.target.value)} onBlur={(e) => commitLib(a, 'ozPerCase', e.target.value, 'oz/case')} onKeyDown={(e) => handleKey(e, a, 'ozPerCase', row)} className={libCell} style={{ width: 54 }} placeholder="—" /></td>
+        <td className={td} style={libStyle}><input disabled={locked} inputMode="decimal" title="Changes this product everywhere" data-gcol="costPerCase" data-grow={row} value={g(a, 'costPerCase', c.costPerCase ?? '')} onChange={(e) => setD(a, 'costPerCase', e.target.value)} onBlur={(e) => commitLib(a, 'costPerCase', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'costPerCase', row)} className={libCell} style={{ width: 64 }} placeholder="—" /></td>
+        <td className={td} style={{ color: ink }}>{c.totalCost != null ? `$${c.totalCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}</td>
+      </tr>
+    )
+  }
+
+  // The area's EXTRA (spare) rows: one EXTRA banner, then every spare product
+  // row, grouped by spare so a multi-product spare reads together.
+  const spareRows = () => {
+    const bySpare = {}
+    spares.forEach((s) => { const k = s.spareGroup || s.id; (bySpare[k] = bySpare[k] || []).push(s) })
+    const out = [
+      <tr key="extra:h" style={{ background: '#FBF1DD' }}>
+        <td colSpan={NCOLS} className="px-2 py-1.5" style={{ borderTop: '2px solid #E7D6AE' }}>
+          <span className="font-body text-[11px] font-extrabold uppercase tracking-wide" style={{ color: '#92660D' }}>EXTRA — spares (ordered up front, not on the calendar)</span>
+        </td>
+      </tr>,
+    ]
+    Object.values(bySpare).forEach((items, gi) => {
+      out.push(
+        <tr key={'extra:lbl:' + gi}>
+          <td colSpan={NCOLS} className="px-2 py-0.5" style={{ background: '#FFFDF6' }}>
+            <span className="font-body text-[9px] font-extrabold uppercase tracking-wide" style={{ color: '#92660D' }}>EXTRA</span>
+            <span className="font-body text-[11px] font-bold ml-2" style={{ color: FOREST }}>{items[0]?.spareTitle || 'Spare'}</span>
+          </td>
+        </tr>
+      )
+      items.forEach((s) => out.push(renderProductRow(s)))
+    })
+    return out
+  }
+  const thTop = { position: 'sticky', top: 0, zIndex: 3, background: '#F4F7F4' } // frozen header row
+  const thStick = { ...stick(0), top: 0, zIndex: 4, background: '#F4F7F4' } // frozen header + first column corner
   return (
-    <div className="bg-white rounded-2xl border border-black/5 shadow-sm overflow-x-auto">
+    <div className="bg-white rounded-2xl border border-black/5 shadow-sm overflow-x-auto grid-print-area">
+      {(year || areaName) && (
+        <div className="px-3 pt-3 pb-1 grid-area-title">
+          <h3 className="font-display text-xl font-extrabold" style={{ color: FOREST }}>{[year, areaName].filter(Boolean).join(' ')}</h3>
+        </div>
+      )}
       <table className="w-full border-collapse" style={{ minWidth: 1340 }}>
         <thead>
           <tr style={{ background: '#F4F7F4' }}>
-            <th className={th} style={stick(0)}>Product</th>
-            <th className={th}>For</th>
-            <th className={th}>Rate oz/M</th>
-            <th className={th}>Rate oz/A</th>
-            <th className={th}>Label</th>
-            <th className={th}>Area/tank</th>
-            <th className={th}>Total area</th>
-            <th className={th}>#Tanks</th>
-            <th className={th}>oz/Tank</th>
-            <th className={th}>Amount/tank</th>
-            <th className={th}>Total oz</th>
-            <th className={th}>Total product</th>
-            <th className={th}>Cases</th>
-            <th className={th}>Case size <span style={{ color: FERN }}>·Lib</span></th>
-            <th className={th}>Oz/case <span style={{ color: FERN }}>·Lib</span></th>
-            <th className={th}>Cost/case <span style={{ color: FERN }}>·Lib</span></th>
-            <th className={th}>Total cost</th>
-            <th className={th}>Notes</th>
+            <th className={th} style={{ ...thStick, background: '#F4F7F4' }}>Chemical Applied</th>
+            <th className={th} style={thTop}>For</th>
+            <th className={th} style={thTop}>Rate oz/M</th>
+            <th className={th} style={thTop}>Rate oz/A</th>
+            <th className={th} style={thTop}>Label</th>
+            <th className={th} style={thTop}>Area/tank</th>
+            <th className={th + ' grid-moreonly'} style={thTop}>Total area</th>
+            <th className={th} style={thTop}>#Tanks</th>
+            <th className={th} style={thTop}>oz/Tank</th>
+            <th className={th} style={thTop}>Amount/tank</th>
+            <th className={th} style={thTop}>Total oz</th>
+            <th className={th} style={thTop}>Total product</th>
+            <th className={th} style={thTop}>Cases</th>
+            <th className={th} style={thTop}>Case size <span style={{ color: FERN }}>·Lib</span></th>
+            <th className={th} style={thTop}>Oz/case <span style={{ color: FERN }}>·Lib</span></th>
+            <th className={th} style={thTop}>Cost/case <span style={{ color: FERN }}>·Lib</span></th>
+            <th className={th} style={thTop}>Total cost</th>
           </tr>
         </thead>
         <tbody>
@@ -562,7 +643,7 @@ function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCom
               const waterIn = grp.items.some((i) => i.waterIn)
               return (
             <tr key={grp.key + ':h'} style={{ background: waterIn ? '#DCF2FB' : '#EAF2EC' }}>
-              <td colSpan={18} className="px-2 py-1.5" style={{ borderTop: '2px solid #D3DCD2' }}>
+              <td colSpan={NCOLS} className="px-2 py-1.5" style={{ borderTop: '2px solid #D3DCD2' }}>
                 <div style={{ position: 'sticky', left: 8, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                   <input type="date" key={grp.key + ':' + (grp.date || '')} defaultValue={grp.date || ''} onBlur={(e) => commitGroupDate(grp.items, e.target.value)} className="border rounded px-1.5 py-1 text-[11px] font-body font-bold" style={{ width: 132, backgroundColor: waterIn ? '#00B0F0' : 'white', color: waterIn ? 'white' : '#1e293b', borderColor: waterIn ? '#00B0F0' : '#e2e8f0' }} title="Move this whole tank mix to a date" />
                   <span className="font-body text-[13px] font-extrabold" style={{ color: FOREST }}>{grp.area || '—'}</span>
@@ -572,56 +653,50 @@ function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCom
               </td>
             </tr>
               ) })(),
-            ...grp.items.map((a) => {
-              const c = calc(a)
-              const locked = a.linkedSheetId && doneSheetIds?.has(a.linkedSheetId)
-              const rowBg = locked ? '#F6F7F6' : 'white'
-              const row = rowIdx++
-              const skipped = (a.tanks === 0 || a.tanks === '0')
-              const libCell = cell + ' text-right'
-              const libStyle = { background: '#FBF7EA' }
-              // Fill the product-name cell with its type colour, like the plan
-              // spreadsheet (one source — lib/typeColors). No colour = today's look.
-              const tc = typeColorOf(c.prod?.type || a.type)
-              const ink = tc ? tc.text : undefined
-              const faint = tc ? tc.text : '#64748B'
+            ...grp.items.map(renderProductRow),
+            // The day's note on its own full-width italic line, under its products.
+            (() => {
+              const lead = grp.items[0]
+              const noteTc = typeColorOf(lead?.type)
               return (
-                <tr key={a.id} style={{ borderTop: '1px solid #EEF1EE', background: tc ? tc.bg : rowBg, opacity: locked ? 0.7 : 1 }}>
-                  <td className={td + ' text-left'} style={{ ...stick(0), background: tc ? tc.bg : rowBg, minWidth: 160 }}>
-                    <span className="font-semibold flex items-center gap-1 truncate" style={{ color: tc ? tc.text : '#1e293b' }} title={a.product}>{locked && <span title="Linked to a sprayed sheet — locked">🔒</span>}{a.product}{skipped && <span className="font-body text-[8px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: 'rgba(255,255,255,0.72)', color: '#64748B' }}>SKIPPED</span>}{saved[a.id] && <span className="font-body text-[9px] font-bold" style={{ color: tc ? tc.text : FERN }}>Saved ✓</span>}</span>
+                <tr key={grp.key + ':note'}>
+                  <td colSpan={NCOLS} className="px-2 py-0.5" style={{ background: noteTc ? `${noteTc.bg}22` : '#FCFCFB', borderTop: 'none' }}>
+                    <input disabled={lead?.linkedSheetId && doneSheetIds?.has(lead.linkedSheetId)} value={g(lead, 'notes', lead?.notes || '')} onChange={(e) => setD(lead, 'notes', e.target.value)} onBlur={(e) => commitField(lead, 'notes', e.target.value)} placeholder="+ note" className="w-full bg-transparent italic font-body text-[11px] text-slate-500 px-1 py-0.5 rounded border border-transparent hover:border-slate-200 focus:border-slate-300 focus:bg-white focus:not-italic" />
                   </td>
-                  <td className={td}><input disabled={locked} data-gcol="target" data-grow={row} value={g(a, 'target', a.target || '')} onChange={(e) => setD(a, 'target', e.target.value)} onBlur={(e) => commitField(a, 'target', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'target', row)} className={cell + ' text-left'} style={{ width: 90 }} placeholder="—" /></td>
-                  <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="rateOzM" data-grow={row} value={g(a, 'rateOzM', c.rateM != null ? r2(c.rateM) : '')} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, [K(a.id, 'rateOzM')]: v, [K(a.id, 'rateOzA')]: v === '' ? '' : String(ozA(v)) })); touchedRef.current.add(K(a.id, 'rate')) }} onBlur={() => commitRate(a)} onKeyDown={(e) => handleKey(e, a, 'rateOzM', row)} className={cell} style={{ width: 56, borderColor: GOLD }} /></td>
-                  <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="rateOzA" data-grow={row} value={g(a, 'rateOzA', c.rateM != null ? ozA(c.rateM) : '')} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, [K(a.id, 'rateOzA')]: v, [K(a.id, 'rateOzM')]: v === '' ? '' : String(r3(Number(v) / 43.56)) })); touchedRef.current.add(K(a.id, 'rate')) }} onBlur={() => commitRate(a)} onKeyDown={(e) => handleKey(e, a, 'rateOzA', row)} className={cell} style={{ width: 56 }} /></td>
-                  <td className={td}>{(() => { const txt = labelText(c.prod); if (!txt && !c.label) return <span style={{ color: tc ? tc.text : '#cbd5e1' }}>—</span>; return <span className="font-body text-[10px]" style={{ color: ink }}>{txt}{c.label && <span className="font-bold ml-1 px-1 rounded" style={{ backgroundColor: 'rgba(255,255,255,0.88)', color: c.label === 'over' ? '#B91C1C' : '#B07A16' }}>{c.label === 'over' ? 'OVER' : 'UNDER'}</span>}</span> })()}</td>
-                  <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="sqft" data-grow={row} value={g(a, 'sqftPerTankOverride', c.effSqft || '')} onChange={(e) => setD(a, 'sqftPerTankOverride', e.target.value)} onBlur={(e) => commitField(a, 'sqftPerTankOverride', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'sqft', row)} className={cell} style={{ width: 72, color: c.override ? FOREST : '#94A3B8' }} title={c.override ? 'Row override' : 'Area default — type to override'} /></td>
-                  <td className={td + ' grid-moreonly'} style={{ color: faint }} title="Per-tank area × tanks — the whole area this spray covers">{c.totalArea != null ? Math.round(c.totalArea).toLocaleString() : '—'}</td>
-                  <td className={td}>
-                    {c.courseTanks ? (
-                      <span className="font-body text-[10px] font-semibold" style={{ color: ink || FOREST }} title="Per-course tanks — edit in Settings → Areas. One sheet per course.">{Object.entries(c.courseTanks).map(([cn, t]) => `${String(cn).slice(0, 4)} ${t}`).join(' · ')}<span className="block text-[8px]" style={{ color: faint }}>= {c.tanks} total</span></span>
-                    ) : (
-                      <>
-                        <input disabled={locked} inputMode="decimal" data-gcol="tanks" data-grow={row} value={g(a, 'tanks', a.tanks ?? c.tanks)} onChange={(e) => setD(a, 'tanks', e.target.value)} onBlur={(e) => commitField(a, 'tanks', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'tanks', row)} className={cell} style={{ width: 48 }} title={c.partialGal > 0 ? `${Math.floor(c.tanks)} full + 1 partial (${c.partialGal} gal)` : ''} />
-                        {c.partialGal > 0 && <span className="font-body text-[8px] block grid-moreonly" style={{ color: tc ? tc.text : '#B07A16' }} title={`${Math.floor(c.tanks)} full + 1 partial (${c.partialGal} gal)`}>+{c.partialGal} gal</span>}
-                      </>
-                    )}
-                  </td>
-                  <td className={td} style={{ color: ink }}>{c.ozPerTank != null ? round1(c.ozPerTank).toLocaleString() : '—'}</td>
-                  <td className={td} style={{ color: faint }}>{galOz(c.ozPerTank, c.dry)}</td>
-                  <td className={td} style={{ color: ink }}>{c.totalOz != null ? round1(c.totalOz).toLocaleString() : '—'}</td>
-                  <td className={td} style={{ color: faint }}>{galOz(c.totalOz, c.dry)}</td>
-                  <td className={td} style={{ color: ink }}>{c.cases != null ? c.cases.toFixed(2) : '—'}</td>
-                  <td className={td} style={libStyle}><input disabled={locked} title="Changes this product everywhere" data-gcol="caseSize" data-grow={row} value={g(a, 'caseSize', c.prod.caseSize || '')} onChange={(e) => setD(a, 'caseSize', e.target.value)} onBlur={(e) => commitLib(a, 'caseSize', e.target.value, 'case size')} onKeyDown={(e) => handleKey(e, a, 'caseSize', row)} className={libCell + ' text-left'} style={{ width: 72 }} placeholder="—" /></td>
-                  <td className={td} style={libStyle}><input disabled={locked} inputMode="decimal" title="Changes this product everywhere" data-gcol="ozPerCase" data-grow={row} value={g(a, 'ozPerCase', c.ozPerCase ?? '')} onChange={(e) => setD(a, 'ozPerCase', e.target.value)} onBlur={(e) => commitLib(a, 'ozPerCase', e.target.value, 'oz/case')} onKeyDown={(e) => handleKey(e, a, 'ozPerCase', row)} className={libCell} style={{ width: 54 }} placeholder="—" /></td>
-                  <td className={td} style={libStyle}><input disabled={locked} inputMode="decimal" title="Changes this product everywhere" data-gcol="costPerCase" data-grow={row} value={g(a, 'costPerCase', c.costPerCase ?? '')} onChange={(e) => setD(a, 'costPerCase', e.target.value)} onBlur={(e) => commitLib(a, 'costPerCase', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'costPerCase', row)} className={libCell} style={{ width: 64 }} placeholder="—" /></td>
-                  <td className={td} style={{ color: ink }}>{c.totalCost != null ? `$${c.totalCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}</td>
-                  <td className={td}><input disabled={locked} data-gcol="notes" data-grow={row} value={g(a, 'notes', a.notes || '')} onChange={(e) => setD(a, 'notes', e.target.value)} onBlur={(e) => commitField(a, 'notes', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'notes', row)} className={cell + ' text-left'} style={{ width: 150 }} placeholder="—" /></td>
                 </tr>
               )
-            }),
+            })(),
           ])}
+          {/* Extra (spare) rows for this area, labelled EXTRA in the date column. */}
+          {spares.length > 0 && spareRows()}
         </tbody>
       </table>
+      {/* Cost by type for this area, like the spreadsheet's legend box. */}
+      <CostByTypeBox rows={apps.concat(spares).map((a) => ({ a, c: calc(a) }))} />
+    </div>
+  )
+}
+
+// A compact Cost-by-type summary box shown under the Grid, matching the plan
+// spreadsheet. Sums each type's planned Total Cost and shows the legend swatch.
+function CostByTypeBox({ rows = [] }) {
+  const byType = {}
+  rows.forEach(({ a, c }) => { if (c?.totalCost != null) { const t = a.type || c.prod?.type || 'Other'; byType[t] = (byType[t] || 0) + c.totalCost } })
+  const list = Object.entries(byType).filter(([, v]) => v > 0).map(([type, cost]) => ({ type, cost })).sort((a, b) => b.cost - a.cost)
+  const total = list.reduce((s, r) => s + r.cost, 0)
+  if (list.length === 0) return null
+  return (
+    <div className="px-3 py-3 border-t border-black/5 grid-costbytype">
+      <p className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">Cost by type</p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-1 max-w-2xl">
+        {list.map((r) => { const sw = typeColorOf(r.type); return (
+          <div key={r.type} className="flex items-center justify-between gap-2 font-body text-[12px]">
+            <span className="text-slate-600 truncate flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: sw ? sw.bg : 'transparent', border: sw ? 'none' : '1px solid #E2E8F0' }} />{r.type}</span>
+            <span className="font-semibold text-slate-900 tabular-nums shrink-0">${Math.round(r.cost).toLocaleString()}</span>
+          </div>
+        ) })}
+      </div>
+      <p className="font-body text-[12px] font-bold text-slate-800 mt-2">Total ${total.toLocaleString('en-US', { maximumFractionDigits: 0 })}</p>
     </div>
   )
 }
@@ -2342,7 +2417,7 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
               {sheetLayout === 'grid' && <span className="font-body text-[10px] text-slate-400 ml-1">Edit any cell · ⌘/Ctrl-Z to undo · rate &amp; cost changes ask first</span>}
             </div>
             {sheetLayout === 'grid' ? (
-              <ProgramGrid apps={visibleApps} products={products} areas={areas} doneSheetIds={doneSheetIds} onCommit={gridCommit} onCommitProduct={gridCommitProduct} requestConfirm={(cfg) => setConfirmRate(cfg)} saved={gridSaved} />
+              <ProgramGrid apps={visibleApps} spares={areaFilter === 'all' ? spares : spares.filter((s) => s.area === areaFilter)} products={products} areas={areas} year={activeProgram?.year} areaName={areaFilter === 'all' ? '' : areaFilter} doneSheetIds={doneSheetIds} onCommit={gridCommit} onCommitProduct={gridCommitProduct} requestConfirm={(cfg) => setConfirmRate(cfg)} saved={gridSaved} />
             ) : (() => {
               const showArea = areaFilter === 'all'
               // Undated sprays group first so they don't get lost at the bottom.
