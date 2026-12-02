@@ -752,6 +752,39 @@ function CostByTypeBox({ rows = [] }) {
   )
 }
 
+// ── 2027 Pesticide Plan: one-time data load (water-in days + note lines) ──────
+// From the spreadsheet's blue/red date cells (Appendix A) and its note lines
+// (Appendix B). Dates are month-day; they're rebased onto the active program's
+// year at load time. Matched on area + date.
+const WATER_IN_2027 = [
+  ['Blue Greens', '04-05'], ['Blue Greens', '05-10'], ['Blue Greens', '06-14'], ['Blue Greens', '06-28'], ['Blue Greens', '07-05'], ['Blue Greens', '08-16'], ['Blue Greens', '09-06'], ['Blue Greens', '09-20'], ['Blue Greens', '10-18'],
+  ['Gold Greens', '03-29'], ['Gold Greens', '04-05'], ['Gold Greens', '04-21'], ['Gold Greens', '05-03'], ['Gold Greens', '05-10'], ['Gold Greens', '06-14'], ['Gold Greens', '07-06'], ['Gold Greens', '07-19'], ['Gold Greens', '08-09'], ['Gold Greens', '09-06'], ['Gold Greens', '10-11'],
+  ['Gold Fairways', '04-07'], ['Gold Fairways', '05-06'], ['Gold Fairways', '05-17'], ['Gold Fairways', '05-31'], ['Gold Fairways', '07-19'], ['Gold Fairways', '07-25'], ['Gold Fairways', '08-09'], ['Gold Fairways', '09-06'],
+  ['Rough', '03-29'], ['Rough', '05-17'], ['Rough', '05-10'], ['Rough', '06-07'], ['Rough', '07-19'], ['Rough', '08-16'], ['Rough', '09-13'],
+  ['Blue Fairways', '04-04'], ['Blue Fairways', '04-25'], ['Blue Fairways', '05-09'], ['Blue Fairways', '05-23'], ['Blue Fairways', '07-03'], ['Blue Fairways', '08-02'], ['Blue Fairways', '09-06'], ['Blue Fairways', '09-20'], ['Blue Fairways', '10-25'],
+  ['Driving Range', '03-29'], ['Driving Range', '04-29'], ['Driving Range', '05-31'], ['Driving Range', '09-02'], ['Driving Range', '10-01'], ['Driving Range', '10-28'],
+]
+const NOTES_2027 = [
+  ['Blue Greens', '04-05', 'First ABW spray'],
+  ['Blue Greens', '04-05', 'For greens water in .1, .25 for rough'],
+  ['Blue Greens', '09-23', 'Targets adult population. No water'],
+  ['Gold Greens', '03-29', 'Water in spray to rootzone. Targeting fairy ring, take-all, and waitea patch. Application when soil temp is 55-60 degrees.'],
+  ['Gold Greens', '04-05', 'Timing should be 1 week after adult peak! Water application in immediately with 0.1" of irrigation. Effective on adults and early instar larvae at this time.'],
+  ['Gold Greens', '04-21', 'Water in spray to rootzone. Targeting fairy ring, take-all, and waitea patch. Application when soil temp is 55-60 degrees.'],
+  ['Gold Greens', '07-06', 'Water 0.1" after to get product to crown. Systemic that targets Mid-Summer larvae and white grub control.'],
+  ['Gold Greens', '07-12', 'Water is not necessary with Tetrino. Systemic and works really well on 1-3 instar larvae that will feed on crown.'],
+  ['Gold Greens', '09-20', 'Targets adult population. No water'],
+  ['Natives', '06-01', '0-0-7 coated with merit'],
+  ['Natives', '10-26', 'Extra app of imidicloprid in spring for chinch bugs ???'],
+  ['Gold Fairways', '04-07', 'Water application in immediately with 0.1" of irrigation. Effective on adults and early instar larvae at this time.'],
+  ['Gold Fairways', '08-09', 'Water application in immediately with 0.1" of irrigation. Effective on adults and early instar larvae at this time.'],
+  ['Gold Fairways', '09-16', '20 oz/A to target adult population. No water'],
+  ['Rough', '03-29', 'Water In'],
+  ['Blue Fairways', '09-20', 'Water In for Take All'],
+  ['Blue Fairways', '09-29', 'Targets adult population. No water'],
+  ['Blue Fairways', '10-25', 'Water In for Take All'],
+]
+
 export default function AnnualProgram({ areas, allAreas, products = [], sheets = [], location, courseInfo = {}, onProductsChanged, onCreateSheet, courseFilter = '' }) {
   // Full, unscoped areas (every course) — used by the Early Order "All courses"
   // view so each area is counted once and cases round once per product.
@@ -823,6 +856,48 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
   const [confirmRate, setConfirmRate] = useState(null) // { snap, product, area, origRate, newRate, productChanged, run? } — confirm before a rate change commits
   const [sheetLayout, setSheetLayout] = useState('grid') // 'day' | 'grid' — Sheet view layout; always opens on Grid (not remembered)
   const [printAllOpen, setPrintAllOpen] = useState(false) // render every area's grid for "Print all areas"
+  const [planLoad, setPlanLoad] = useState(null) // result of the one-time 2027 plan load
+
+  // One-time load of the 2027 plan's water-in days + note lines onto the active
+  // program, matched by area + date. Idempotent: re-running won't duplicate a
+  // note or un-set a water-in. Reports what didn't match.
+  async function loadPlan2027() {
+    if (!activeProgram) { showToast('Open a program first'); return }
+    const yr = String(activeProgram.year)
+    const norm = (s) => String(s || '').trim().toLowerCase()
+    const byAreaDate = {}
+    allApps.forEach((a) => { const k = norm(a.area) + '|' + (a.plannedDate || ''); (byAreaDate[k] = byAreaDate[k] || []).push(a) })
+    const patches = {} // id -> merged patch (starts from the app)
+    const applyPatch = (a, patch) => { patches[a.id] = { ...(patches[a.id] || a), ...patch } }
+    const missWI = [], missNote = []
+    WATER_IN_2027.forEach(([area, md]) => {
+      const date = `${yr}-${md}`
+      const list = byAreaDate[norm(area) + '|' + date]
+      if (!list?.length) { missWI.push(`${area} ${date}`); return }
+      list.forEach((a) => applyPatch(a, { waterIn: true }))
+    })
+    const notesByDay = {}
+    NOTES_2027.forEach(([area, md, note]) => { const date = `${yr}-${md}`; const k = norm(area) + '|' + date; (notesByDay[k] = notesByDay[k] || { area, date, notes: [] }).notes.push(note) })
+    let noteDaysFound = 0
+    Object.entries(notesByDay).forEach(([k, { area, date, notes }]) => {
+      const list = byAreaDate[k]
+      if (!list?.length) { missNote.push(`${area} ${date}`); return }
+      noteDaysFound++
+      const lead = patches[list[0].id] || list[0]
+      let cur = lead.notes || ''
+      const have = cur.split('\n').map((x) => x.trim())
+      notes.forEach((n) => { if (!have.includes(n.trim())) { cur = cur ? `${cur}\n${n}` : n; have.push(n.trim()) } })
+      applyPatch(list[0], { notes: cur })
+    })
+    setBusy(true)
+    try {
+      for (const id of Object.keys(patches)) await db.upsertApplication({ ...patches[id], programId: activeProgram.id })
+      setAllApps(await db.fetchApplications(activeProgram.id))
+      setPlanLoad({ wiFound: WATER_IN_2027.length - missWI.length, wiTotal: WATER_IN_2027.length, missWI, noteDaysFound, noteDaysTotal: Object.keys(notesByDay).length, missNote: [...new Set(missNote)] })
+      showToast('2027 plan water-in & notes loaded')
+    } catch (e) { console.error(e); showToast('Load failed — check your connection') }
+    setBusy(false)
+  }
   const doPrintAll = () => {
     if (typeof document === 'undefined') return
     setPrintAllOpen(true)
@@ -1799,7 +1874,7 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
                     ['Build from logged sprays', () => setFromSprays(true), true],
                     ['Build from Models', () => openBuildSetup(), true],
                     ['Import full plan (Excel)', () => fileRef.current?.click(), true],
-                    ...(activeProgram ? [['Import sprays (Excel)', () => flatFileRef.current?.click(), true], ['Download blank template', () => downloadFlatTemplate(), true]] : []),
+                    ...(activeProgram ? [['Import sprays (Excel)', () => flatFileRef.current?.click(), true], ['Download blank template', () => downloadFlatTemplate(), true], ['Load 2027 plan water-in & notes', () => loadPlan2027(), true]] : []),
                   ].map(([label, fn]) => (
                     <button key={label} onClick={() => { setToolsOpen(false); fn() }} className="w-full text-left font-body text-sm px-4 py-2 hover:bg-slate-50" style={{ color: FOREST }}>{label}</button>
                   ))}
@@ -1971,6 +2046,27 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
           </div>
           <button onClick={applyRateToOthers} disabled={busy} className="font-body text-[12px] font-bold text-white px-3 py-2 rounded-xl shrink-0 disabled:opacity-50" style={{ backgroundColor: FOREST }}>Change all to {String(rateSync.newRate)}</button>
           <button onClick={() => setRateSync(null)} className="font-body text-[12px] font-semibold text-slate-500 px-2.5 py-2 rounded-xl border border-slate-200 shrink-0">Only this one</button>
+        </div>
+      )}
+
+      {planLoad && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-3 overflow-y-auto" style={{ backgroundColor: 'rgba(26,26,22,0.45)' }} onClick={() => setPlanLoad(null)}>
+          <div className="bg-white rounded-2xl border-2 p-4 shadow-2xl my-10 w-full max-w-lg" style={{ borderColor: GOLD }} onClick={(e) => e.stopPropagation()}>
+            <p className="font-display text-base font-semibold text-slate-900 mb-2">2027 plan loaded</p>
+            <div className="space-y-1.5 font-body text-[13px] text-slate-600">
+              <p><b style={{ color: FOREST }}>{planLoad.wiFound}/{planLoad.wiTotal}</b> water-in days matched and set.</p>
+              <p><b style={{ color: FOREST }}>{planLoad.noteDaysFound}/{planLoad.noteDaysTotal}</b> note days matched and added.</p>
+              {planLoad.missWI.length > 0 && (
+                <div className="mt-2"><p className="font-bold text-[12px]" style={{ color: '#B45309' }}>Water-in not found ({planLoad.missWI.length}):</p><p className="text-[11px] text-slate-500">{planLoad.missWI.join(' · ')}</p></div>
+              )}
+              {planLoad.missNote.length > 0 && (
+                <div className="mt-2"><p className="font-bold text-[12px]" style={{ color: '#B45309' }}>Notes not found ({planLoad.missNote.length}):</p><p className="text-[11px] text-slate-500">{planLoad.missNote.join(' · ')}</p></div>
+              )}
+              {planLoad.missWI.length === 0 && planLoad.missNote.length === 0 && <p style={{ color: FERN }}>Everything matched.</p>}
+            </div>
+            <p className="font-body text-[11px] text-slate-400 mt-2">Not-found rows are usually a date or area that isn't in this program yet. Add the spray, then run this again — it won't duplicate what's already set.</p>
+            <button onClick={() => setPlanLoad(null)} className="mt-3 w-full py-2.5 rounded-xl text-sm font-bold font-body text-white" style={{ backgroundColor: FOREST }}>Done</button>
+          </div>
         </div>
       )}
 
