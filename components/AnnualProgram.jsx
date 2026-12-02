@@ -556,15 +556,22 @@ function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCom
         </thead>
         <tbody>
           {groups.flatMap((grp) => [
-            <tr key={grp.key + ':h'} style={{ background: '#EAF2EC' }}>
+            (() => {
+              // A water-in day (blue date in the plan spreadsheet): shade the
+              // banner blue and tag it. Water-in is the whole day's tank.
+              const waterIn = grp.items.some((i) => i.waterIn)
+              return (
+            <tr key={grp.key + ':h'} style={{ background: waterIn ? '#DCF2FB' : '#EAF2EC' }}>
               <td colSpan={18} className="px-2 py-1.5" style={{ borderTop: '2px solid #D3DCD2' }}>
                 <div style={{ position: 'sticky', left: 8, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <input type="date" key={grp.key + ':' + (grp.date || '')} defaultValue={grp.date || ''} onBlur={(e) => commitGroupDate(grp.items, e.target.value)} className="border border-slate-200 rounded px-1.5 py-1 text-[11px] font-body bg-white" style={{ width: 132 }} title="Move this whole tank mix to a date" />
+                  <input type="date" key={grp.key + ':' + (grp.date || '')} defaultValue={grp.date || ''} onBlur={(e) => commitGroupDate(grp.items, e.target.value)} className="border rounded px-1.5 py-1 text-[11px] font-body font-bold" style={{ width: 132, backgroundColor: waterIn ? '#00B0F0' : 'white', color: waterIn ? 'white' : '#1e293b', borderColor: waterIn ? '#00B0F0' : '#e2e8f0' }} title="Move this whole tank mix to a date" />
                   <span className="font-body text-[13px] font-extrabold" style={{ color: FOREST }}>{grp.area || '—'}</span>
+                  {waterIn && <span className="font-body text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wide text-white" style={{ backgroundColor: '#00B0F0' }}>Water in</span>}
                   <span className="font-body text-[10px] text-slate-400">· {prettyD(grp.date)} · {grp.items.length} product{grp.items.length !== 1 ? 's' : ''}</span>
                 </div>
               </td>
-            </tr>,
+            </tr>
+              ) })(),
             ...grp.items.map((a) => {
               const c = calc(a)
               const locked = a.linkedSheetId && doneSheetIds?.has(a.linkedSheetId)
@@ -934,6 +941,7 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
       plannedDate: items[0].plannedDate || '',
       trigger: normalizeTrigger(items[0].trigger, items[0].type),
       tanks: items[0].tanks ?? 1,
+      waterIn: items.some((i) => i.waterIn),
       products: items.map((i) => ({
         key: i.id, id: i.id, product: i.product,
         rateOzM: i.rateOzM ?? '', rateOzA: i.rateOzA ?? '',
@@ -1210,6 +1218,8 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
           // own (0 included) so a "Both courses" area uses it over the 8+9 default.
           tanks: (r.tanks != null && r.tanks !== '') ? Number(r.tanks) : editApp.tanks,
           tanksManual: (r.tanks != null && r.tanks !== '') || (editApp.tanks != null && editApp.tanks !== ''),
+          // Water-in is the whole day's tank, so every product carries it.
+          waterIn: !!editApp.waterIn,
         })
       }
       // Delete any products that were removed from the mix.
@@ -1864,6 +1874,10 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
                 onChange={(e) => setEditApp({ ...editApp, tanks: e.target.value === '' ? null : Number(e.target.value) })}
                 placeholder="1" className="w-28 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-body tabular-nums" />
               <p className="font-body text-[10px] text-slate-400 mt-1">Multiplies the total · 0 = planned but skipped · a product can override this with its own Tanks below</p>
+              <label className="flex items-center gap-2 mt-2.5 cursor-pointer select-none">
+                <input type="checkbox" checked={!!editApp.waterIn} onChange={(e) => setEditApp({ ...editApp, waterIn: e.target.checked })} />
+                <span className="font-body text-[12px] font-semibold" style={{ color: editApp.waterIn ? '#0284C7' : '#64748B' }}>Water in — water this spray in (the whole day's tank)</span>
+              </label>
             </div>
 
             {/* ── Trigger: when this spray should fire ─────────────── */}

@@ -2243,6 +2243,8 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
       ...(course ? { course } : {}),
       tanks: tanks != null ? tanks : (area && areas[area] ? areas[area].tanks : 1),
       tanksManual: tanks != null,
+      // Water-in carries from the planned spray so the sheet prints "WATER IN".
+      ...(lead.waterIn ? { waterIn: true } : {}),
       ...(lead.sqftPerTankOverride ? { sqft: lead.sqftPerTankOverride } : {}),
       weather: { temp: '', wind: '', humidity: '', windDir: '' },
       products: planned.map((a) => {
@@ -5443,7 +5445,7 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
           <div className="space-y-4">
           <Card>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-3 gap-x-4 font-body text-sm">
-              <Row label="Date" value={sheet.date ? new Date(sheet.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '—'} />
+              <Row label="Date" value={<span className="flex items-center gap-1.5 flex-wrap">{sheet.date ? new Date(sheet.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '—'}{sheet.waterIn && <span className="font-body text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wide text-white" style={{ backgroundColor: '#00B0F0', printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>Water in</span>}</span>} />
               <Row label="Applicator" value={sheet.operator || <span className="text-slate-400">Not set — pick in “Sprayed by”</span>} />
               <Row label="Tanks" value={tanksLabel} />
               <Row label="Nozzle" value={area.nozzle || '—'} />
