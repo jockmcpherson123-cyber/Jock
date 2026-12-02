@@ -221,6 +221,14 @@ function shortName(name) {
   return first.length >= 4 ? first : n.slice(0, 11)
 }
 
+// Does an application carry its OWN tank count, so a "Both courses" area should
+// use it instead of the combined Blue+Gold default? True when the user flagged
+// it manual, or when it's an explicit 0 (0 = none; a both-courses area never
+// auto-defaults to 0, and older 0-tank spares predate the manual flag).
+function appOwnTanks(a) {
+  return !!(a.tanksManual || (a.tanks != null && a.tanks !== '' && Number(a.tanks) === 0))
+}
+
 // Early Order: add up the whole program into how much of each product to buy,
 // like the spreadsheet's Totals tab. For each planned application, total product
 // (oz) = rate × the area's size × tanks. Then oz → cases using the product's
@@ -245,7 +253,7 @@ function computeEarlyOrder(apps, products, areas) {
     // its own. A manual count (tanksManual, 0 included) is already baked into
     // r.oz by planAppOz — so ×7 orders for 7 and a 0-tank spare orders nothing.
     const ct = area?.courseTanks && Object.keys(area.courseTanks).length >= 2 ? area.courseTanks : null
-    if (ct && r?.rateM != null && !a.tanksManual) {
+    if (ct && r?.rateM != null && !appOwnTanks(a)) {
       const sqft = Number(a.sqftPerTankOverride) > 0 ? Number(a.sqftPerTankOverride) : (Number(area.sqft) || 0)
       const combined = Object.values(ct).reduce((s, v) => s + (Number(v) || 0), 0)
       if (sqft > 0 && combined > 0) oz = r.rateM * (sqft / 1000) * combined
@@ -390,7 +398,7 @@ function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCom
     const courseTanks = area?.courseTanks && Object.keys(area.courseTanks).length >= 2 ? area.courseTanks : null
     const combinedDefault = courseTanks ? Object.values(courseTanks).reduce((s, v) => s + (Number(v) || 0), 0) : null
     const combinedTanks = courseTanks
-      ? (a.tanksManual && a.tanks != null && a.tanks !== '' ? Number(a.tanks) : combinedDefault)
+      ? (appOwnTanks(a) ? Number(a.tanks) : combinedDefault)
       : null
     const tanks = combinedTanks != null ? combinedTanks : (amt?.tanks ?? 1)
     // Per-tank area honours the row's override (what the Tank Planner stamps on),
@@ -2357,7 +2365,7 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
                 // A manual per-row/spare tank count (0 included) overrides the
                 // combined 8+9 default; it's the total across both courses.
                 const combinedTanks = courseTanks
-                  ? (a.tanksManual && a.tanks != null && a.tanks !== '' ? Number(a.tanks) : combinedDefault)
+                  ? (appOwnTanks(a) ? Number(a.tanks) : combinedDefault)
                   : null
                 const tanks = combinedTanks != null ? combinedTanks : (amt?.tanks ?? 1)
                 const dry = isDry(prod)

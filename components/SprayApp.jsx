@@ -2290,7 +2290,8 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
       // total across both courses — split it Blue:Gold by the area's default
       // ratio (e.g. 8:9). Otherwise each course gets its default count.
       const combinedDefault = courseList.reduce((s, [, t]) => s + Number(t), 0)
-      const manualTotal = lead.tanksManual && lead.tanks != null && lead.tanks !== '' ? Number(lead.tanks) : null
+      const ownCount = !!(lead.tanksManual || (lead.tanks != null && lead.tanks !== '' && Number(lead.tanks) === 0))
+      const manualTotal = ownCount ? Number(lead.tanks) : null
       let first = null
       const parts = []
       for (const [course, t] of courseList) {
