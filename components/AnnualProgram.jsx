@@ -368,7 +368,7 @@ function typeColor(type) {
 // accident); library cells (case size, oz/case, cost/case) edit the product for
 // every row; totals recompute live from the same calculator the plan uses. Rows
 // tied to an already-sprayed sheet are locked.
-function ProgramGrid({ apps = [], spares = [], products = [], areas = {}, year, areaName, doneSheetIds, onCommit, onCommitProduct, requestConfirm, saved = {}, onPrintAll, printMode = false }) {
+function ProgramGrid({ apps = [], spares = [], products = [], areas = {}, year, areaName, doneSheetIds, onCommit, onCommitProduct, requestConfirm, saved = {}, onPrintAll, onAddSpare, printMode = false }) {
   const [draft, setDraft] = useState({})
   const [showMore, setShowMore] = useState(false) // app-only columns (Total Area, +150 gal), off by default
   const printArea = () => {
@@ -596,10 +596,19 @@ function ProgramGrid({ apps = [], spares = [], products = [], areas = {}, year, 
     const out = [
       <tr key="extra:h" style={{ background: '#FBF1DD' }}>
         <td colSpan={NCOLS} className="px-2 py-1.5" style={{ borderTop: '2px solid #E7D6AE' }}>
-          <span className="font-body text-[11px] font-extrabold uppercase tracking-wide" style={{ color: '#92660D' }}>EXTRA — spares (ordered up front, not on the calendar)</span>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="font-body text-[11px] font-extrabold uppercase tracking-wide" style={{ color: '#92660D' }}>EXTRA — spares (ordered up front, not on the calendar)</span>
+            {onAddSpare && <button onClick={onAddSpare} className="no-print font-body text-[11px] font-bold px-2.5 py-1 rounded-full text-white inline-flex items-center gap-1" style={{ backgroundColor: FERN }}><Plus size={12} /> Add spare</button>}
+          </div>
         </td>
       </tr>,
     ]
+    if (spares.length === 0) {
+      out.push(
+        <tr key="extra:empty"><td colSpan={NCOLS} className="px-2 py-1.5" style={{ background: '#FFFDF6' }}><span className="font-body text-[11px] text-slate-400">No spares for {areaName || 'this area'} yet — add one to plan for the unexpected.</span></td></tr>
+      )
+      return out
+    }
     Object.values(bySpare).forEach((items, gi) => {
       out.push(
         <tr key={'extra:lbl:' + gi}>
@@ -718,8 +727,8 @@ function ProgramGrid({ apps = [], spares = [], products = [], areas = {}, year, 
               )
             })(),
           ])}
-          {/* Extra (spare) rows for this area, labelled EXTRA in the date column. */}
-          {spares.length > 0 && spareRows()}
+          {/* Extra (spare) rows for this area, below all the year's sprays. */}
+          {spareRows()}
         </tbody>
       </table>
       {/* Cost by type for this area, like the spreadsheet's legend box. */}
@@ -2532,8 +2541,9 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
 
           {/* Spares — contingency sprays, ordered up front but not on the calendar.
               They're excluded from the Applications / Spray-days totals and This
-              Week, but DO count in Early Order. */}
-          {viewMode === 'sheet' && (
+              Week, but DO count in Early Order. In the Grid they live at the
+              BOTTOM (EXTRA rows), so this top panel is only for the By-day view. */}
+          {viewMode === 'sheet' && sheetLayout !== 'grid' && (
             <div className="rounded-2xl border border-dashed p-3 mb-4" style={{ borderColor: GOLD, backgroundColor: '#FFFDF6' }}>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -2577,7 +2587,7 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
             </div>
             {sheetLayout === 'grid' ? (
               <>
-              <ProgramGrid apps={visibleApps} spares={areaFilter === 'all' ? spares : spares.filter((s) => s.area === areaFilter)} products={products} areas={areas} year={activeProgram?.year} areaName={areaFilter === 'all' ? '' : areaFilter} doneSheetIds={doneSheetIds} onCommit={gridCommit} onCommitProduct={gridCommitProduct} requestConfirm={(cfg) => setConfirmRate(cfg)} saved={gridSaved} onPrintAll={doPrintAll} />
+              <ProgramGrid apps={visibleApps} spares={areaFilter === 'all' ? spares : spares.filter((s) => s.area === areaFilter)} products={products} areas={areas} year={activeProgram?.year} areaName={areaFilter === 'all' ? '' : areaFilter} doneSheetIds={doneSheetIds} onCommit={gridCommit} onCommitProduct={gridCommitProduct} requestConfirm={(cfg) => setConfirmRate(cfg)} saved={gridSaved} onPrintAll={doPrintAll} onAddSpare={() => addSpare(areaFilter !== 'all' ? areaFilter : '')} />
               {printAllOpen && (
                 <div id="ap-print-all">
                   {[...new Set(apps.map((a) => a.area))].sort().map((areaNm) => (
