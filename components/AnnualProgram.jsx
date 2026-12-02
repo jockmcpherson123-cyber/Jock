@@ -14,6 +14,7 @@ import { buildPlanFromRecords, planToApplications, recordYears } from '@/lib/pla
 import { buildProgram, toApplications, classifySurface, SURFACE_LABEL, grassesForSurface } from '@/lib/programgen'
 import { fetchSiteClimate } from '@/lib/climate'
 import { triggerStatus, describeTrigger, normalizeTrigger, TRIGGER_MODES, GDD_BASES, statusRank, coverageDays, isoAddDays } from '@/lib/triggers'
+import { typeColorOf } from '@/lib/typeColors'
 import { suppressionMap } from '@/lib/pgr'
 import { sheetApplied } from '@/lib/applied'
 import { localDateISO } from '@/lib/dates'
@@ -562,10 +563,13 @@ function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCom
               const skipped = (a.tanks === 0 || a.tanks === '0')
               const libCell = cell + ' text-right'
               const libStyle = { background: '#FBF7EA' }
+              // Fill the product-name cell with its type colour, like the plan
+              // spreadsheet (one source — lib/typeColors). No colour = today's look.
+              const tc = typeColorOf(c.prod?.type || a.type)
               return (
                 <tr key={a.id} style={{ borderTop: '1px solid #EEF1EE', opacity: locked ? 0.75 : 1 }}>
-                  <td className={td} style={{ ...stick(0), background: rowBg, minWidth: 160 }}>
-                    <span className="font-semibold text-slate-800 flex items-center gap-1 truncate" title={a.product}>{locked && <span title="Linked to a sprayed sheet — locked">🔒</span>}{a.product}{skipped && <span className="font-body text-[8px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: '#EEF1F4', color: '#94A3B8' }}>SKIPPED</span>}{saved[a.id] && <span className="font-body text-[9px] font-bold" style={{ color: FERN }}>Saved ✓</span>}</span>
+                  <td className={td} style={{ ...stick(0), background: tc ? tc.bg : rowBg, minWidth: 160 }}>
+                    <span className="font-semibold flex items-center gap-1 truncate" style={{ color: tc ? tc.text : '#1e293b' }} title={a.product}>{locked && <span title="Linked to a sprayed sheet — locked">🔒</span>}{a.product}{skipped && <span className="font-body text-[8px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: '#EEF1F4', color: '#94A3B8' }}>SKIPPED</span>}{saved[a.id] && <span className="font-body text-[9px] font-bold" style={{ color: FERN }}>Saved ✓</span>}</span>
                   </td>
                   <td className={td}><input disabled={locked} data-gcol="target" data-grow={row} value={g(a, 'target', a.target || '')} onChange={(e) => setD(a, 'target', e.target.value)} onBlur={(e) => commitField(a, 'target', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'target', row)} className={cell + ' text-left'} style={{ width: 90 }} placeholder="—" /></td>
                   <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="rateOzM" data-grow={row} value={g(a, 'rateOzM', c.rateM != null ? r3(c.rateM) : '')} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, [K(a.id, 'rateOzM')]: v, [K(a.id, 'rateOzA')]: v === '' ? '' : String(ozA(v)) })); touchedRef.current.add(K(a.id, 'rate')) }} onBlur={() => commitRate(a)} onKeyDown={(e) => handleKey(e, a, 'rateOzM', row)} className={cell} style={{ width: 56, borderColor: GOLD }} /></td>
@@ -1476,12 +1480,13 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
   const renderOrderRow = (r) => {
     const areasUsed = Object.entries(r.byArea).sort((a, b) => b[1] - a[1])
     const editing = orderEdit?.name === r.name
+    const fill = typeColorOf(r.type)
     return (
       <div key={r.name} className="bg-white rounded-2xl border border-black/5 p-3 shadow-sm">
         <button onClick={() => startOrderEdit(r)} className="w-full text-left flex items-start gap-3">
-          <span className="w-2 h-2 rounded-full shrink-0 mt-1.5" style={{ backgroundColor: typeColor(r.type) }} />
+          <span className="w-2 h-2 rounded-full shrink-0 mt-1.5" style={{ backgroundColor: fill ? fill.bg : typeColor(r.type) }} />
           <div className="min-w-0 flex-1">
-            <p className="font-body text-sm font-semibold text-slate-800 truncate flex items-center gap-1">{r.name} <Pencil size={11} className="text-slate-300 shrink-0" /></p>
+            <p className="font-body text-sm font-semibold text-slate-800 truncate flex items-center gap-1"><span className="rounded px-1.5 py-0.5 truncate" style={fill ? { backgroundColor: fill.bg, color: fill.text } : undefined}>{r.name}</span> <Pencil size={11} className="text-slate-300 shrink-0" /></p>
             <p className="font-body text-[11px] text-slate-400">
               {Math.round(r.totalOz).toLocaleString()} oz needed{r.onHandOz > 0 ? ` − ${Math.round(r.onHandOz).toLocaleString()} on hand` : ''}{r.caseSize ? ` · ${r.caseSize}` : ''}{r.ozPerCase ? ` @ ${r.ozPerCase} oz/case` : ''}
             </p>
@@ -2470,7 +2475,8 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
                                 ) : null}
                               </div>
                               {open && items.map((a) => {
-                                const tc = typeColor(a.type); const ai = aiOf(a)
+                                const fill = typeColorOf(a.type)
+                                const tc = fill ? fill.bg : typeColor(a.type); const ai = aiOf(a)
                                 if (inlineEdit?.id === a.id) return <div key={a.id} className="pl-4">{inlineRow('py-1.5 pl-4 pr-3.5')}</div>
                                 // One product = one row: the product name on the left, then
                                 // every plan-sheet figure laid out across the width to its
@@ -2480,7 +2486,7 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
                                   <div key={a.id} className="md:flex md:items-center gap-2 py-1 pl-8 pr-2.5 border-t border-black/5" style={{ borderLeft: `4px solid ${tc}`, backgroundColor: a.tanks === 0 ? '#FAFAF7' : '#FCFBF6' }}>
                                     <button onClick={() => startInline(a)} className="text-left flex items-center gap-1.5 md:w-44 md:shrink-0 min-w-0 py-1 md:py-0 hover:opacity-80 transition" title="Tap to edit the rate">
                                       <span className="min-w-0 flex-1">
-                                        <span className="block font-body text-[12px] font-bold truncate" style={{ color: a.tanks === 0 ? '#9A998F' : '#1A1A16' }}>{a.product}</span>
+                                        <span className="block font-body text-[12px] font-bold truncate rounded px-1.5 py-0.5" style={fill ? { backgroundColor: fill.bg, color: a.tanks === 0 ? '#9A998F' : fill.text } : { color: a.tanks === 0 ? '#9A998F' : '#1A1A16' }}>{a.product}</span>
                                         {ai && <span className="block font-body text-[9px] text-slate-400 truncate leading-tight">{ai}</span>}
                                       </span>
                                       {a.tanks === 0 && <span className="font-body text-[8px] font-bold uppercase tracking-wide px-1 py-0.5 rounded-full shrink-0" style={{ background: '#F1F0EC', color: '#9A998F' }}>skip</span>}
@@ -2859,16 +2865,19 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
 
               {(earlyOrder.byTypeCost.length > 0 || earlyOrder.byAreaCost.length > 0) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
-                  {[['Cost by type', earlyOrder.byTypeCost.map((r) => [r.type, r.cost])], ['Cost by area', earlyOrder.byAreaCost.map((r) => [r.area, r.cost])]].map(([title, items]) => (
+                  {[['Cost by type', earlyOrder.byTypeCost.map((r) => [r.type, r.cost]), true], ['Cost by area', earlyOrder.byAreaCost.map((r) => [r.area, r.cost]), false]].map(([title, items, isType]) => (
                     <div key={title} className="bg-white rounded-xl border border-black/5 p-3 shadow-sm">
                       <p className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">{title}</p>
                       <div className="space-y-0.5">
-                        {items.map(([label, cost]) => (
+                        {items.map(([label, cost]) => {
+                          const sw = isType ? typeColorOf(label) : null
+                          return (
                           <div key={label} className="flex items-center justify-between gap-2 font-body text-[12px]">
-                            <span className="text-slate-600 truncate">{label}</span>
+                            <span className="text-slate-600 truncate flex items-center gap-1.5">{isType && <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: sw ? sw.bg : 'transparent', border: sw ? 'none' : '1px solid #E2E8F0' }} />}{label}</span>
                             <span className="font-semibold text-slate-900 tabular-nums shrink-0">${Number(cost).toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
                           </div>
-                        ))}
+                          )
+                        })}
                         {items.length === 0 && <p className="font-body text-[11px] text-slate-400">No priced products yet.</p>}
                       </div>
                     </div>

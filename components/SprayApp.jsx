@@ -66,6 +66,7 @@ import {
   productUsage, sprayHistory, daysSinceByArea, downloadCSV, productCosts, costCPMA, programForecastByMonth, productStockValue, areaRate, sprayRateGalAc, productRateForN, eiqLoad, measureOut, areaInCourse, isPesticideType,
 } from '@/lib/calc'
 import { PRODUCT_TYPES, UNITS, DEFAULT_TARGETS, FORMULATIONS, FORMULATION_LABEL, guessFormulation, effectiveFormulation, sortByMixOrder } from '@/lib/defaults'
+import { typeColorOf } from '@/lib/typeColors'
 import * as db from '@/lib/db'
 import { duplicateCandidates } from '@/lib/products'
 import { fetchCurrent, fetchSeasonDaily, gddFromDaily, gddSince, fetchWeather, dailyFromHourly, sprayWindow, fetchBreakdownTemps, dailyFromForecastBlock, mergeDaily, fetchNbmForecast, overlayForecastTemps, projectGddReachDate, buildRainYear, weatherCodeInfo, seasonGddToDate, finalizeRainDaily, fetchTodayRain } from '@/lib/weather'
@@ -4203,7 +4204,9 @@ function SheetEditor({ sheet, onSave, onCancel, saving, products, areas, operato
                           {/* Phone: a stacked card so nothing is cut off. Desktop keeps the grid row. */}
                           <div className="md:hidden px-3 py-2.5">
                             <div className="flex items-center gap-2">
-                              <span className="inline-flex items-center justify-center font-body text-[10px] font-extrabold rounded shrink-0" style={{ width: 19, height: 19, backgroundColor: '#EAF2EC', color: FOREST }}>{mixIdx + 1}</span>
+                              {(() => { const tc = typeColorOf(prodInfo?.type); return (
+                              <span className="inline-flex items-center justify-center font-body text-[10px] font-extrabold rounded shrink-0" style={{ width: 19, height: 19, backgroundColor: tc ? tc.bg : '#EAF2EC', color: tc ? tc.text : FOREST }}>{mixIdx + 1}</span>
+                              ) })()}
                               <div className="flex-1 min-w-0">
                                 <SearchSelect value={p.product} options={productNames} onPick={(name) => handleProductSelect(p.id, name)} placeholder="Type a product…" compact />
                                 {p.product && <span className="font-body text-[9px] font-semibold text-slate-400 block mt-0.5 ml-0.5">{FORMULATION_LABEL[effectiveFormulation(prodInfo || { name: p.product })] || 'Other'}</span>}
@@ -4239,7 +4242,9 @@ function SheetEditor({ sheet, onSave, onCancel, saving, products, areas, operato
                             </div>
                           </div>
                           <div className="hidden md:grid items-center px-2.5 py-1.5 gap-1.5" style={{ gridTemplateColumns: GRID_COLS }}>
-                            <span className="inline-flex items-center justify-center font-body text-[10px] font-extrabold rounded" style={{ width: 19, height: 19, backgroundColor: '#EAF2EC', color: FOREST }}>{mixIdx + 1}</span>
+                            {(() => { const tc = typeColorOf(prodInfo?.type); return (
+                            <span className="inline-flex items-center justify-center font-body text-[10px] font-extrabold rounded" style={{ width: 19, height: 19, backgroundColor: tc ? tc.bg : '#EAF2EC', color: tc ? tc.text : FOREST }}>{mixIdx + 1}</span>
+                            ) })()}
                             <div className="min-w-0">
                               <SearchSelect value={p.product} options={productNames} onPick={(name) => handleProductSelect(p.id, name)} placeholder="Type a product…" compact />
                               {p.product && <span className="font-body text-[9px] font-semibold text-slate-400 block mt-0.5 ml-0.5">{FORMULATION_LABEL[effectiveFormulation(prodInfo || { name: p.product })] || 'Other'}</span>}
@@ -5560,7 +5565,9 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
                     )}
                     <div className="min-w-0 flex-1" style={{ opacity: checked ? 0.55 : 1 }}>
                       <p className={`${manage ? 'text-sm font-semibold' : 'text-lg font-bold'} text-slate-800 flex items-center gap-1.5 flex-wrap`}>
-                        {p.product}
+                        {(() => { const tc = typeColorOf(prodInfo?.type); return (
+                          <span className="rounded px-1.5 py-0.5" style={tc ? { backgroundColor: tc.bg, color: tc.text, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } : undefined}>{p.product}</span>
+                        ) })()}
                         {overLimit && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-red-100 text-red-600">OVER</span>}
                       </p>
                       <p className={`${manage ? 'text-[11px]' : 'text-xs'} text-slate-400`}>
@@ -6255,7 +6262,7 @@ function DocumentsLibrary({ products, manage, onSaveProduct }) {
           <div key={p.name} className="bg-white rounded-2xl border border-black/5 p-4 shadow-sm">
             <div className="flex items-center gap-2 mb-2">
               <p className="font-body font-semibold text-sm text-slate-900 truncate">{p.name}</p>
-              <span className="font-body text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide shrink-0" style={{ backgroundColor: '#F0F6F2', color: FERN }}>{p.type}</span>
+              <span className="font-body text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide shrink-0" style={(() => { const c = typeColorOf(p.type); return c ? { backgroundColor: c.bg, color: c.text } : { backgroundColor: '#F0F6F2', color: FERN } })()}>{p.type}</span>
             </div>
             {manage ? (
               <div className="grid sm:grid-cols-2 gap-3">
@@ -7043,11 +7050,14 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
       </div>
 
       <div className="flex gap-2 mb-4 overflow-x-auto no-scrollbar [&>*]:shrink-0 pb-1">
-        {['All', ...PRODUCT_TYPES].map((t) => (
-          <button key={t} onClick={() => setFilter(t)} className="font-body text-xs font-semibold px-3 py-1.5 rounded-full whitespace-nowrap transition" style={filter === t ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid rgba(0,0,0,0.08)' }}>
-            {t}
+        {['All', ...PRODUCT_TYPES].map((t) => {
+          const sw = t === 'All' ? null : typeColorOf(t)
+          return (
+          <button key={t} onClick={() => setFilter(t)} className="font-body text-xs font-semibold px-3 py-1.5 rounded-full whitespace-nowrap transition flex items-center gap-1.5" style={filter === t ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid rgba(0,0,0,0.08)' }}>
+            {sw && <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: sw.bg }} />}{t}
           </button>
-        ))}
+          )
+        })}
       </div>
 
       {editing && draft && (
@@ -7407,7 +7417,7 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <p className="font-body font-semibold text-sm text-slate-900 truncate">{p.name}</p>
-                <span className="font-body text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide shrink-0" style={{ backgroundColor: '#F0F6F2', color: FERN }}>{p.type}</span>
+                <span className="font-body text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide shrink-0" style={(() => { const c = typeColorOf(p.type); return c ? { backgroundColor: c.bg, color: c.text } : { backgroundColor: '#F0F6F2', color: FERN } })()}>{p.type}</span>
                 {p.aiVerify && Object.keys(p.aiVerify).length > 0 && (
                   <span className="font-body text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 inline-flex items-center gap-1" style={{ backgroundColor: '#FBF1DA', color: '#92660D' }} title="AI-filled fields not yet verified against the label">
                     <Sparkles size={9} /> Verify {Object.keys(p.aiVerify).length}
