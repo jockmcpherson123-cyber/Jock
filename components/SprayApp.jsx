@@ -6501,6 +6501,31 @@ function ActiveConverter({ products = [], onClose }) {
   )
 }
 
+// Common commodity-fertilizer guaranteed analyses, for the one-tap "Seed
+// common analyses" loader. N-P-K are the bag grade (N-P2O5-K2O), micros are %
+// by weight from the standard label. Only well-known, non-proprietary granular/
+// soluble products are here — proprietary blends (Emerald Isle, Hydra, Sea 3…)
+// must be entered by hand from their own labels. Each entry fills only blank
+// fields, never overwriting a value already set.
+const NUTRIENT_SEED = [
+  { m: ['46-0-0 urea prill', 'uflexx 46-0-0', '46-0-0 urea', '46-0-0'], n: 46 },
+  { m: ['21-0-0 as - spray grade', '21-0-0 as', '21-0-0 ammonium sulfate', '21-0-0'], n: 21, s: 24 }, // ammonium sulfate
+  { m: ['greens grade 0-0-48', '0-0-48', '0-0-47'], k: 48, s: 17 }, // SOP (sulfate of potash)
+  { m: ['epsom salt', 'magnesium sulfate'], mg: 9.8, s: 13 },
+  { m: ['peletized gypsum mini', 'pelletized gypsum', 'gypsum'], ca: 22, s: 17 },
+  { m: ['mkp 0-52-34', '0-52-34', 'mkp', 'monopotassium phosphate'], p: 52, k: 34 },
+  { m: ['contec dg 7-14-14'], n: 7, p: 14, k: 14 },
+  { m: ['protein plus 14-2-6'], n: 14, p: 2, k: 6 },
+  { m: ['myco-replenish 3-3-3', 'replenish 3-3-3 gg', 'replenish 3-3-3'], n: 3, p: 3, k: 3 },
+  { m: ['replenish 8-2-2 sg', 'replenish 8-2-2'], n: 8, p: 2, k: 2 },
+  { m: ['renovate plus 1-0-1'], n: 1, p: 0, k: 1 },
+  { m: ['kick soil conditioner 0-1-2', 'kick soil conditioner'], p: 1, k: 2 },
+  { m: ['hydra-kace 0-0-29'], k: 29 },
+  { m: ['sweet heat 0-0-2'], k: 2 },
+  { m: ['k-cal plus 0-0-24'], k: 24 },
+]
+const SEED_MICRO_KEYS = ['ca', 'mg', 's', 'b', 'cu', 'fe', 'mn', 'mo', 'si', 'zn']
+
 function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeleteProduct, onMergeProducts, onImport, areas = {} }) {
   const areaNames = Object.keys(areas || {})
   const dupePairs = useMemo(() => duplicateCandidates(products), [products])
@@ -6518,6 +6543,45 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
   const [importPreview, setImportPreview] = useState(null) // { products, columns, count, error, fileName }
   const [importing, setImporting] = useState(false)
   const [aiBusy, setAiBusy] = useState(false)
+  const [seedBusy, setSeedBusy] = useState(false)
+  const [seedResult, setSeedResult] = useState(null)
+
+  // One-tap seed of common commodity-fertilizer analyses. Fills only blank
+  // fields (never overwrites), matching products by name. Reports what it set
+  // and which fertilizers still need their analysis entered by hand.
+  const seedAnalyses = async () => {
+    if (seedBusy) return
+    const norm = (s) => String(s || '').trim().toLowerCase()
+    const seeded = [], skippedExisting = []
+    setSeedBusy(true)
+    try {
+      for (const p of products) {
+        const nm = norm(p.name)
+        const seed = NUTRIENT_SEED.find((s) => s.m.some((a) => nm === a || nm.startsWith(a) || nm.includes(a)))
+        if (!seed) continue
+        const patch = {}
+        // N-P-K grade — only when currently blank/zero.
+        ;['n', 'p', 'k'].forEach((key) => { if (seed[key] != null && !(Number(p[key]) > 0)) patch[key] = seed[key] })
+        // Micros into guar — only keys currently blank.
+        const guar = { ...(p.guar || {}) }
+        let guarChanged = false
+        SEED_MICRO_KEYS.forEach((key) => { if (seed[key] != null && !(Number(guar[key]) > 0)) { guar[key] = seed[key]; guarChanged = true } })
+        if (guarChanged) patch.guar = guar
+        if (Object.keys(patch).length === 0) { skippedExisting.push(p.name); continue }
+        try { await onSaveProduct({ ...p, ...patch }); seeded.push(p.name) } catch (e) { console.error(e) }
+      }
+      // Fertilizers still lacking any analysis — flag for manual entry.
+      const needs = products.filter((p) => {
+        const isFert = p.type === 'Fertilizer' || /\d+-\d+-\d+/.test(p.name || '')
+        if (!isFert) return false
+        const hasNPK = Number(p.n) > 0 || Number(p.p) > 0 || Number(p.k) > 0 || Number(p.nPerGal) > 0 || Number(p.pPerGal) > 0 || Number(p.kPerGal) > 0
+        const hasMicro = p.guar && SEED_MICRO_KEYS.some((k) => Number(p.guar[k]) > 0)
+        return !hasNPK && !hasMicro && !seeded.includes(p.name)
+      }).map((p) => p.name)
+      setSeedResult({ seeded, skippedExisting, needs })
+    } catch (e) { console.error(e) }
+    setSeedBusy(false)
+  }
   const [aiReview, setAiReview] = useState(null) // { items:[{product,fills,confidence,include}], error }
   const [aiApplying, setAiApplying] = useState(false)
   const [oneAiBusy, setOneAiBusy] = useState(false)
@@ -6890,6 +6954,11 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
               {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {aiBusy ? 'Reading…' : 'Fill all with AI'}
             </button>
           )}
+          {products.length > 0 && (
+            <button onClick={seedAnalyses} disabled={seedBusy} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0 disabled:opacity-50" style={{ color: '#92660D', borderColor: '#EFD9A6', backgroundColor: '#FFFBF0' }} title="Fill common fertilizer analyses (Urea, AS, gypsum, SOP, MKP…) for the Nutrient report">
+              {seedBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {seedBusy ? 'Seeding…' : 'Seed analyses'}
+            </button>
+          )}
           <button onClick={() => setConvOpen(true)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0" style={{ color: FOREST, borderColor: '#E2E8F0', backgroundColor: 'white' }}>
             <Gauge size={14} /> Rate Converter
           </button>
@@ -6900,6 +6969,26 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
       </div>
 
       {convOpen && <ActiveConverter products={products} onClose={() => setConvOpen(false)} />}
+
+      {seedResult && (
+        <div className="fixed inset-0 z-[60] flex items-start justify-center p-3 overflow-y-auto" style={{ backgroundColor: 'rgba(26,26,22,0.45)' }} onClick={() => setSeedResult(null)}>
+          <div className="bg-white rounded-2xl border-2 p-4 shadow-2xl my-10 w-full max-w-lg" style={{ borderColor: GOLD }} onClick={(e) => e.stopPropagation()}>
+            <p className="font-display text-base font-semibold text-slate-900 mb-2">Analyses seeded</p>
+            <div className="space-y-2 font-body text-[13px] text-slate-600">
+              <p><b style={{ color: FOREST }}>{seedResult.seeded.length}</b> product{seedResult.seeded.length !== 1 ? 's' : ''} filled in.{seedResult.seeded.length > 0 ? <span className="text-slate-400"> {seedResult.seeded.slice(0, 12).join(', ')}{seedResult.seeded.length > 12 ? '…' : ''}</span> : ''}</p>
+              {seedResult.needs.length > 0 && (
+                <div className="mt-1 rounded-xl p-2.5" style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A' }}>
+                  <p className="font-bold text-[12px]" style={{ color: '#92660D' }}>Still need their analysis entered by hand ({seedResult.needs.length}):</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{seedResult.needs.join(' · ')}</p>
+                  <p className="text-[10px] text-slate-400 mt-1">Mostly proprietary blends (Emerald Isle, Hydra, Sea 3…). Open each and type its guaranteed analysis — N-P-K and the Secondary &amp; micronutrients panel.</p>
+                </div>
+              )}
+              <p className="font-body text-[10px] text-slate-400">Only blank fields were filled — nothing you'd already entered was changed. N-P-K are the bag grade; micros are standard label values (double-check against your own labels).</p>
+            </div>
+            <button onClick={() => setSeedResult(null)} className="mt-3 w-full py-2.5 rounded-xl text-sm font-bold font-body text-white" style={{ backgroundColor: FOREST }}>Done</button>
+          </div>
+        </div>
+      )}
 
       {aiReview && (
         <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-3 sm:p-4" style={{ backgroundColor: 'rgba(26,26,22,0.5)' }} onClick={() => !aiApplying && setAiReview(null)}>
