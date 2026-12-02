@@ -2286,12 +2286,22 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
     const courseList = ct ? Object.entries(ct).filter(([, t]) => Number(t) > 0) : null
     if (courseList && courseList.length >= 2) {
       const mon = mondayOf(lead.plannedDate || localDateISO())
+      // When the application has its OWN tank count (tanksManual), that's the
+      // total across both courses — split it Blue:Gold by the area's default
+      // ratio (e.g. 8:9). Otherwise each course gets its default count.
+      const combinedDefault = courseList.reduce((s, [, t]) => s + Number(t), 0)
+      const manualTotal = lead.tanksManual && lead.tanks != null && lead.tanks !== '' ? Number(lead.tanks) : null
       let first = null
+      const parts = []
       for (const [course, t] of courseList) {
-        const saved = await saveSheet(buildProgramSheet(planned, { area, tanks: Number(t), course, date: mon }))
+        const tanks = manualTotal != null && combinedDefault > 0
+          ? Math.round(manualTotal * (Number(t) / combinedDefault) * 100) / 100
+          : Number(t)
+        parts.push(`${course} ${tanks} tanks`)
+        const saved = await saveSheet(buildProgramSheet(planned, { area, tanks, course, date: mon }))
         if (!first && saved) first = saved
       }
-      showToast(`Created ${courseList.map(([c, t]) => `${c} ${t} tanks`).join(' + ')} — review & approve`)
+      showToast(`Created ${parts.join(' + ')} — review & approve`)
       if (first) { setActiveSheet(first); setRoute('edit') }
       return
     }
