@@ -6955,8 +6955,8 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
             </button>
           )}
           {products.length > 0 && (
-            <button onClick={seedAnalyses} disabled={seedBusy} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0 disabled:opacity-50" style={{ color: '#92660D', borderColor: '#EFD9A6', backgroundColor: '#FFFBF0' }} title="Fill common fertilizer analyses (Urea, AS, gypsum, SOP, MKP…) for the Nutrient report">
-              {seedBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {seedBusy ? 'Seeding…' : 'Seed analyses'}
+            <button onClick={seedAnalyses} disabled={seedBusy} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0 disabled:opacity-50" style={{ color: '#92660D', borderColor: '#EFD9A6', backgroundColor: '#FFFBF0' }} title="Auto-fill the guaranteed analysis (N-P-K, Ca, Mg, S…) for common fertilizers — Urea, AS, gypsum, SOP, MKP… — for the Nutrient report">
+              {seedBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {seedBusy ? 'Filling…' : 'Auto-fill nutrient analyses'}
             </button>
           )}
           <button onClick={() => setConvOpen(true)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0" style={{ color: FOREST, borderColor: '#E2E8F0', backgroundColor: 'white' }}>
@@ -6973,7 +6973,7 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
       {seedResult && (
         <div className="fixed inset-0 z-[60] flex items-start justify-center p-3 overflow-y-auto" style={{ backgroundColor: 'rgba(26,26,22,0.45)' }} onClick={() => setSeedResult(null)}>
           <div className="bg-white rounded-2xl border-2 p-4 shadow-2xl my-10 w-full max-w-lg" style={{ borderColor: GOLD }} onClick={(e) => e.stopPropagation()}>
-            <p className="font-display text-base font-semibold text-slate-900 mb-2">Analyses seeded</p>
+            <p className="font-display text-base font-semibold text-slate-900 mb-2">Nutrient analyses filled in</p>
             <div className="space-y-2 font-body text-[13px] text-slate-600">
               <p><b style={{ color: FOREST }}>{seedResult.seeded.length}</b> product{seedResult.seeded.length !== 1 ? 's' : ''} filled in.{seedResult.seeded.length > 0 ? <span className="text-slate-400"> {seedResult.seeded.slice(0, 12).join(', ')}{seedResult.seeded.length > 12 ? '…' : ''}</span> : ''}</p>
               {seedResult.needs.length > 0 && (
