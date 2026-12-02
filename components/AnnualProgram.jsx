@@ -926,6 +926,9 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
         key: i.id, id: i.id, product: i.product,
         rateOzM: i.rateOzM ?? '', rateOzA: i.rateOzA ?? '',
         basis: i.basis || 'oz / M', type: i.type || '', target: i.target || '',
+        // Each product keeps its own tank count (e.g. Rough Sep 13: Defendor 17,
+        // Dimension 8). Blank falls back to the group tanks on save.
+        tanks: i.tanks ?? '', tanksManual: !!i.tanksManual,
       })),
     })
   }
@@ -1105,7 +1108,7 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
     setEditApp({ area: area || (areaFilter !== 'all' ? areaFilter : (areaNames[0] || '')), kind: 'spare', spareTitle: 'Spare', plannedDate: null, products: [{ id: null, product: '', rateOzM: '', basis: 'oz / M' }], originalIds: [], trigger: { mode: 'date' } })
   }
   function editSpareGroup(group) {
-    setEditApp({ area: group.area, kind: 'spare', spareGroup: group.key, spareTitle: group.title, plannedDate: null, trigger: group.items[0]?.trigger || { mode: 'date' }, tanks: group.items[0]?.tanks, originalIds: group.items.map((a) => a.id), products: group.items.map((a) => ({ id: a.id, product: a.product, rateOzM: a.rateOzM ?? '', rateOzA: a.rateOzA ?? '', basis: a.basis || 'oz / M', type: a.type, target: a.target })) })
+    setEditApp({ area: group.area, kind: 'spare', spareGroup: group.key, spareTitle: group.title, plannedDate: null, trigger: group.items[0]?.trigger || { mode: 'date' }, tanks: group.items[0]?.tanks, originalIds: group.items.map((a) => a.id), products: group.items.map((a) => ({ key: a.id, id: a.id, product: a.product, rateOzM: a.rateOzM ?? '', rateOzA: a.rateOzA ?? '', basis: a.basis || 'oz / M', type: a.type, target: a.target, tanks: a.tanks ?? '', tanksManual: !!a.tanksManual })) })
   }
   async function removeSpareGroup(group) {
     if (!confirm(`Remove spare "${group.title}" in ${group.area}?`)) return
@@ -1189,10 +1192,12 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
           type: r.type || null,
           target: r.target || null,
           trigger: editApp.trigger || { mode: 'date' },
-          tanks: editApp.tanks,
-          // Mark the tank count as the user's own when they set one (0 included),
-          // so a "Both courses" area uses it instead of the combined 8+9 default.
-          tanksManual: editApp.tanks != null && editApp.tanks !== '',
+          // Each product keeps its own tank count; a blank row falls back to the
+          // group tanks (so a mix where one product needs more/fewer tanks no
+          // longer forces splitting it into separate sprays). Mark it the user's
+          // own (0 included) so a "Both courses" area uses it over the 8+9 default.
+          tanks: (r.tanks != null && r.tanks !== '') ? Number(r.tanks) : editApp.tanks,
+          tanksManual: (r.tanks != null && r.tanks !== '') || (editApp.tanks != null && editApp.tanks !== ''),
         })
       }
       // Delete any products that were removed from the mix.
@@ -1841,12 +1846,12 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
             </div>
 
             <div>
-              <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Tanks</label>
+              <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Tanks — default for all products</label>
               <input type="number" min="0" step="0.5" inputMode="decimal"
                 value={editApp.tanks ?? ''}
                 onChange={(e) => setEditApp({ ...editApp, tanks: e.target.value === '' ? null : Number(e.target.value) })}
                 placeholder="1" className="w-28 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-body tabular-nums" />
-              <p className="font-body text-[10px] text-slate-400 mt-1">Multiplies the total · 0 = planned but skipped</p>
+              <p className="font-body text-[10px] text-slate-400 mt-1">Multiplies the total · 0 = planned but skipped · a product can override this with its own Tanks below</p>
             </div>
 
             {/* ── Trigger: when this spray should fire ─────────────── */}
@@ -1935,7 +1940,7 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
                         </div>
                       )
                     })()}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <div>
                         <label className="font-body text-[10px] font-bold text-slate-400 uppercase block mb-1">Rate oz/M</label>
                         <input type="number" inputMode="decimal" step="any" value={r.rateOzM} onChange={(e) => updateRow(r.key, { rateOzM: e.target.value })} className="w-full border border-slate-200 rounded-lg px-2.5 py-2 text-sm font-body bg-white" />
@@ -1943,6 +1948,10 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
                       <div>
                         <label className="font-body text-[10px] font-bold text-slate-400 uppercase block mb-1">Rate oz/A</label>
                         <input type="number" inputMode="decimal" step="any" value={r.rateOzA} onChange={(e) => updateRow(r.key, { rateOzA: e.target.value })} className="w-full border border-slate-200 rounded-lg px-2.5 py-2 text-sm font-body bg-white" />
+                      </div>
+                      <div>
+                        <label className="font-body text-[10px] font-bold text-slate-400 uppercase block mb-1">Tanks</label>
+                        <input type="number" min="0" step="0.5" inputMode="decimal" value={r.tanks ?? ''} onChange={(e) => updateRow(r.key, { tanks: e.target.value, tanksManual: e.target.value !== '' })} placeholder={editApp.tanks != null && editApp.tanks !== '' ? String(editApp.tanks) : '1'} className="w-full border border-slate-200 rounded-lg px-2.5 py-2 text-sm font-body bg-white tabular-nums" title="Blank uses the group tanks above" />
                       </div>
                     </div>
                     {/* Spraying for — multi-select. Set here on the plan and it rolls
@@ -1953,7 +1962,10 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
                       const t = String(r.type || prodInfo?.type || '').toLowerCase()
                       const tp = t.includes('growth') ? 'Growth Reg' : t.includes('herb') ? 'Weed control' : t.includes('insect') ? 'Insect control' : t.includes('fert') ? 'Feed / nutrition' : null
                       const sel = String(r.target || '').split(',').map((x) => x.trim()).filter(Boolean)
-                      const allOpts = Array.from(new Set([...(suggested || []), ...(tp ? [tp] : []), ...DEFAULT_TARGETS].filter(Boolean)))
+                      // Always include the targets already on this line so an
+                      // imported free-text one (e.g. "Pre-emergent") stays
+                      // pickable after it's removed from the search.
+                      const allOpts = Array.from(new Set([...sel, ...(suggested || []), ...(tp ? [tp] : []), ...DEFAULT_TARGETS].filter(Boolean)))
                       const toggleT = (tg) => updateRow(r.key, { target: (sel.includes(tg) ? sel.filter((x) => x !== tg) : [...sel, tg]).join(', ') })
                       return (
                         <div className="mt-2">

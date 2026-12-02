@@ -4194,7 +4194,9 @@ function SheetEditor({ sheet, onSave, onCancel, saving, products, areas, operato
                       const suggested = diseasesForProduct({ name: p.product, activeIngredient: prodInfo?.activeIngredient })
                       const t = String(prodInfo?.type || '').toLowerCase()
                       const tp = t.includes('growth') ? 'Growth Reg' : t.includes('herb') ? 'Weed control' : t.includes('insect') ? 'Insect control' : t.includes('fert') ? 'Feed / nutrition' : null
-                      const allOpts = Array.from(new Set([...(suggested || []), ...(tp ? [tp] : []), ...(targetOptions || [])].filter(Boolean)))
+                      // Keep the line's own targets in the options so an imported
+                      // free-text one (e.g. "Pre-emergent") can be re-picked.
+                      const allOpts = Array.from(new Set([...sel, ...(suggested || []), ...(tp ? [tp] : []), ...(targetOptions || [])].filter(Boolean)))
                       const toggleT = (tg) => updateProduct(p.id, { target: (sel.includes(tg) ? sel.filter((x) => x !== tg) : [...sel, tg]).join(', ') })
                       const grass = grassConflicts(prodInfo, area)
                       const open = openRow === p.id
@@ -6802,13 +6804,17 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
 
   const saveDraft = () => {
     if (!draft.name.trim()) return
+    // Blank/empty/non-numeric → null, never NaN. A bare `=== ''` check let a
+    // product with no Default Rate (stored null) become parseFloat(null) = NaN
+    // on the next save, which then rendered as "NaN oz / M".
+    const numOrNull = (v) => { if (v == null || String(v).trim() === '') return null; const n = parseFloat(v); return Number.isFinite(n) ? n : null }
     const cleaned = {
       ...draft,
-      rate: draft.rate === '' ? null : parseFloat(draft.rate),
-      labelMaxM: draft.labelMaxM === '' ? null : parseFloat(draft.labelMaxM),
-      labelMaxA: draft.labelMaxA === '' ? null : parseFloat(draft.labelMaxA),
-      labelMinM: draft.labelMinM === '' ? null : parseFloat(draft.labelMinM),
-      labelMinA: draft.labelMinA === '' ? null : parseFloat(draft.labelMinA),
+      rate: numOrNull(draft.rate),
+      labelMaxM: numOrNull(draft.labelMaxM),
+      labelMaxA: numOrNull(draft.labelMaxA),
+      labelMinM: numOrNull(draft.labelMinM),
+      labelMinA: numOrNull(draft.labelMinA),
       stock: draft.stock === '' || draft.stock == null ? 0 : parseFloat(draft.stock),
       lowStockThreshold: draft.lowStockThreshold === '' || draft.lowStockThreshold == null ? 0 : parseFloat(draft.lowStockThreshold),
       n: draft.n === '' || draft.n == null ? 0 : parseFloat(draft.n),
@@ -7430,7 +7436,7 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
                 </p>
               )}
               <div className="flex items-center gap-3 mt-1 font-body text-[11px] text-slate-400 flex-wrap">
-                <span>{p.rate ?? '—'} {p.basis}</span>
+                <span>{Number.isFinite(Number(p.rate)) && p.rate !== '' && p.rate != null ? p.rate : '—'} {p.basis}</span>
                 {(p.labelMaxM || p.labelMaxA || p.labelMinM || p.labelMinA) && (
                   <span className="text-red-400 font-medium">
                     Range: {(p.labelMinM != null && p.labelMaxM != null) ? `${p.labelMinM}–${p.labelMaxM} oz/M` : p.labelMinM != null ? `≥ ${p.labelMinM} oz/M` : p.labelMaxM != null ? `≤ ${p.labelMaxM} oz/M` : ''}
