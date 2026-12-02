@@ -223,10 +223,14 @@ function shortName(name) {
 
 // Does an application carry its OWN tank count, so a "Both courses" area should
 // use it instead of the combined Blue+Gold default? True when the user flagged
-// it manual, or when it's an explicit 0 (0 = none; a both-courses area never
-// auto-defaults to 0, and older 0-tank spares predate the manual flag).
+// it manual; when it's an explicit 0 (0 = none, and a both-courses area never
+// auto-defaults to 0); or when it's a spare with a count set — spares are always
+// hand-entered, never auto-defaulted, and older ones predate the manual flag.
 function appOwnTanks(a) {
-  return !!(a.tanksManual || (a.tanks != null && a.tanks !== '' && Number(a.tanks) === 0))
+  if (a.tanksManual) return true
+  if (a.tanks == null || a.tanks === '') return false
+  if (Number(a.tanks) === 0) return true
+  return a.kind === 'spare'
 }
 
 // Early Order: add up the whole program into how much of each product to buy,
@@ -1111,7 +1115,10 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
     setBusy(true)
     try {
       // Turn the spare into a normal dated application, tagged "Spare used".
-      for (const a of group.items) await db.upsertApplication({ ...a, programId: activeProgram.id, kind: 'planned', plannedDate: d, spareUsed: true })
+      // A spare's tank count was always the user's own; once it's a planned
+      // spray (no longer kind 'spare') that intent is kept by flagging it manual,
+      // so a "Both courses" area keeps using it instead of the combined default.
+      for (const a of group.items) await db.upsertApplication({ ...a, programId: activeProgram.id, kind: 'planned', plannedDate: d, spareUsed: true, tanksManual: a.tanksManual || (a.tanks != null && a.tanks !== '') })
       setAllApps(await db.fetchApplications(activeProgram.id))
       showToast('Spare scheduled')
     } catch (e) { console.error(e); showToast('Could not schedule') }
