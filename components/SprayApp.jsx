@@ -64,6 +64,7 @@ import {
 import {
   uid, convertUnits, unitsAreCompatible, calcAmount, amtPerTankTotal, tankBreakdown, sheetBreakdown, lineAmounts, sheetLineAmts, fmtDate, aggregateNPK, npkDiagnostics, rotationByArea, rotationWarnings,
   productUsage, sprayHistory, daysSinceByArea, downloadCSV, productCosts, costCPMA, programForecastByMonth, productStockValue, areaRate, sprayRateGalAc, productRateForN, eiqLoad, measureOut, areaInCourse, isPesticideType,
+  MICRONUTRIENTS, NUTRIENTS as NUT_COLS, nutrientReport,
 } from '@/lib/calc'
 import { PRODUCT_TYPES, UNITS, DEFAULT_TARGETS, FORMULATIONS, FORMULATION_LABEL, guessFormulation, effectiveFormulation, sortByMixOrder } from '@/lib/defaults'
 import { typeColorOf } from '@/lib/typeColors'
@@ -7222,6 +7223,29 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
                     <p className="font-body text-[10px] text-amber-600 mt-2">From the bag label, e.g. 21-0-0 Urea = N 21, P 0, K 0. Rate must be entered in lbs/M or lbs/A.</p>
                   </>
                 )}
+
+                {/* Secondary & micronutrients — feed the full Nutrient report
+                    (Ca, Mg, S and the micros). Granular = % by weight; liquid =
+                    lb per gallon. Stored in guar / guarGal on the product. */}
+                {(() => {
+                  const liq = draft.fertForm === 'liquid'
+                  const bag = liq ? (draft.guarGal || {}) : (draft.guar || {})
+                  const setMic = (key, v) => setDraft((d) => ({ ...d, [liq ? 'guarGal' : 'guar']: { ...(liq ? d.guarGal : d.guar), [key]: v } }))
+                  return (
+                    <details className="mt-3 rounded-xl border border-amber-200 p-2.5 bg-white/60">
+                      <summary className="font-body text-[11px] font-bold uppercase tracking-wide cursor-pointer" style={{ color: '#92660D' }}>Secondary &amp; micronutrients <span className="font-normal normal-case text-amber-600">— Ca, Mg, S, Fe… ({liq ? 'lb/gal' : '% by weight'})</span></summary>
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 mt-2.5">
+                        {MICRONUTRIENTS.map(({ key, label }) => (
+                          <div key={key}>
+                            <FieldLabel>{label} {liq ? 'lb/gal' : '%'}</FieldLabel>
+                            <input type="number" inputMode="decimal" step="any" value={bag[key] ?? ''} onChange={(e) => setMic(key, e.target.value)} className="w-full border border-amber-200 rounded-lg px-2 py-2 text-sm font-body bg-white" placeholder="0" />
+                          </div>
+                        ))}
+                      </div>
+                      <p className="font-body text-[10px] text-amber-600 mt-2">From the guaranteed analysis on the label. Leave blank for 0.</p>
+                    </details>
+                  )
+                })()}
               </div>
             )}
 
@@ -8021,7 +8045,7 @@ function Reports({ sheets, products, areas, courseInfo = {}, fertSheets = [], pr
       </div>
 
       <div className="flex gap-2 mt-4 mb-1 overflow-x-auto pb-1">
-        {[['npk', 'Nutrients'], ['nitrogen', 'Nitrogen vs Target'], ['reorder', 'Reorder'], ['cost', 'Cost'], ['impact', 'Impact (EIQ)'], ['rotation', 'Rotation'], ['usage', 'Product Usage'], ['history', 'Spray History'], ['spares', 'Spares'], ['deliveries', 'Deliveries'], ['since', 'Days Since']].map(([k, l]) => (
+        {[['npk', 'Nutrients'], ['nutrientfull', 'Nutrient Report'], ['nitrogen', 'Nitrogen vs Target'], ['reorder', 'Reorder'], ['cost', 'Cost'], ['impact', 'Impact (EIQ)'], ['rotation', 'Rotation'], ['usage', 'Product Usage'], ['history', 'Spray History'], ['spares', 'Spares'], ['deliveries', 'Deliveries'], ['since', 'Days Since']].map(([k, l]) => (
           <button key={k} onClick={() => setReport(k)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full whitespace-nowrap transition" style={report === k ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid rgba(0,0,0,0.08)' }}>
             {l}
           </button>
@@ -8072,6 +8096,7 @@ function Reports({ sheets, products, areas, courseInfo = {}, fertSheets = [], pr
         </button>
       </div>
 
+      {report === 'nutrientfull' && <NutrientFullReport sheets={seasonSheets} products={products} areas={areas} fertSheets={seasonFert} year={reportYear} courseInfo={courseInfo} />}
       {report === 'nitrogen' && <NitrogenReport sheets={seasonSheets} products={products} areas={areas} fertSheets={seasonFert} />}
       {report === 'reorder' && <ReorderReport sheets={seasonSheets} products={products} areas={areas} />}
       {report === 'cost' && <CostReport sheets={seasonSheets} products={products} areas={areas} courseInfo={courseInfo} programApps={programApps} onSaveSettings={onSaveSettings} />}
@@ -8181,6 +8206,104 @@ function Reports({ sheets, products, areas, courseInfo = {}, fertSheets = [], pr
 // a season target derived from that area's grasses (suggestedAnnualN). A spoon-
 // feeding gauge: how much of the year's nitrogen budget you've put down, and how
 // much is left.
+// Full nutrient record in the Playbooks layout: area → month → product, with
+// month totals, a per-area year total and a grand REPORT TOTAL, across all 13
+// nutrients (lbs / 1,000 sq ft). Built from applied sprays + completed granular
+// fert sheets. Exports a CSV that mirrors the Playbooks file.
+function NutrientFullReport({ sheets, products, areas, fertSheets = [], year, courseInfo = {} }) {
+  const data = useMemo(() => nutrientReport(sheets, products, areas, fertSheets, year), [sheets, products, areas, fertSheets, year])
+  const fmtN = (x) => { const n = Math.round((Number(x) || 0) * 10000) / 10000; return n === 0 ? '0' : String(n) }
+  const monthLabel = (ym) => { try { return new Date(ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short' }).toUpperCase() } catch { return ym } }
+  const mdy = (d) => { try { const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}/${x.getDate()}/${x.getFullYear()}` } catch { return d || '' } }
+  const anyData = data.areas.length > 0
+
+  const exportCSV = () => {
+    const rows = []
+    rows.push(['Course Name', courseInfo.clubName || ''])
+    rows.push(['Report Type', 'Nutrient'])
+    if (courseInfo.address) rows.push(['Address', courseInfo.address])
+    rows.push(['Date Range', `01/01/${year} - 12/31/${year}`])
+    rows.push([])
+    rows.push(['AREA', 'DATE', 'PRODUCT', ...NUT_COLS.map((n) => n.label)])
+    data.areas.forEach(({ area, months, yearTotal }) => {
+      months.forEach((m) => {
+        m.rows.forEach((r) => rows.push([area, mdy(r.date), r.product, ...NUT_COLS.map((n) => fmtN(r.nut[n.key]))]))
+        rows.push([area.toUpperCase(), `${monthLabel(m.month)} TOTAL`, '', ...NUT_COLS.map((n) => fmtN(m.total[n.key]))])
+        rows.push([])
+      })
+      rows.push([area.toUpperCase(), `YEAR ${year} TOTAL`, '', ...NUT_COLS.map((n) => fmtN(yearTotal[n.key]))])
+    })
+    rows.push(['REPORT TOTAL', '', '', ...NUT_COLS.map((n) => fmtN(data.reportTotal[n.key]))])
+    downloadCSV(rows, `Nutrient_report_${year}.csv`)
+  }
+
+  const nTd = 'px-1.5 py-1 text-[11px] tabular-nums text-center border border-slate-100 whitespace-nowrap'
+  return (
+    <div className="mt-4">
+      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+        <p className="font-body text-[12px] text-slate-500">Pounds of each nutrient per 1,000 ft², from sprays marked as sprayed and completed granular fert sheets in {year}.</p>
+        <button onClick={exportCSV} className="font-body text-xs font-bold px-3.5 py-2 rounded-full text-white flex items-center gap-1.5 shrink-0" style={{ backgroundColor: FOREST }}><Package size={14} /> Export Spreadsheet</button>
+      </div>
+      {!anyData ? (
+        <div className="bg-white rounded-2xl border border-black/5 p-10 text-center text-slate-400 font-body text-sm">
+          No applied nutrients in {year} yet. Mark fertilizer sprays as sprayed (or complete a granular fert sheet), and add each product's guaranteed analysis in the Chemical Library, to see totals here.
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {data.areas.map(({ area, months, yearTotal }) => (
+            <div key={area} className="bg-white rounded-2xl border border-black/5 shadow-sm overflow-x-auto">
+              <p className="font-display text-base font-extrabold px-3 pt-3 pb-1" style={{ color: FOREST }}>{area}</p>
+              <table className="w-full border-collapse" style={{ minWidth: 820 }}>
+                <thead>
+                  <tr style={{ background: '#F4F7F4' }}>
+                    <th className={nTd + ' text-left'} style={{ minWidth: 150 }}>Product</th>
+                    <th className={nTd}>Date</th>
+                    {NUT_COLS.map((n) => <th key={n.key} className={nTd}>{n.label}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {months.map((m) => [
+                    ...m.rows.map((r, i) => (
+                      <tr key={m.month + i}>
+                        <td className={nTd + ' text-left'} style={{ color: '#1e293b' }}>{r.product}</td>
+                        <td className={nTd} style={{ color: '#64748B' }}>{mdy(r.date)}</td>
+                        {NUT_COLS.map((n) => <td key={n.key} className={nTd} style={{ color: r.nut[n.key] ? '#1e293b' : '#cbd5e1' }}>{fmtN(r.nut[n.key])}</td>)}
+                      </tr>
+                    )),
+                    <tr key={m.month + ':t'} style={{ background: '#EEF3EE' }}>
+                      <td className={nTd + ' text-left font-bold'} style={{ color: FOREST }} colSpan={2}>{monthLabel(m.month)} TOTAL</td>
+                      {NUT_COLS.map((n) => <td key={n.key} className={nTd + ' font-bold'} style={{ color: m.total[n.key] ? FOREST : '#cbd5e1' }}>{fmtN(m.total[n.key])}</td>)}
+                    </tr>,
+                  ])}
+                  <tr style={{ background: '#E3EFE6' }}>
+                    <td className={nTd + ' text-left font-extrabold'} style={{ color: FOREST }} colSpan={2}>YEAR {year} TOTAL</td>
+                    {NUT_COLS.map((n) => <td key={n.key} className={nTd + ' font-extrabold'} style={{ color: yearTotal[n.key] ? FOREST : '#cbd5e1' }}>{fmtN(yearTotal[n.key])}</td>)}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          ))}
+          <div className="bg-white rounded-2xl border-2 shadow-sm overflow-x-auto" style={{ borderColor: GOLD }}>
+            <table className="w-full border-collapse" style={{ minWidth: 820 }}>
+              <tbody>
+                <tr style={{ background: '#FBF7EA' }}>
+                  <td className={nTd + ' text-left font-extrabold'} style={{ color: '#92660D', minWidth: 150 }} colSpan={2}>REPORT TOTAL</td>
+                  {NUT_COLS.map((n) => <td key={n.key} className={nTd + ' font-extrabold'} style={{ color: '#92660D' }}>{fmtN(data.reportTotal[n.key])}</td>)}
+                </tr>
+                <tr style={{ background: '#F4F7F4' }}>
+                  <td className={nTd + ' text-left'} style={{ color: '#94A3B8' }} colSpan={2}>&nbsp;</td>
+                  {NUT_COLS.map((n) => <td key={n.key} className={nTd} style={{ color: '#94A3B8' }}>{n.label}</td>)}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="font-body text-[10px] text-slate-400">Micros read 0 until a product's secondary / micronutrient analysis is filled in (Chemical Library → the product → Secondary &amp; micronutrients).</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function NitrogenReport({ sheets, products, areas, fertSheets = [] }) {
   // Spray N only here — granular fert is added separately below as fertM, so we
   // must NOT also fold fertSheets into aggregateNPK or the granular N is counted
