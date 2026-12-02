@@ -368,8 +368,17 @@ function typeColor(type) {
 // accident); library cells (case size, oz/case, cost/case) edit the product for
 // every row; totals recompute live from the same calculator the plan uses. Rows
 // tied to an already-sprayed sheet are locked.
-function ProgramGrid({ apps = [], spares = [], products = [], areas = {}, year, areaName, doneSheetIds, onCommit, onCommitProduct, requestConfirm, saved = {} }) {
+function ProgramGrid({ apps = [], spares = [], products = [], areas = {}, year, areaName, doneSheetIds, onCommit, onCommitProduct, requestConfirm, saved = {}, onPrintAll, printMode = false }) {
   const [draft, setDraft] = useState({})
+  const [showMore, setShowMore] = useState(false) // app-only columns (Total Area, +150 gal), off by default
+  const printArea = () => {
+    if (typeof document === 'undefined') return
+    document.body.classList.add('ap-printing')
+    const done = () => { document.body.classList.remove('ap-printing'); window.removeEventListener('afterprint', done) }
+    window.addEventListener('afterprint', done)
+    setTimeout(() => window.print(), 60)
+    setTimeout(done, 60000)
+  }
   const touchedRef = useRef(new Set()) // cell groups the user actually typed in
   const skipRef = useRef(new Set())    // cells whose next blur must NOT commit (Esc)
   const prodByName = {}
@@ -607,12 +616,54 @@ function ProgramGrid({ apps = [], spares = [], products = [], areas = {}, year, 
   const thTop = { position: 'sticky', top: 0, zIndex: 3, background: '#F4F7F4' } // frozen header row
   const thStick = { ...stick(0), top: 0, zIndex: 4, background: '#F4F7F4' } // frozen header + first column corner
   return (
-    <div className="bg-white rounded-2xl border border-black/5 shadow-sm overflow-x-auto grid-print-area">
-      {(year || areaName) && (
-        <div className="px-3 pt-3 pb-1 grid-area-title">
-          <h3 className="font-display text-xl font-extrabold" style={{ color: FOREST }}>{[year, areaName].filter(Boolean).join(' ')}</h3>
+    <div className={`bg-white rounded-2xl border border-black/5 shadow-sm overflow-x-auto grid-print-area${showMore ? '' : ' ap-grid-moff'}`}>
+      <style>{`
+        .ap-grid-moff .grid-moreonly{display:none}
+        @media print{
+          @page{size:landscape;margin:0.4in}
+          body.ap-printing{visibility:hidden}
+          body.ap-printing .grid-print-area,body.ap-printing .grid-print-area *{visibility:visible}
+          body.ap-printing .grid-print-area{position:absolute;left:0;top:0;width:100%;border:0!important;box-shadow:none!important;overflow:visible!important}
+          body.ap-printing .grid-print-area .no-print{display:none!important}
+          body.ap-printing .grid-print-area .grid-moreonly{display:none}
+          body.ap-printing .grid-print-area table{min-width:0!important;width:100%;font-size:8px;table-layout:fixed}
+          body.ap-printing .grid-print-area td,body.ap-printing .grid-print-area th{padding:1px 2px!important;position:static!important}
+          body.ap-printing .grid-print-area thead{display:table-header-group}
+          body.ap-printing .grid-print-area .print-title{display:block!important}
+          body.ap-printing .grid-print-area tr{page-break-inside:avoid}
+          body.ap-printing .grid-print-area input{border:0!important;background:transparent!important}
+          /* Print all areas: one offscreen root, a page break between areas. */
+          body.ap-printing-all{visibility:hidden}
+          body.ap-printing-all #ap-print-all{display:block;position:absolute;left:0;top:0;width:100%}
+          body.ap-printing-all #ap-print-all,body.ap-printing-all #ap-print-all *{visibility:visible}
+          body.ap-printing-all #ap-print-all .no-print{display:none!important}
+          body.ap-printing-all #ap-print-all .grid-moreonly{display:none}
+          body.ap-printing-all #ap-print-all .grid-print-area{border:0!important;box-shadow:none!important;overflow:visible!important}
+          body.ap-printing-all #ap-print-all .print-title{display:block!important}
+          body.ap-printing-all #ap-print-all table{min-width:0!important;width:100%;font-size:8px;table-layout:fixed}
+          body.ap-printing-all #ap-print-all td,body.ap-printing-all #ap-print-all th{padding:1px 2px!important;position:static!important}
+          body.ap-printing-all #ap-print-all thead{display:table-header-group}
+          body.ap-printing-all #ap-print-all input{border:0!important;background:transparent!important}
+          .ap-print-section{page-break-after:always}
+        }
+        #ap-print-all{display:none}
+      `}</style>
+      {!printMode && (
+      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-1 flex-wrap no-print">
+        {(year || areaName) ? (
+          <h3 className="font-display text-xl font-extrabold grid-area-title" style={{ color: FOREST }}>{[year, areaName].filter(Boolean).join(' ')}</h3>
+        ) : <span />}
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5 font-body text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
+            <input type="checkbox" checked={showMore} onChange={(e) => setShowMore(e.target.checked)} /> More columns
+          </label>
+          <button onClick={printArea} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full text-white flex items-center gap-1.5" style={{ backgroundColor: FOREST }}><Package size={13} /> Print</button>
+          {onPrintAll && <button onClick={onPrintAll} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full border" style={{ color: FOREST, borderColor: FOREST }}>Print all areas</button>}
         </div>
+      </div>
       )}
+      {/* Title repeated for print (page 1), since the toolbar is hidden on print. */}
+      {(year || areaName) && <h3 className="hidden print-title font-display text-base font-extrabold px-3 pb-1" style={{ color: FOREST }}>{[year, areaName].filter(Boolean).join(' ')}</h3>}
       <table className="w-full border-collapse" style={{ minWidth: 1340 }}>
         <thead>
           <tr style={{ background: '#F4F7F4' }}>
@@ -771,6 +822,18 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
   const [rateSync, setRateSync] = useState(null) // { product, area, newRate, fromRate, ids } prompt to apply a rate to a product's other sprays on an area
   const [confirmRate, setConfirmRate] = useState(null) // { snap, product, area, origRate, newRate, productChanged, run? } — confirm before a rate change commits
   const [sheetLayout, setSheetLayout] = useState('grid') // 'day' | 'grid' — Sheet view layout; always opens on Grid (not remembered)
+  const [printAllOpen, setPrintAllOpen] = useState(false) // render every area's grid for "Print all areas"
+  const doPrintAll = () => {
+    if (typeof document === 'undefined') return
+    setPrintAllOpen(true)
+    requestAnimationFrame(() => {
+      document.body.classList.add('ap-printing-all')
+      const done = () => { document.body.classList.remove('ap-printing-all'); setPrintAllOpen(false); window.removeEventListener('afterprint', done) }
+      window.addEventListener('afterprint', done)
+      setTimeout(() => window.print(), 120)
+      setTimeout(done, 60000)
+    })
+  }
   const [gridSaved, setGridSaved] = useState({}) // { appId: timestamp } — transient "Saved ✓" tick per row
   const undoRef = useRef([]) // stack of undo closures (last ~20 grid edits)
   const [flatPrev, setFlatPrev] = useState(null) // simple-list import preview
@@ -2417,7 +2480,18 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
               {sheetLayout === 'grid' && <span className="font-body text-[10px] text-slate-400 ml-1">Edit any cell · ⌘/Ctrl-Z to undo · rate &amp; cost changes ask first</span>}
             </div>
             {sheetLayout === 'grid' ? (
-              <ProgramGrid apps={visibleApps} spares={areaFilter === 'all' ? spares : spares.filter((s) => s.area === areaFilter)} products={products} areas={areas} year={activeProgram?.year} areaName={areaFilter === 'all' ? '' : areaFilter} doneSheetIds={doneSheetIds} onCommit={gridCommit} onCommitProduct={gridCommitProduct} requestConfirm={(cfg) => setConfirmRate(cfg)} saved={gridSaved} />
+              <>
+              <ProgramGrid apps={visibleApps} spares={areaFilter === 'all' ? spares : spares.filter((s) => s.area === areaFilter)} products={products} areas={areas} year={activeProgram?.year} areaName={areaFilter === 'all' ? '' : areaFilter} doneSheetIds={doneSheetIds} onCommit={gridCommit} onCommitProduct={gridCommitProduct} requestConfirm={(cfg) => setConfirmRate(cfg)} saved={gridSaved} onPrintAll={doPrintAll} />
+              {printAllOpen && (
+                <div id="ap-print-all">
+                  {[...new Set(apps.map((a) => a.area))].sort().map((areaNm) => (
+                    <div key={areaNm} className="ap-print-section">
+                      <ProgramGrid printMode apps={apps.filter((a) => a.area === areaNm)} spares={spares.filter((s) => s.area === areaNm)} products={products} areas={areas} year={activeProgram?.year} areaName={areaNm} doneSheetIds={doneSheetIds} onCommit={() => {}} onCommitProduct={() => {}} requestConfirm={() => {}} saved={{}} />
+                    </div>
+                  ))}
+                </div>
+              )}
+              </>
             ) : (() => {
               const showArea = areaFilter === 'all'
               // Undated sprays group first so they don't get lost at the bottom.
