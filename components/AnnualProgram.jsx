@@ -381,7 +381,15 @@ function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCom
   const isDry = (p) => isDryProduct(p)
   const num = (v) => (v === '' || v == null || !isFinite(Number(v)) ? null : Number(v))
   const r3 = (v) => (v == null || !isFinite(Number(v)) ? null : Math.round(Number(v) * 1000) / 1000)
-  const ozA = (m) => (m == null || !isFinite(Number(m)) ? '' : Math.round(Number(m) * 43.56 * 10) / 10) // oz/A shown to 1 decimal
+  const r2 = (v) => (v == null || !isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100)
+  const ozA = (m) => (m == null || !isFinite(Number(m)) ? '' : Math.round(Number(m) * 43.56 * 100) / 100) // oz/A shown to 2 decimals (spreadsheet style)
+  // The library's label rate text, as the spreadsheet shows it (e.g. "2–3.5 oz/M").
+  const labelText = (prod) => {
+    const mn = prod?.labelMinM ?? prod?.labelMinA, mx = prod?.labelMaxM ?? prod?.labelMaxA
+    const per = (prod?.labelMinM ?? prod?.labelMaxM) != null ? '/M' : '/A'
+    if (mn == null && mx == null) return ''
+    return `${mn ?? ''}${mx != null ? `–${mx}` : ''} oz${per}`
+  }
   // Enter / Shift+Enter move to the same column one row down / up; Esc cancels.
   const focusCell = (col, row) => { if (typeof document === 'undefined') return; const el = document.querySelector(`[data-gcol="${col}"][data-grow="${row}"]`); if (el) { el.focus(); if (el.select) try { el.select() } catch { /* noop */ } } }
   const handleKey = (e, a, col, row) => {
@@ -430,19 +438,21 @@ function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCom
     const partialGal = galTank > 0 && isFinite(tanks) ? Math.round((tanks - Math.floor(tanks)) * galTank) : 0
     return { prod, rateM, tanks, ozPerTank, totalOz, ozPerCase, cases, costPerCase, totalCost, label, dry: isDry(prod), areaSqft, effSqft, totalArea, galTank, partialGal, courseTanks, override: Number(a.sqftPerTankOverride) > 0 }
   }
-  // Whole packages + leftover oz: "5 gal + 20 oz" (liquids) or "1 lb 3 oz" (dry).
+  // Whole packages + leftover oz, spreadsheet style: "33 Gal 66 oz" (liquids) or
+  // "28 Lb 7 oz" (dry) — capitalised unit, space-separated, no plus.
   const galOz = (oz, dry) => {
     if (oz == null || !isFinite(oz)) return '—'
-    const per = dry ? 16 : 128, big = dry ? 'lb' : 'gal'
+    const per = dry ? 16 : 128, big = dry ? 'Lb' : 'Gal'
     const whole = Math.floor(oz / per + 1e-9)
     const rem = Math.round((oz - whole * per) * 10) / 10
     if (whole <= 0) return `${Math.round(oz * 10) / 10} oz`
-    return `${whole} ${big}${rem > 0.049 ? ` + ${rem} oz` : ''}`
+    return `${whole} ${big}${rem > 0.049 ? ` ${rem} oz` : ''}`
   }
 
-  const cell = 'border border-slate-200 rounded px-1.5 py-1 text-[11px] font-body bg-white text-right tabular-nums'
-  const th = 'px-1.5 py-1.5 text-[8px] font-bold uppercase tracking-wide text-slate-400 whitespace-nowrap text-left'
-  const td = 'px-1.5 py-1 text-[11px] text-slate-600 tabular-nums whitespace-nowrap'
+  const cell = 'border border-slate-200 rounded px-1.5 py-0.5 text-[11px] font-body bg-white text-right tabular-nums'
+  const th = 'px-1.5 py-1.5 text-[8px] font-bold uppercase tracking-wide text-slate-500 whitespace-nowrap text-center border border-slate-200'
+  // Dense, spreadsheet-like: a hairline border on every cell and centred numbers.
+  const td = 'px-1.5 py-0.5 text-[11px] text-slate-700 tabular-nums whitespace-nowrap text-center border border-slate-200'
   const stick = (left) => ({ position: 'sticky', left, zIndex: 2, background: 'white' })
 
   // Rate (oz/M and oz/A are one cell group). Only the field the user TYPED in is
@@ -566,36 +576,38 @@ function ProgramGrid({ apps = [], products = [], areas = {}, doneSheetIds, onCom
               // Fill the product-name cell with its type colour, like the plan
               // spreadsheet (one source — lib/typeColors). No colour = today's look.
               const tc = typeColorOf(c.prod?.type || a.type)
+              const ink = tc ? tc.text : undefined
+              const faint = tc ? tc.text : '#64748B'
               return (
-                <tr key={a.id} style={{ borderTop: '1px solid #EEF1EE', opacity: locked ? 0.75 : 1 }}>
-                  <td className={td} style={{ ...stick(0), background: tc ? tc.bg : rowBg, minWidth: 160 }}>
-                    <span className="font-semibold flex items-center gap-1 truncate" style={{ color: tc ? tc.text : '#1e293b' }} title={a.product}>{locked && <span title="Linked to a sprayed sheet — locked">🔒</span>}{a.product}{skipped && <span className="font-body text-[8px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: '#EEF1F4', color: '#94A3B8' }}>SKIPPED</span>}{saved[a.id] && <span className="font-body text-[9px] font-bold" style={{ color: FERN }}>Saved ✓</span>}</span>
+                <tr key={a.id} style={{ borderTop: '1px solid #EEF1EE', background: tc ? tc.bg : rowBg, opacity: locked ? 0.7 : 1 }}>
+                  <td className={td + ' text-left'} style={{ ...stick(0), background: tc ? tc.bg : rowBg, minWidth: 160 }}>
+                    <span className="font-semibold flex items-center gap-1 truncate" style={{ color: tc ? tc.text : '#1e293b' }} title={a.product}>{locked && <span title="Linked to a sprayed sheet — locked">🔒</span>}{a.product}{skipped && <span className="font-body text-[8px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: 'rgba(255,255,255,0.72)', color: '#64748B' }}>SKIPPED</span>}{saved[a.id] && <span className="font-body text-[9px] font-bold" style={{ color: tc ? tc.text : FERN }}>Saved ✓</span>}</span>
                   </td>
                   <td className={td}><input disabled={locked} data-gcol="target" data-grow={row} value={g(a, 'target', a.target || '')} onChange={(e) => setD(a, 'target', e.target.value)} onBlur={(e) => commitField(a, 'target', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'target', row)} className={cell + ' text-left'} style={{ width: 90 }} placeholder="—" /></td>
-                  <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="rateOzM" data-grow={row} value={g(a, 'rateOzM', c.rateM != null ? r3(c.rateM) : '')} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, [K(a.id, 'rateOzM')]: v, [K(a.id, 'rateOzA')]: v === '' ? '' : String(ozA(v)) })); touchedRef.current.add(K(a.id, 'rate')) }} onBlur={() => commitRate(a)} onKeyDown={(e) => handleKey(e, a, 'rateOzM', row)} className={cell} style={{ width: 56, borderColor: GOLD }} /></td>
+                  <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="rateOzM" data-grow={row} value={g(a, 'rateOzM', c.rateM != null ? r2(c.rateM) : '')} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, [K(a.id, 'rateOzM')]: v, [K(a.id, 'rateOzA')]: v === '' ? '' : String(ozA(v)) })); touchedRef.current.add(K(a.id, 'rate')) }} onBlur={() => commitRate(a)} onKeyDown={(e) => handleKey(e, a, 'rateOzM', row)} className={cell} style={{ width: 56, borderColor: GOLD }} /></td>
                   <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="rateOzA" data-grow={row} value={g(a, 'rateOzA', c.rateM != null ? ozA(c.rateM) : '')} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, [K(a.id, 'rateOzA')]: v, [K(a.id, 'rateOzM')]: v === '' ? '' : String(r3(Number(v) / 43.56)) })); touchedRef.current.add(K(a.id, 'rate')) }} onBlur={() => commitRate(a)} onKeyDown={(e) => handleKey(e, a, 'rateOzA', row)} className={cell} style={{ width: 56 }} /></td>
-                  <td className={td}>{c.label ? <span className="font-bold text-[9px]" style={{ color: c.label === 'over' ? '#B91C1C' : '#B07A16' }}>{c.label === 'over' ? 'OVER' : 'UNDER'}</span> : <span className="text-slate-300">—</span>}</td>
+                  <td className={td}>{(() => { const txt = labelText(c.prod); if (!txt && !c.label) return <span style={{ color: tc ? tc.text : '#cbd5e1' }}>—</span>; return <span className="font-body text-[10px]" style={{ color: ink }}>{txt}{c.label && <span className="font-bold ml-1 px-1 rounded" style={{ backgroundColor: 'rgba(255,255,255,0.88)', color: c.label === 'over' ? '#B91C1C' : '#B07A16' }}>{c.label === 'over' ? 'OVER' : 'UNDER'}</span>}</span> })()}</td>
                   <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="sqft" data-grow={row} value={g(a, 'sqftPerTankOverride', c.effSqft || '')} onChange={(e) => setD(a, 'sqftPerTankOverride', e.target.value)} onBlur={(e) => commitField(a, 'sqftPerTankOverride', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'sqft', row)} className={cell} style={{ width: 72, color: c.override ? FOREST : '#94A3B8' }} title={c.override ? 'Row override' : 'Area default — type to override'} /></td>
-                  <td className={td} style={{ color: '#64748B' }} title="Per-tank area × tanks — the whole area this spray covers">{c.totalArea != null ? Math.round(c.totalArea).toLocaleString() : '—'}</td>
+                  <td className={td + ' grid-moreonly'} style={{ color: faint }} title="Per-tank area × tanks — the whole area this spray covers">{c.totalArea != null ? Math.round(c.totalArea).toLocaleString() : '—'}</td>
                   <td className={td}>
                     {c.courseTanks ? (
-                      <span className="font-body text-[10px] font-semibold" style={{ color: FOREST }} title="Per-course tanks — edit in Settings → Areas. One sheet per course.">{Object.entries(c.courseTanks).map(([cn, t]) => `${String(cn).slice(0, 4)} ${t}`).join(' · ')}<span className="block text-[8px] text-slate-400">= {c.tanks} total</span></span>
+                      <span className="font-body text-[10px] font-semibold" style={{ color: ink || FOREST }} title="Per-course tanks — edit in Settings → Areas. One sheet per course.">{Object.entries(c.courseTanks).map(([cn, t]) => `${String(cn).slice(0, 4)} ${t}`).join(' · ')}<span className="block text-[8px]" style={{ color: faint }}>= {c.tanks} total</span></span>
                     ) : (
                       <>
                         <input disabled={locked} inputMode="decimal" data-gcol="tanks" data-grow={row} value={g(a, 'tanks', a.tanks ?? c.tanks)} onChange={(e) => setD(a, 'tanks', e.target.value)} onBlur={(e) => commitField(a, 'tanks', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'tanks', row)} className={cell} style={{ width: 48 }} title={c.partialGal > 0 ? `${Math.floor(c.tanks)} full + 1 partial (${c.partialGal} gal)` : ''} />
-                        {c.partialGal > 0 && <span className="font-body text-[8px] block" style={{ color: '#B07A16' }} title={`${Math.floor(c.tanks)} full + 1 partial (${c.partialGal} gal)`}>+{c.partialGal} gal</span>}
+                        {c.partialGal > 0 && <span className="font-body text-[8px] block grid-moreonly" style={{ color: tc ? tc.text : '#B07A16' }} title={`${Math.floor(c.tanks)} full + 1 partial (${c.partialGal} gal)`}>+{c.partialGal} gal</span>}
                       </>
                     )}
                   </td>
-                  <td className={td}>{c.ozPerTank != null ? round1(c.ozPerTank).toLocaleString() : '—'}</td>
-                  <td className={td} style={{ color: '#64748B' }}>{galOz(c.ozPerTank, c.dry)}</td>
-                  <td className={td}>{c.totalOz != null ? Math.round(c.totalOz).toLocaleString() : '—'}</td>
-                  <td className={td} style={{ color: '#64748B' }}>{galOz(c.totalOz, c.dry)}</td>
-                  <td className={td}>{c.cases != null ? (Math.round(c.cases * 100) / 100).toLocaleString() : '—'}</td>
+                  <td className={td} style={{ color: ink }}>{c.ozPerTank != null ? round1(c.ozPerTank).toLocaleString() : '—'}</td>
+                  <td className={td} style={{ color: faint }}>{galOz(c.ozPerTank, c.dry)}</td>
+                  <td className={td} style={{ color: ink }}>{c.totalOz != null ? round1(c.totalOz).toLocaleString() : '—'}</td>
+                  <td className={td} style={{ color: faint }}>{galOz(c.totalOz, c.dry)}</td>
+                  <td className={td} style={{ color: ink }}>{c.cases != null ? c.cases.toFixed(2) : '—'}</td>
                   <td className={td} style={libStyle}><input disabled={locked} title="Changes this product everywhere" data-gcol="caseSize" data-grow={row} value={g(a, 'caseSize', c.prod.caseSize || '')} onChange={(e) => setD(a, 'caseSize', e.target.value)} onBlur={(e) => commitLib(a, 'caseSize', e.target.value, 'case size')} onKeyDown={(e) => handleKey(e, a, 'caseSize', row)} className={libCell + ' text-left'} style={{ width: 72 }} placeholder="—" /></td>
                   <td className={td} style={libStyle}><input disabled={locked} inputMode="decimal" title="Changes this product everywhere" data-gcol="ozPerCase" data-grow={row} value={g(a, 'ozPerCase', c.ozPerCase ?? '')} onChange={(e) => setD(a, 'ozPerCase', e.target.value)} onBlur={(e) => commitLib(a, 'ozPerCase', e.target.value, 'oz/case')} onKeyDown={(e) => handleKey(e, a, 'ozPerCase', row)} className={libCell} style={{ width: 54 }} placeholder="—" /></td>
                   <td className={td} style={libStyle}><input disabled={locked} inputMode="decimal" title="Changes this product everywhere" data-gcol="costPerCase" data-grow={row} value={g(a, 'costPerCase', c.costPerCase ?? '')} onChange={(e) => setD(a, 'costPerCase', e.target.value)} onBlur={(e) => commitLib(a, 'costPerCase', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'costPerCase', row)} className={libCell} style={{ width: 64 }} placeholder="—" /></td>
-                  <td className={td}>{c.totalCost != null ? `$${c.totalCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}</td>
+                  <td className={td} style={{ color: ink }}>{c.totalCost != null ? `$${c.totalCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}</td>
                   <td className={td}><input disabled={locked} data-gcol="notes" data-grow={row} value={g(a, 'notes', a.notes || '')} onChange={(e) => setD(a, 'notes', e.target.value)} onBlur={(e) => commitField(a, 'notes', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'notes', row)} className={cell + ' text-left'} style={{ width: 150 }} placeholder="—" /></td>
                 </tr>
               )
@@ -676,7 +688,7 @@ export default function AnnualProgram({ areas, allAreas, products = [], sheets =
   const [inlineEdit, setInlineEdit] = useState(null) // sheet view: quick inline edit of one product row
   const [rateSync, setRateSync] = useState(null) // { product, area, newRate, fromRate, ids } prompt to apply a rate to a product's other sprays on an area
   const [confirmRate, setConfirmRate] = useState(null) // { snap, product, area, origRate, newRate, productChanged, run? } — confirm before a rate change commits
-  const [sheetLayout, setSheetLayout] = useState('day') // 'day' | 'grid' — Sheet view layout
+  const [sheetLayout, setSheetLayout] = useState('grid') // 'day' | 'grid' — Sheet view layout; always opens on Grid (not remembered)
   const [gridSaved, setGridSaved] = useState({}) // { appId: timestamp } — transient "Saved ✓" tick per row
   const undoRef = useRef([]) // stack of undo closures (last ~20 grid edits)
   const [flatPrev, setFlatPrev] = useState(null) // simple-list import preview
