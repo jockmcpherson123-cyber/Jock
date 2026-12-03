@@ -1173,9 +1173,13 @@ function SprayProgramLanding({ clubName, onPickId, onGo, courses = [] }) {
       ])
       let programApps = []
       if (programs.length) {
+        // Current year + every future season (e.g. the 2027 plan) so the spray
+        // calendar shows planned sprays for whatever month you page to, not just
+        // this year. Each application carries its own planned_date.
         const curYear = new Date().getFullYear()
-        const prog = programs.find((p) => Number(p.year) === curYear) || programs[0]
-        try { programApps = await db.fetchApplications(prog.id) } catch { programApps = [] }
+        const wanted = programs.filter((p) => Number(p.year) >= curYear)
+        const useList = wanted.length ? wanted : [programs[0]]
+        try { programApps = (await Promise.all(useList.map((p) => db.fetchApplications(p.id).catch(() => [])))).flat() } catch { programApps = [] }
       }
       if (!live) return
       setData({ settings, sheets, fertSheets, products, programApps })
