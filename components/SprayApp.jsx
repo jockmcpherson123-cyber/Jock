@@ -64,7 +64,7 @@ import {
 import {
   uid, convertUnits, unitsAreCompatible, calcAmount, amtPerTankTotal, tankBreakdown, sheetBreakdown, lineAmounts, sheetLineAmts, fmtDate, aggregateNPK, npkDiagnostics, rotationByArea, rotationWarnings,
   productUsage, sprayHistory, daysSinceByArea, downloadCSV, productCosts, costCPMA, programForecastByMonth, productStockValue, areaRate, sprayRateGalAc, productRateForN, eiqLoad, measureOut, areaInCourse, isPesticideType,
-  MICRONUTRIENTS, NUTRIENTS as NUT_COLS, nutrientReport,
+  MICRONUTRIENTS, NUTRIENTS as NUT_COLS, nutrientReport, productHasAnalysis,
 } from '@/lib/calc'
 import { PRODUCT_TYPES, UNITS, DEFAULT_TARGETS, FORMULATIONS, FORMULATION_LABEL, guessFormulation, effectiveFormulation, sortByMixOrder } from '@/lib/defaults'
 import { typeColorOf } from '@/lib/typeColors'
@@ -4043,15 +4043,38 @@ function SheetEditor({ sheet, onSave, onCancel, saving, products, areas, operato
   // Columns shared by the grid header and every product row.
   const GRID_COLS = '24px minmax(104px,1.2fr) 78px 86px minmax(92px,1.1fr) 92px 78px 26px'
 
+  // A fertilizer with no guaranteed analysis can't be totalled in the Nutrient
+  // report, so the sheet can't be saved until its analysis is filled in.
+  const fertNoAnalysis = (s.products || []).filter((p) => p.product).reduce((acc, p) => {
+    const info = products.find((pr) => pr.name === p.product)
+    if (info && info.type === 'Fertilizer' && !productHasAnalysis(info) && !acc.includes(p.product)) acc.push(p.product)
+    return acc
+  }, [])
+  const trySave = () => {
+    if (fertNoAnalysis.length) {
+      window.alert(`Add the guaranteed analysis for ${fertNoAnalysis.join(', ')} in the Chemical Library before saving this sheet — otherwise the nutrient totals won't add up.`)
+      return
+    }
+    onSave({ ...s, tanks: bd.tanksToMix, targets: productTargets.length ? productTargets : (s.targets || []) })
+  }
+
   return (
     <div className="pt-6 pb-10 max-w-[1800px] mx-auto">
       <div className="flex items-center justify-between mb-5">
         <button onClick={onCancel} className="font-body text-sm font-medium text-slate-400">Cancel</button>
         <h2 className="font-display text-lg font-semibold text-slate-900">{sheet.status === 'pending' && sheet.directorSig === '' ? 'Spray Sheet' : 'Edit Sheet'}</h2>
-        <button onClick={() => onSave({ ...s, tanks: bd.tanksToMix, targets: productTargets.length ? productTargets : (s.targets || []) })} disabled={saving} className="font-body text-xs font-bold px-4 py-2 rounded-full text-white disabled:opacity-50" style={{ backgroundColor: FOREST }}>
+        <button onClick={trySave} disabled={saving} className="font-body text-xs font-bold px-4 py-2 rounded-full text-white disabled:opacity-50" style={{ backgroundColor: FOREST }}>
           {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
+      {fertNoAnalysis.length > 0 && (
+        <div className="rounded-xl p-3 mb-4 flex items-start gap-2" style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A' }}>
+          <AlertTriangle size={15} className="shrink-0 mt-0.5" style={{ color: '#D97706' }} />
+          <p className="font-body text-[12px]" style={{ color: '#92660D' }}>
+            <b>{fertNoAnalysis.join(', ')}</b> {fertNoAnalysis.length > 1 ? 'have' : 'has'} no guaranteed analysis yet, so the Nutrient report can't total {fertNoAnalysis.length > 1 ? 'them' : 'it'}. Add it in the Chemical Library (open the product → N-P-K and the Secondary &amp; micronutrients panel, or tap <b>Auto-fill nutrient analyses</b>) before saving.
+          </p>
+        </div>
+      )}
 
       <div className="space-y-4">
         <div className="bg-white rounded-xl border-2 p-3" style={{ borderColor: INK }}>
@@ -6545,6 +6568,7 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
   const [aiBusy, setAiBusy] = useState(false)
   const [seedBusy, setSeedBusy] = useState(false)
   const [seedResult, setSeedResult] = useState(null)
+  const [toolsMenu, setToolsMenu] = useState(false)
 
   // One-tap seed of common commodity-fertilizer analyses. Fills only blank
   // fields (never overwrites), matching products by name. Reports what it set
@@ -6940,28 +6964,32 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
     <div className="pt-6 pb-10">
       <div className="flex items-start justify-between mb-1 gap-2 flex-wrap">
         <SectionHeader title="Chemical Library" subtitle="Manage products, rates, and label maximums" noMargin />
-        <div className="flex items-center gap-2 flex-wrap justify-end">
-          <button onClick={pickFile} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0" style={{ color: FOREST, borderColor: FOREST, backgroundColor: 'white' }}>
-            <CloudUpload size={14} /> Import Excel
-          </button>
-          {products.length > 0 && (
-            <button onClick={exportLibrary} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0" style={{ color: FOREST, borderColor: '#E2E8F0', backgroundColor: 'white' }}>
-              <CloudUpload size={14} className="rotate-180" /> Export Excel
+        <div className="flex items-center gap-2 justify-end">
+          {/* Everything but the primary action tucked into one tidy menu. */}
+          <div className="relative">
+            <button onClick={() => setToolsMenu((o) => !o)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0" style={{ color: FOREST, borderColor: '#E2E8F0', backgroundColor: 'white' }}>
+              Tools <ChevronDown size={13} />
             </button>
-          )}
-          {products.length > 0 && (
-            <button onClick={runAiEnrich} disabled={aiBusy} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0 disabled:opacity-50" style={{ color: '#6D4AC2', borderColor: '#D6C9F2', backgroundColor: '#F7F4FD' }}>
-              {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {aiBusy ? 'Reading…' : 'Fill all with AI'}
-            </button>
-          )}
-          {products.length > 0 && (
-            <button onClick={seedAnalyses} disabled={seedBusy} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0 disabled:opacity-50" style={{ color: '#92660D', borderColor: '#EFD9A6', backgroundColor: '#FFFBF0' }} title="Auto-fill the guaranteed analysis (N-P-K, Ca, Mg, S…) for common fertilizers — Urea, AS, gypsum, SOP, MKP… — for the Nutrient report">
-              {seedBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {seedBusy ? 'Filling…' : 'Auto-fill nutrient analyses'}
-            </button>
-          )}
-          <button onClick={() => setConvOpen(true)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border shrink-0" style={{ color: FOREST, borderColor: '#E2E8F0', backgroundColor: 'white' }}>
-            <Gauge size={14} /> Rate Converter
-          </button>
+            {toolsMenu && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setToolsMenu(false)} />
+                <div className="absolute right-0 mt-1 z-50 w-60 rounded-xl shadow-xl py-1 bg-white" style={{ border: '1px solid #E2E8F0' }}>
+                  {[
+                    { label: seedBusy ? 'Filling…' : 'Auto-fill nutrient analyses', fn: seedAnalyses, show: products.length > 0, note: 'N-P-K, Ca, Mg, S… for common ferts' },
+                    { label: 'Rate Converter', fn: () => setConvOpen(true), show: true },
+                    { label: 'Import Excel', fn: pickFile, show: true },
+                    { label: 'Export Excel', fn: exportLibrary, show: products.length > 0 },
+                    { label: aiBusy ? 'Reading…' : 'Fill all with AI', fn: runAiEnrich, show: products.length > 0, note: 'Look up label facts (EPA #, rates…)' },
+                  ].filter((i) => i.show).map((i) => (
+                    <button key={i.label} onClick={() => { setToolsMenu(false); i.fn() }} className="w-full text-left px-4 py-2 hover:bg-slate-50">
+                      <span className="block font-body text-sm" style={{ color: FOREST }}>{i.label}</span>
+                      {i.note && <span className="block font-body text-[10px] text-slate-400">{i.note}</span>}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
           <button onClick={startNew} className="font-body text-xs font-bold px-3.5 py-2 rounded-full text-white flex items-center gap-1.5 shrink-0" style={{ backgroundColor: FOREST }}>
             <Plus size={14} /> Add Product
           </button>
