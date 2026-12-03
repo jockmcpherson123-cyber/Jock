@@ -1792,14 +1792,18 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
       setSoilTypes(settings.soilTypes || [])
       setApplicatorLicenses(settings.applicatorLicenses || {})
       setDirectorPins(settings.directorPins || {})
-      // Load the CURRENT YEAR's program so the dashboard calendar and the
-      // "next 7 days" list show what's planned for the season you're in. Without
-      // this, a rolled-forward future program (newest by year) would hijack Home
-      // and the calendar would read empty for the real current year.
+      // Load the current year's program AND any future seasons (e.g. the 2027
+      // plan) so the spray calendar shows planned sprays for whatever month you
+      // page to — not just the current year. Every application carries its own
+      // planned_date, so Home and "next 7 days" stay date-filtered and only show
+      // what's actually due now; the future seasons only surface when you
+      // navigate the calendar to them.
       if (progs.length > 0) {
         const thisYearNum = new Date().getFullYear()
-        const prog = progs.find((p) => Number(p.year) === thisYearNum) || progs[0]
-        setProgramApps(await db.fetchApplications(prog.id))
+        const wanted = progs.filter((p) => Number(p.year) >= thisYearNum)
+        const useList = wanted.length ? wanted : [progs[0]]
+        const loaded = await Promise.all(useList.map((p) => db.fetchApplications(p.id).catch(() => [])))
+        setProgramApps(loaded.flat())
       } else {
         setProgramApps([])
       }
@@ -6985,7 +6989,6 @@ function ChemicalLibrary({ products, grassTypes = [], onSaveProduct, onDeletePro
                     { label: 'Rate Converter', fn: () => setConvOpen(true), show: true },
                     { label: 'Import Excel', fn: pickFile, show: true },
                     { label: 'Export Excel', fn: exportLibrary, show: products.length > 0 },
-                    { label: aiBusy ? 'Reading…' : 'Fill all with AI', fn: runAiEnrich, show: products.length > 0, note: 'Look up label facts (EPA #, rates…)' },
                   ].filter((i) => i.show).map((i) => (
                     <button key={i.label} onClick={() => { setToolsMenu(false); i.fn() }} className="w-full text-left px-4 py-2 hover:bg-slate-50">
                       <span className="block font-body text-sm" style={{ color: FOREST }}>{i.label}</span>
