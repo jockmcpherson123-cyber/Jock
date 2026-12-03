@@ -64,7 +64,7 @@ import {
 import {
   uid, convertUnits, unitsAreCompatible, calcAmount, amtPerTankTotal, tankBreakdown, sheetBreakdown, lineAmounts, sheetLineAmts, fmtDate, aggregateNPK, npkDiagnostics, rotationByArea, rotationWarnings,
   productUsage, sprayHistory, daysSinceByArea, downloadCSV, productCosts, costCPMA, programForecastByMonth, productStockValue, areaRate, sprayRateGalAc, productRateForN, eiqLoad, measureOut, areaInCourse, isPesticideType,
-  MICRONUTRIENTS, NUTRIENTS as NUT_COLS, nutrientReport, productHasAnalysis,
+  MICRONUTRIENTS, NUTRIENTS as NUT_COLS, nutrientReport, productHasAnalysis, productNutrientReady, nutrientGapReason,
 } from '@/lib/calc'
 import { PRODUCT_TYPES, UNITS, DEFAULT_TARGETS, FORMULATIONS, FORMULATION_LABEL, guessFormulation, effectiveFormulation, sortByMixOrder } from '@/lib/defaults'
 import { typeColorOf } from '@/lib/typeColors'
@@ -4043,16 +4043,19 @@ function SheetEditor({ sheet, onSave, onCancel, saving, products, areas, operato
   // Columns shared by the grid header and every product row.
   const GRID_COLS = '24px minmax(104px,1.2fr) 78px 86px minmax(92px,1.1fr) 92px 78px 26px'
 
-  // A fertilizer with no guaranteed analysis can't be totalled in the Nutrient
-  // report, so the sheet can't be saved until its analysis is filled in.
-  const fertNoAnalysis = (s.products || []).filter((p) => p.product).reduce((acc, p) => {
+  // A fertilizer the Nutrient report can't total (granular with no %, or a
+  // liquid with no lb/gal and no density) blocks the save, so the totals always
+  // add up. Each is listed with the short reason it isn't ready.
+  const fertNotReady = (s.products || []).filter((p) => p.product).reduce((acc, p) => {
     const info = products.find((pr) => pr.name === p.product)
-    if (info && info.type === 'Fertilizer' && !productHasAnalysis(info) && !acc.includes(p.product)) acc.push(p.product)
+    if (info && info.type === 'Fertilizer' && !productNutrientReady(info) && !acc.some((x) => x.name === p.product)) {
+      acc.push({ name: p.product, reason: nutrientGapReason(info) })
+    }
     return acc
   }, [])
   const trySave = () => {
-    if (fertNoAnalysis.length) {
-      window.alert(`Add the guaranteed analysis for ${fertNoAnalysis.join(', ')} in the Chemical Library before saving this sheet — otherwise the nutrient totals won't add up.`)
+    if (fertNotReady.length) {
+      window.alert(`These fertilizers can't be totalled in the Nutrient report yet:\n\n${fertNotReady.map((f) => `• ${f.name} — ${f.reason}`).join('\n')}\n\nFill it in on the product in the Chemical Library before saving this sheet.`)
       return
     }
     onSave({ ...s, tanks: bd.tanksToMix, targets: productTargets.length ? productTargets : (s.targets || []) })
@@ -4067,12 +4070,15 @@ function SheetEditor({ sheet, onSave, onCancel, saving, products, areas, operato
           {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
-      {fertNoAnalysis.length > 0 && (
+      {fertNotReady.length > 0 && (
         <div className="rounded-xl p-3 mb-4 flex items-start gap-2" style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A' }}>
           <AlertTriangle size={15} className="shrink-0 mt-0.5" style={{ color: '#D97706' }} />
-          <p className="font-body text-[12px]" style={{ color: '#92660D' }}>
-            <b>{fertNoAnalysis.join(', ')}</b> {fertNoAnalysis.length > 1 ? 'have' : 'has'} no guaranteed analysis yet, so the Nutrient report can't total {fertNoAnalysis.length > 1 ? 'them' : 'it'}. Add it in the Chemical Library (open the product → N-P-K and the Secondary &amp; micronutrients panel, or tap <b>Auto-fill nutrient analyses</b>) before saving.
-          </p>
+          <div className="font-body text-[12px]" style={{ color: '#92660D' }}>
+            <p>The Nutrient report can't total {fertNotReady.length > 1 ? 'these fertilizers' : 'this fertilizer'} yet — fill in the missing bit in the Chemical Library (or tap <b>Tools → Auto-fill nutrient analyses</b>) before saving:</p>
+            <ul className="mt-1 ml-3 list-disc">
+              {fertNotReady.map((f) => <li key={f.name}><b>{f.name}</b> — {f.reason}</li>)}
+            </ul>
+          </div>
         </div>
       )}
 
