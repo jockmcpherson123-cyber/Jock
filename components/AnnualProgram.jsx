@@ -554,10 +554,16 @@ function ProgramGrid({ apps = [], spares = [], products = [], areas = {}, year, 
     const tc = typeColorOf(c.prod?.type || a.type)
     const ink = tc ? tc.text : undefined
     const faint = tc ? tc.text : '#64748B'
+    // Show the product's type (Herbicide / Fungicide / …) in the empty right side
+    // of the name cell. Skip the catch-all "Other" so it isn't noise.
+    const typeLabel = (() => { const t = String(c.prod?.type || a.type || '').trim(); return t && t.toLowerCase() !== 'other' ? t : '' })()
     return (
       <tr key={a.id} style={{ borderTop: '1px solid #EEF1EE', background: tc ? tc.bg : rowBg, opacity: locked ? 0.7 : 1 }}>
         <td className={td + ' text-left'} style={{ ...stick(0), background: tc ? tc.bg : rowBg, minWidth: 160 }}>
-          <span className="font-semibold flex items-center gap-1 truncate" style={{ color: tc ? tc.text : '#1e293b' }} title={a.product}>{locked && <span title="Linked to a sprayed sheet — locked">🔒</span>}{a.product}{skipped && <span className="font-body text-[8px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: 'rgba(255,255,255,0.72)', color: '#64748B' }}>SKIPPED</span>}{saved[a.id] && <span className="font-body text-[9px] font-bold" style={{ color: tc ? tc.text : FERN }}>Saved ✓</span>}</span>
+          <div className="flex items-center gap-2">
+            <span className="font-semibold flex items-center gap-1 truncate min-w-0" style={{ color: tc ? tc.text : '#1e293b' }} title={a.product}>{locked && <span title="Linked to a sprayed sheet — locked">🔒</span>}{a.product}{skipped && <span className="font-body text-[8px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: 'rgba(255,255,255,0.72)', color: '#64748B' }}>SKIPPED</span>}{saved[a.id] && <span className="font-body text-[9px] font-bold" style={{ color: tc ? tc.text : FERN }}>Saved ✓</span>}</span>
+            {typeLabel && <span className="font-body text-[9px] font-bold uppercase tracking-wide ml-auto shrink-0 whitespace-nowrap" style={{ color: faint, opacity: 0.85 }} title="Product type">{typeLabel}</span>}
+          </div>
         </td>
         <td className={td}><input disabled={locked} data-gcol="target" data-grow={row} value={g(a, 'target', a.target || '')} onChange={(e) => setD(a, 'target', e.target.value)} onBlur={(e) => commitField(a, 'target', e.target.value)} onKeyDown={(e) => handleKey(e, a, 'target', row)} className={cell + ' text-left'} style={{ width: 90 }} placeholder="—" /></td>
         <td className={td}><input disabled={locked} inputMode="decimal" data-gcol="rateOzM" data-grow={row} value={g(a, 'rateOzM', c.rateM != null ? r2(c.rateM) : '')} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, [K(a.id, 'rateOzM')]: v, [K(a.id, 'rateOzA')]: v === '' ? '' : String(ozA(v)) })); touchedRef.current.add(K(a.id, 'rate')) }} onBlur={() => commitRate(a)} onKeyDown={(e) => handleKey(e, a, 'rateOzM', row)} className={cell} style={{ width: 56, borderColor: GOLD }} /></td>
