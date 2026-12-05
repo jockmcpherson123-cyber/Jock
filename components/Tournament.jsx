@@ -592,6 +592,91 @@ function JobsSetup({ selected, showToast }) {
   )
 }
 
+// Crew-portal info: map images, meals per day, and key contacts. Stored in the
+// tournament's data blob; the portal reads them (maps lazily).
+function CrewInfoEditor({ selected, onSave, showToast }) {
+  const [maps, setMaps] = useState(Array.isArray(selected.data?.maps) ? selected.data.maps : [])
+  const [meals, setMeals] = useState(Array.isArray(selected.data?.meals) ? selected.data.meals : [])
+  const [contacts, setContacts] = useState(Array.isArray(selected.data?.contacts) ? selected.data.contacts : [])
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    setMaps(Array.isArray(selected.data?.maps) ? selected.data.maps : [])
+    setMeals(Array.isArray(selected.data?.meals) ? selected.data.meals : [])
+    setContacts(Array.isArray(selected.data?.contacts) ? selected.data.contacts : [])
+  }, [selected.id])
+  const dates = datesBetween(selected.startDate, selected.endDate)
+  const persist = async (patch) => { try { await onSave({ data: { ...selected.data, maps, meals, contacts, ...patch } }) } catch (e) { console.error(e); showToast('Save failed') } }
+
+  const addMap = async (files) => {
+    setBusy(true)
+    try {
+      const added = []
+      for (const f of files) { const src = await compressImage(f, 1600, 0.7); added.push({ src, label: '' }) }
+      const next = [...maps, ...added]; setMaps(next); await persist({ maps: next })
+    } catch (e) { console.error(e); showToast('Could not add image') }
+    setBusy(false)
+  }
+  const setMapLabel = (i, label) => setMaps((a) => a.map((m, j) => (j === i ? { ...m, label } : m)))
+  const removeMap = async (i) => { const next = maps.filter((_, j) => j !== i); setMaps(next); await persist({ maps: next }) }
+
+  const addMeal = async () => { const next = [...meals, { date: dates[0] || '', meal: '', time: '', place: '' }]; setMeals(next); await persist({ meals: next }) }
+  const setMeal = (i, patch) => setMeals((a) => a.map((m, j) => (j === i ? { ...m, ...patch } : m)))
+  const removeMeal = async (i) => { const next = meals.filter((_, j) => j !== i); setMeals(next); await persist({ meals: next }) }
+
+  const addContact = async () => { const next = [...contacts, { label: '', name: '', phone: '' }]; setContacts(next); await persist({ contacts: next }) }
+  const setContact = (i, patch) => setContacts((a) => a.map((c, j) => (j === i ? { ...c, ...patch } : c)))
+  const removeContact = async (i) => { const next = contacts.filter((_, j) => j !== i); setContacts(next); await persist({ contacts: next }) }
+
+  return (
+    <Card>
+      <p className="font-display text-base font-semibold text-slate-900 mb-1">Crew info (Map · Meals · Contacts)</p>
+      <p className="font-body text-xs text-slate-500 mb-3">Shown on the crew phone. Add the course/parking maps, the day’s meals, and who to call.</p>
+
+      <p className="font-display text-sm font-semibold text-slate-900 mb-1.5">Maps</p>
+      <div className="grid grid-cols-2 gap-2 mb-2">
+        {maps.map((m, i) => (
+          <div key={i} className="rounded-xl border border-slate-100 p-2">
+            <img src={m.src} alt="" className="w-full h-24 object-cover rounded-lg" />
+            <input value={m.label} onChange={(e) => setMapLabel(i, e.target.value)} onBlur={() => persist({ maps })} placeholder="Label (e.g. Parking)" className="w-full mt-1 border border-slate-200 rounded-lg px-2 py-1 text-[12px] font-body" />
+            <button onClick={() => removeMap(i)} className="text-red-400 text-[11px] font-bold mt-1">Remove</button>
+          </div>
+        ))}
+      </div>
+      <PhotoAdder onAdd={addMap} busy={busy} label="Add map image" />
+
+      <p className="font-display text-sm font-semibold text-slate-900 mt-5 mb-1.5">Meals</p>
+      <div className="space-y-2">
+        {meals.map((m, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-1.5">
+            <select value={m.date} onChange={(e) => { setMeal(i, { date: e.target.value }); setTimeout(() => persist({ meals }), 0) }} className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body bg-white">
+              {dates.length === 0 && <option value="">(set dates)</option>}
+              {dates.map((d) => <option key={d} value={d}>{dayShort(d)}</option>)}
+            </select>
+            <input value={m.meal} onChange={(e) => setMeal(i, { meal: e.target.value })} onBlur={() => persist({ meals })} placeholder="Meal" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body w-24" />
+            <input value={m.time} onChange={(e) => setMeal(i, { time: e.target.value })} onBlur={() => persist({ meals })} placeholder="Time" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body w-28" />
+            <input value={m.place} onChange={(e) => setMeal(i, { place: e.target.value })} onBlur={() => persist({ meals })} placeholder="Place" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body flex-1 min-w-[100px]" />
+            <button onClick={() => removeMeal(i)} className="text-red-400 p-1.5"><Trash2 size={14} /></button>
+          </div>
+        ))}
+      </div>
+      <button onClick={addMeal} className="font-body text-xs font-bold px-3 py-2 rounded-full mt-2" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Plus size={13} className="inline" /> Add meal</button>
+
+      <p className="font-display text-sm font-semibold text-slate-900 mt-5 mb-1.5">Key contacts</p>
+      <div className="space-y-2">
+        {contacts.map((c, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-1.5">
+            <input value={c.label} onChange={(e) => setContact(i, { label: e.target.value })} onBlur={() => persist({ contacts })} placeholder="Role (e.g. Shop)" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body w-32" />
+            <input value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} onBlur={() => persist({ contacts })} placeholder="Name" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body flex-1 min-w-[90px]" />
+            <input value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} onBlur={() => persist({ contacts })} placeholder="Phone" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body w-32" />
+            <button onClick={() => removeContact(i)} className="text-red-400 p-1.5"><Trash2 size={14} /></button>
+          </div>
+        ))}
+      </div>
+      <button onClick={addContact} className="font-body text-xs font-bold px-3 py-2 rounded-full mt-2" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Plus size={13} className="inline" /> Add contact</button>
+    </Card>
+  )
+}
+
 function SetupDetails({ selected, onSave, showToast }) {
   const [committees, setCommittees] = useState(committeesOf(selected).join('\n'))
   const [shifts, setShifts] = useState(shiftsOf(selected))
@@ -650,6 +735,7 @@ function SetupDetails({ selected, onSave, showToast }) {
 
       <ScheduleEditor selected={selected} onSave={onSave} showToast={showToast} />
       <JobsSetup selected={selected} showToast={showToast} />
+      <CrewInfoEditor selected={selected} onSave={onSave} showToast={showToast} />
 
       <Card>
         <p className="font-display text-base font-semibold text-slate-900 mb-2">Links & Displays</p>

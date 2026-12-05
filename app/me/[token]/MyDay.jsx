@@ -2,7 +2,7 @@
 
 // The crew "My Day" portal. One bundle from portal_bundle(token) drives every
 // tab — switching tabs makes no new request. Times are course time (Eastern).
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 
 // ── Course-time (Eastern) helpers ────────────────────────────────────────────
 function nowEastern() {
@@ -94,9 +94,9 @@ export default function MyDay({ bundle, token }) {
         <div style={{ flex: 1, padding: '16px 16px 88px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           {tab === 'today' && <Today p={p} t={t} now={now} onNow={onNow} current={current} team={team} updates={updates} isSeen={isSeen} markSeen={markSeen} />}
           {tab === 'shifts' && <Shifts p={p} days={days} assignments={assignments} now={now} />}
-          {tab === 'map' && <Soon title="Map" line="Course and parking maps show up here." />}
-          {tab === 'weather' && <Soon title="Weather" line="The hour-by-hour and 7-day forecast show up here." />}
-          {tab === 'more' && <More assignments={assignments} />}
+          {tab === 'map' && <MapTab token={token} hasMap={t.hasMap} />}
+          {tab === 'weather' && <Weather />}
+          {tab === 'more' && <More assignments={assignments} t={t} now={now} />}
         </div>
 
         {/* Bottom tabs */}
@@ -231,22 +231,129 @@ function Shifts({ p, days, assignments, now }) {
   )
 }
 
-function More({ assignments }) {
-  // Distinct jobs the person has, with descriptions.
+function MapTab({ token, hasMap }) {
+  const [maps, setMaps] = useState(null)
+  useEffect(() => {
+    if (!hasMap) { setMaps([]); return }
+    let off = false
+    fetch('/api/portal-maps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+      .then((r) => r.json()).then((d) => { if (!off) setMaps(Array.isArray(d.maps) ? d.maps : []) }).catch(() => { if (!off) setMaps([]) })
+    return () => { off = true }
+  }, [token, hasMap])
+  return (
+    <>
+      <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px' }}>Map</div>
+      {maps === null ? <Empty line="Loading…" />
+        : maps.length === 0 ? <Empty line="No maps posted yet." />
+          : maps.map((m, i) => (
+            <div key={i} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+              {m.label && <div style={{ padding: '8px 12px', fontSize: 13, fontWeight: 600, borderBottom: '1px solid var(--border-soft)' }}>{m.label}</div>}
+              <img src={m.src} alt={m.label || 'Map'} onClick={() => { try { window.open(m.src, '_blank') } catch { /* ignore */ } }} style={{ width: '100%', display: 'block', cursor: 'zoom-in' }} />
+            </div>
+          ))}
+      {maps && maps.length > 0 && <p style={{ color: 'var(--muted)', fontSize: 12 }}>Tap a map to open it full screen and pinch to zoom.</p>}
+    </>
+  )
+}
+
+function wmo(code) {
+  if (code === 0) return 'Clear'
+  if (code <= 3) return 'Partly cloudy'
+  if (code <= 48) return 'Fog'
+  if (code <= 67) return 'Rain'
+  if (code <= 77) return 'Snow'
+  if (code <= 82) return 'Showers'
+  if (code <= 86) return 'Snow'
+  return 'Storms'
+}
+const hourLabel = (iso) => { const h = Number(iso.slice(11, 13)); const am = h < 12 ? 'a' : 'p'; const hr = h % 12 === 0 ? 12 : h % 12; return `${hr}${am}` }
+const dowLabel = (iso) => { try { return new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' }) } catch { return iso } }
+
+function Weather() {
+  const [w, setW] = useState(undefined)
+  useEffect(() => {
+    let off = false
+    fetch('/api/tournament-weather').then((r) => r.json()).then((d) => { if (!off) setW(d) }).catch(() => { if (!off) setW({ error: 1 }) })
+    return () => { off = true }
+  }, [])
+  if (w === undefined) return <><div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px' }}>Weather</div><Empty line="Loading…" /></>
+  if (!w || w.error || !w.now) return <><div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px' }}>Weather</div><Empty line="Weather not available right now." /></>
+  return (
+    <>
+      <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px' }}>Weather</div>
+      <Card>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+          <span style={{ fontSize: 40, fontWeight: 600, letterSpacing: '-1px' }}>{w.now.temp}°</span>
+          <span style={{ color: 'var(--muted)' }}>{wmo(w.now.code)} · {w.now.wind} mph wind</span>
+        </div>
+      </Card>
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)' }}>Next 12 hours</div>
+      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+        {w.hours.map((h, i) => (
+          <div key={i} style={{ flex: '0 0 auto', width: 62, textAlign: 'center', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '8px 4px' }}>
+            <div style={{ fontSize: 11, color: 'var(--muted)' }}>{hourLabel(h.time)}</div>
+            <div style={{ fontSize: 16, fontWeight: 600, margin: '2px 0' }}>{h.temp}°</div>
+            <div style={{ fontSize: 11, color: 'var(--teal-text)' }}>{h.pop}%</div>
+            <div style={{ fontSize: 10, color: 'var(--muted)' }}>{h.wind} mph</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)' }}>7 days</div>
+      <Card>
+        {w.days.map((d, i) => (
+          <div key={i} style={{ display: 'grid', gridTemplateColumns: '48px 1fr auto auto', gap: 10, alignItems: 'center', padding: '7px 0', borderBottom: i < w.days.length - 1 ? '1px solid var(--border-soft)' : 'none' }}>
+            <span style={{ fontWeight: 600, fontSize: 13 }}>{i === 0 ? 'Today' : dowLabel(d.date)}</span>
+            <span style={{ color: 'var(--muted)', fontSize: 13 }}>{wmo(d.code)}</span>
+            <span style={{ color: 'var(--teal-text)', fontSize: 12 }}>{d.pop}%</span>
+            <span style={{ fontSize: 13 }}><b>{d.max}°</b> <span style={{ color: 'var(--muted)' }}>{d.min}°</span></span>
+          </div>
+        ))}
+      </Card>
+    </>
+  )
+}
+
+function More({ assignments, t, now }) {
   const seen = new Set()
   const jobs = []
   assignments.forEach((a) => { const n = a.job?.name; if (n && !seen.has(n)) { seen.add(n); jobs.push(a.job) } })
+  const meals = [...(t.meals || [])].filter((m) => m && (m.meal || m.time || m.place))
+  meals.sort((a, b) => (a.date === now.date ? -1 : b.date === now.date ? 1 : String(a.date).localeCompare(String(b.date))))
+  const contacts = (t.contacts || []).filter((c) => c && (c.name || c.label || c.phone))
   return (
     <>
       <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px' }}>More</div>
+
       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginTop: 4 }}>Your jobs</div>
       {jobs.length === 0
         ? <Empty line="You haven’t been given a job yet. We’ll let you know when you are." />
         : jobs.map((j, i) => (
           <Card key={i}><div style={{ fontWeight: 600, fontSize: 15 }}>{j.name}</div>{j.description ? <p style={{ color: 'var(--text-2)', fontSize: 14, marginTop: 6, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{j.description}</p> : <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 6 }}>No description yet.</p>}</Card>
         ))}
-      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginTop: 8 }}>Also here soon</div>
-      <Card><p style={{ color: 'var(--muted)', fontSize: 14 }}>Meals, Info and the Handbook will appear here.</p></Card>
+
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginTop: 8 }}>Meals</div>
+      {meals.length === 0 ? <Empty line="No meals posted yet." /> : (
+        <Card>
+          {meals.map((m, i) => (
+            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '7px 0', borderBottom: i < meals.length - 1 ? '1px solid var(--border-soft)' : 'none' }}>
+              <div><div style={{ fontWeight: 600, fontSize: 14 }}>{m.meal || 'Meal'}{m.date === now.date && <span style={{ color: 'var(--teal-text)', fontWeight: 600 }}> · Today</span>}</div><div style={{ color: 'var(--muted)', fontSize: 12 }}>{[dowLabel(m.date), m.place].filter(Boolean).join(' · ')}</div></div>
+              <div style={{ color: 'var(--text-2)', fontSize: 13, whiteSpace: 'nowrap' }}>{m.time}</div>
+            </div>
+          ))}
+        </Card>
+      )}
+
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginTop: 8 }}>Info</div>
+      <Card>
+        <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Key contacts</div>
+        {contacts.length === 0 ? <p style={{ color: 'var(--muted)', fontSize: 13 }}>No contacts posted yet.</p> : contacts.map((c, i) => (
+          <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 0', borderBottom: i < contacts.length - 1 ? '1px solid var(--border-soft)' : 'none' }}>
+            <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>{c.name || c.label}</div>{c.label && c.name && <div style={{ color: 'var(--muted)', fontSize: 12 }}>{c.label}</div>}</div>
+            {c.phone && <a href={`tel:${c.phone}`} style={{ height: 32, padding: '0 12px', borderRadius: 8, border: '1px solid var(--border)', color: 'var(--accent)', fontWeight: 600, fontSize: 13, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Call</a>}
+          </div>
+        ))}
+        {t.id && <a href={`/handbook?t=${t.id}`} style={{ display: 'inline-block', marginTop: 10, color: 'var(--accent)', fontWeight: 600, fontSize: 14, textDecoration: 'none' }}>Open the handbook →</a>}
+      </Card>
     </>
   )
 }
