@@ -45,14 +45,24 @@ const ICONS = {
   tractor: 'M4 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM16 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM4 17V9h6l2 4h4M10 9V5h3l3 8',
 }
 
-export default function MyDay({ bundle }) {
+export default function MyDay({ bundle, token }) {
   const [tab, setTab] = useState('today')
+  const [seenLocal, setSeenLocal] = useState({})
   const p = bundle.person || {}
   const t = bundle.tournament || {}
   const days = bundle.days || []
   const assignments = (bundle.assignments || []).filter((a) => a.active !== false)
   const team = bundle.team || {}
+  const updates = bundle.updates || []
   const now = nowEastern()
+
+  const isSeen = (u) => !!(u.seenAt || seenLocal[u.id])
+  const unreadCount = updates.filter((u) => !isSeen(u)).length
+  const markSeen = (u) => {
+    if (isSeen(u)) return
+    setSeenLocal((s) => ({ ...s, [u.id]: new Date().toISOString() }))
+    try { fetch('/api/portal-seen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, updateId: u.id }) }).catch(() => {}) } catch { /* offline — the tap is kept locally */ }
+  }
 
   // On now / next up.
   const onNow = assignments.find((a) => a.date === now.date && toMin(a.start) != null && toMin(a.start) <= now.minutes && (toMin(a.end) == null || now.minutes < toMin(a.end)))
@@ -75,13 +85,14 @@ export default function MyDay({ bundle }) {
               : <span aria-hidden style={{ width: 26, height: 26, borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontSize: 9, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(t.clubName || 'CCC')}</span>}
             <span style={{ fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.name}</span>
           </div>
-          <button aria-label="Updates" style={{ width: 40, height: 40, borderRadius: 8, border: 'none', background: 'transparent', color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <button onClick={() => setTab('today')} aria-label={`Updates, ${unreadCount} unread`} style={{ position: 'relative', width: 40, height: 40, borderRadius: 8, border: 'none', background: 'transparent', color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Icon d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" size={20} />
+            {unreadCount > 0 && <span style={{ position: 'absolute', top: 6, right: 6, width: 8, height: 8, borderRadius: 4, background: 'var(--bad-fg)', border: '2px solid var(--surface)' }} />}
           </button>
         </header>
 
         <div style={{ flex: 1, padding: '16px 16px 88px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {tab === 'today' && <Today p={p} t={t} now={now} onNow={onNow} current={current} team={team} />}
+          {tab === 'today' && <Today p={p} t={t} now={now} onNow={onNow} current={current} team={team} updates={updates} isSeen={isSeen} markSeen={markSeen} />}
           {tab === 'shifts' && <Shifts p={p} days={days} assignments={assignments} now={now} />}
           {tab === 'map' && <Soon title="Map" line="Course and parking maps show up here." />}
           {tab === 'weather' && <Soon title="Weather" line="The hour-by-hour and 7-day forecast show up here." />}
@@ -104,8 +115,9 @@ export default function MyDay({ bundle }) {
   )
 }
 
-function Today({ p, t, now, onNow, current, team }) {
+function Today({ p, t, now, onNow, current, team, updates, isSeen, markSeen }) {
   const sponsors = (t.sponsors || []).filter((s) => s && s.src)
+  const show = (updates || []).filter((u) => !u.seenAt || isSeen(u)) // unread, plus any just tapped this session
   return (
     <>
       <div>
@@ -118,6 +130,8 @@ function Today({ p, t, now, onNow, current, team }) {
           {sponsors.map((s, i) => <img key={i} src={s.src} alt={s.name || ''} style={{ height: 34, objectFit: 'contain', flexShrink: 0 }} />)}
         </div>
       )}
+
+      {show.map((u) => <UpdateCard key={u.id} u={u} seen={isSeen(u)} onGotIt={() => markSeen(u)} />)}
 
       {!current ? (
         <Card><div style={{ fontSize: 16, fontWeight: 600 }}>You’re all done. Thank you!</div><p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 6 }}>No more shifts on your schedule.</p></Card>
@@ -234,6 +248,24 @@ function More({ assignments }) {
       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginTop: 8 }}>Also here soon</div>
       <Card><p style={{ color: 'var(--muted)', fontSize: 14 }}>Meals, Info and the Handbook will appear here.</p></Card>
     </>
+  )
+}
+
+function UpdateCard({ u, seen, onGotIt }) {
+  const when = (() => { try { return new Date(u.postedAt).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) } catch { return '' } })()
+  const seenTime = seen ? (u.seenAt ? new Date(u.seenAt).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) : 'just now') : ''
+  return (
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
+        {u.urgent && <span style={{ fontWeight: 600, padding: '1px 6px', borderRadius: 4, background: 'var(--bad-bg)', color: 'var(--bad-fg)' }}>Urgent</span>}
+        <span>Update · {when}</span>
+      </div>
+      <div style={{ fontWeight: 600, fontSize: 15 }}>{u.title}</div>
+      {u.body && <div style={{ color: 'var(--text-2)', fontSize: 14, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>{u.body}</div>}
+      {seen
+        ? <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--ok-fg)', fontWeight: 500, fontSize: 13 }}><Icon d="M20 6 9 17l-5-5" size={15} />Seen {seenTime === 'just now' ? 'just now' : `at ${seenTime}`}</div>
+        : <button onClick={onGotIt} style={{ marginTop: 4, height: 44, borderRadius: 8, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 600, fontSize: 15, cursor: 'pointer' }}>Got it</button>}
+    </div>
   )
 }
 

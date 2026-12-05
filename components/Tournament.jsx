@@ -12,6 +12,7 @@ import {
   Plus, Trash2, Trophy, Users, QrCode, ClipboardList, BookOpen, CheckCircle2,
   Clock, AlertTriangle, Camera, Printer, Upload, Link2, Search, X, Pencil,
   UserCheck, ChevronUp, ChevronDown, Copy, Tv, Download, Image as ImageIcon,
+  Bell, Send, Phone,
 } from 'lucide-react'
 import { SearchSelect } from '@/components/pickers'
 import { localDateISO } from '@/lib/dates'
@@ -244,6 +245,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
     ['roster', 'Roster', Users],
     ['checkin', 'Check-In', UserCheck],
     ['jobs', 'Job Board', ClipboardList],
+    ['updates', 'Updates', Bell],
     ['handbook', 'Handbook', BookOpen],
     ['setup', 'Setup', Trophy],
   ]
@@ -277,6 +279,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
       {tab === 'roster' && <RosterTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
       {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
       {tab === 'jobs' && <JobsTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
+      {tab === 'updates' && <UpdatesTab tournament={selected} people={people} showToast={showToast} />}
       {tab === 'handbook' && <HandbookTab tournament={selected} people={people} onSave={saveTournament} showToast={showToast} courseInfo={courseInfo} />}
       {tab === 'setup' && <SetupTab tournaments={tournaments} selected={selected} onReload={loadTournaments} onSelect={setSelId} onSave={saveTournament} showToast={showToast} />}
 
@@ -1427,6 +1430,145 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
           )
         })}
       </div>
+    </div>
+  )
+}
+
+// ── UPDATES ─────────────────────────────────────────────────────────────────
+// Resolve a chosen audience to person ids (the manager can read the whole roster).
+function resolveAudience(audience, people, assignments) {
+  const t = audience?.type
+  if (t === 'everyone') return people.map((p) => p.id)
+  if (t === 'crew') return people.filter((p) => p.role !== 'Volunteer').map((p) => p.id)
+  if (t === 'volunteers') return people.filter((p) => p.role === 'Volunteer').map((p) => p.id)
+  if (t === 'job') return [...new Set(assignments.filter((a) => a.jobId === audience.id).map((a) => a.personId))]
+  if (t === 'day_shift') return [...new Set(assignments.filter((a) => a.dayShiftId === audience.id).map((a) => a.personId))]
+  return []
+}
+function audienceLabel(audience, jobs, sched) {
+  const t = audience?.type
+  if (t === 'everyone') return 'Everyone'
+  if (t === 'crew') return 'Crew only'
+  if (t === 'volunteers') return 'Volunteers only'
+  if (t === 'job') return jobs.find((j) => j.id === audience.id)?.name || 'A job'
+  if (t === 'day_shift') {
+    const ds = (sched?.dayShifts || []).find((x) => x.id === audience.id)
+    const d = (sched?.days || []).find((dd) => dd.id === ds?.dayId)
+    const sh = (sched?.shifts || []).find((s) => s.id === ds?.shiftId)
+    return [d?.label, sh?.name].filter(Boolean).join(' · ') || 'A shift'
+  }
+  return ''
+}
+
+function UpdatesTab({ tournament, people, showToast }) {
+  const [updates, setUpdates] = useState([])
+  const [jobs, setJobs] = useState([])
+  const [sched, setSched] = useState({ days: [], shifts: [], dayShifts: [] })
+  const [assigns, setAssigns] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [open, setOpen] = useState(null)
+  const [posting, setPosting] = useState(false)
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [audType, setAudType] = useState('everyone')
+  const [audId, setAudId] = useState('')
+  const [urgent, setUrgent] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [u, j, s, a] = await Promise.all([db.fetchUpdates(tournament.id), db.fetchJobs(tournament.id), db.fetchSchedule(tournament.id), db.fetchAssignments(tournament.id)])
+      setUpdates(u); setJobs(j); setSched(s); setAssigns(a)
+    } catch (e) { console.error(e) }
+    setLoading(false)
+  }, [tournament.id])
+  useEffect(() => { load() }, [load])
+
+  const dayShiftOpts = sched.dayShifts.map((ds) => {
+    const d = sched.days.find((x) => x.id === ds.dayId); const sh = sched.shifts.find((x) => x.id === ds.shiftId)
+    return { value: ds.id, label: `${d?.label || ''} · ${sh?.name || ''}`.trim(), sort: d?.sort || 0 }
+  }).sort((a, b) => a.sort - b.sort)
+
+  const audience = { type: audType, ...((audType === 'job' || audType === 'day_shift') ? { id: audId } : {}) }
+  const recipients = resolveAudience(audience, people, assigns)
+
+  const post = async () => {
+    if (!title.trim()) { showToast('Add a title'); return }
+    if ((audType === 'job' || audType === 'day_shift') && !audId) { showToast('Pick a job or shift'); return }
+    if (recipients.length === 0 && !window.confirm('No one matches that audience yet. Post anyway?')) return
+    setPosting(true)
+    try {
+      await db.postUpdate(tournament.id, { title: title.trim(), body: body.trim(), urgent, audience }, recipients)
+      setTitle(''); setBody(''); setUrgent(false); setAudType('everyone'); setAudId('')
+      await load()
+      showToast(urgent ? 'Urgent update posted' : 'Update posted')
+    } catch (e) { console.error(e); showToast('Could not post') }
+    setPosting(false)
+  }
+  const removeUpdate = async (id) => { if (!window.confirm('Delete this update?')) return; try { await db.deleteUpdate(id); await load() } catch (e) { console.error(e) } }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <p className="font-display text-base font-semibold text-slate-900 mb-2">Post an update</p>
+        <div className="space-y-2.5">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} placeholder="Title (required)" />
+          <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} className={inputCls} style={{ resize: 'vertical' }} placeholder="Message" />
+          <div className="flex flex-wrap gap-1.5">
+            {[['everyone', 'Everyone'], ['crew', 'Crew only'], ['volunteers', 'Volunteers only'], ['job', 'One job'], ['day_shift', 'One day + shift']].map(([k, l]) => (
+              <button key={k} onClick={() => { setAudType(k); setAudId('') }} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full transition" style={audType === k ? { backgroundColor: FERN, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid #E2E8F0' }}>{l}</button>
+            ))}
+          </div>
+          {audType === 'job' && <SearchSelect value={audId} options={jobs.map((j) => ({ value: j.id, label: j.name }))} onPick={setAudId} placeholder="Pick a job" sort={false} />}
+          {audType === 'day_shift' && <SearchSelect value={audId} options={dayShiftOpts} onPick={setAudId} placeholder="Pick a day + shift" sort={false} />}
+          <label className="flex items-center gap-2 font-body text-[13px] font-semibold text-slate-600"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent (also emails them)</label>
+          <div className="flex items-center gap-3">
+            <button onClick={post} disabled={posting || !title.trim()} className="font-body text-xs font-bold px-4 py-2.5 rounded-full text-white disabled:opacity-40 inline-flex items-center gap-1.5" style={{ backgroundColor: FOREST }}><Send size={14} /> {posting ? 'Posting…' : 'Post update'}</button>
+            <span className="font-body text-[11px] text-slate-400">{recipients.length} {recipients.length === 1 ? 'person' : 'people'}</span>
+          </div>
+        </div>
+      </Card>
+
+      {loading ? <p className="font-body text-xs text-slate-400">Loading…</p> : updates.length === 0 ? (
+        <Card><p className="font-body text-sm text-slate-400 text-center py-4">No updates yet.</p></Card>
+      ) : updates.map((u) => (
+        <Card key={u.id}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 font-body text-[11px] text-slate-400 flex-wrap">
+                {u.urgent && <span className="font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: '#FDECEC', color: '#A3231F' }}>URGENT</span>}
+                <span>{new Date(u.postedAt).toLocaleString()} · {audienceLabel(u.audience, jobs, sched)}</span>
+              </div>
+              <p className="font-display text-sm font-bold text-slate-900 mt-1">{u.title}</p>
+              {u.body && <p className="font-body text-[13px] text-slate-600 mt-0.5 whitespace-pre-wrap">{u.body}</p>}
+            </div>
+            <button onClick={() => removeUpdate(u.id)} className="text-slate-300 hover:text-red-500 p-1 shrink-0"><Trash2 size={14} /></button>
+          </div>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="font-body text-[13px] font-bold shrink-0" style={{ color: u.total > 0 && u.seen >= u.total ? FERN : '#64748B' }}>Seen {u.seen} of {u.total}</span>
+            <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: '#EDF0F4' }}><div className="h-1.5" style={{ width: u.total ? `${Math.round(u.seen / u.total * 100)}%` : '0%', backgroundColor: FERN }} /></div>
+            {u.seen < u.total && <button onClick={() => setOpen(open === u.id ? null : u.id)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0" style={{ color: FOREST, border: '1px solid #E2E8F0' }}>{open === u.id ? 'Hide' : 'Who hasn’t'}</button>}
+          </div>
+          {open === u.id && <UnseenList updateId={u.id} />}
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function UnseenList({ updateId }) {
+  const [rows, setRows] = useState(null)
+  useEffect(() => { let off = false; (async () => { try { const r = await db.fetchUnseenRecipients(updateId); if (!off) setRows(r) } catch { if (!off) setRows([]) } })(); return () => { off = true } }, [updateId])
+  if (rows === null) return <p className="font-body text-[11px] text-slate-400 mt-2">Loading…</p>
+  if (rows.length === 0) return <p className="font-body text-[11px] text-slate-400 mt-2">Everyone has seen it.</p>
+  return (
+    <div className="mt-2 space-y-1.5 border-t border-slate-100 pt-2">
+      {rows.map((r) => (
+        <div key={r.personId} className="flex items-center gap-2">
+          <span className="font-body text-[13px] text-slate-700 min-w-0 flex-1 truncate">{r.name}</span>
+          {r.phone ? <a href={`tel:${r.phone}`} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1 text-white" style={{ backgroundColor: FOREST }}><Phone size={12} /> Call</a> : <span className="font-body text-[11px] text-slate-300">no phone</span>}
+        </div>
+      ))}
     </div>
   )
 }

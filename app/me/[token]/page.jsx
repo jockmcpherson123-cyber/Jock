@@ -59,7 +59,7 @@ export default async function PortalPage({ params }) {
     )
   }
 
-  return <MyDay bundle={bundle} />
+  return <MyDay bundle={bundle} token={token} />
 }
 
 const shell = { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, fontFamily: 'Inter, system-ui, sans-serif', background: 'var(--side)' }
