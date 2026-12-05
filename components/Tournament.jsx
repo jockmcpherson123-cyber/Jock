@@ -44,7 +44,7 @@ async function issuePortalLink(personId) {
   const token = newPortalToken()
   const hash = await sha256hex(token)
   await db.setPortalToken(personId, hash, { reset: true })
-  return `${portalBase()}/me/${token}`
+  return { url: `${portalBase()}/me/${token}`, token }
 }
 
 import { FOREST, FERN, GOLD } from '@/lib/theme'
@@ -596,6 +596,8 @@ function SetupDetails({ selected, onSave, showToast }) {
   const [committees, setCommittees] = useState(committeesOf(selected).join('\n'))
   const [shifts, setShifts] = useState(shiftsOf(selected))
   const [signupOpen, setSignupOpen] = useState(!!selected.signupOpen)
+  const [testMode, setTestMode] = useState(selected.data?.testMode !== false)
+  const [testEmail, setTestEmail] = useState(selected.data?.testEmail || '')
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
   const signupLink = `${origin}/volunteer-signup?t=${selected.id}`
   const boardLink = `${origin}/tournament-board`
@@ -605,7 +607,12 @@ function SetupDetails({ selected, onSave, showToast }) {
     setCommittees(committeesOf(selected).join('\n'))
     setShifts(shiftsOf(selected))
     setSignupOpen(!!selected.signupOpen)
+    setTestMode(selected.data?.testMode !== false)
+    setTestEmail(selected.data?.testEmail || '')
   }, [selected.id])
+
+  const toggleTest = async () => { const v = !testMode; setTestMode(v); await onSave({ data: { ...selected.data, testMode: v } }); showToast(v ? 'Test mode on — messages go to you' : 'Test mode OFF — messages go to real people') }
+  const saveTestEmail = async () => { await onSave({ data: { ...selected.data, testEmail: testEmail.trim() } }) }
 
   const copy = (txt) => { try { navigator.clipboard.writeText(txt); showToast('Link copied') } catch { showToast('Copy not available — long-press to copy') } }
 
@@ -656,6 +663,20 @@ function SetupDetails({ selected, onSave, showToast }) {
         <LinkRow icon={Link2} label="Sign-up form" href={signupLink} onCopy={() => copy(signupLink)} />
         <LinkRow icon={BookOpen} label="Volunteer handbook" href={handbookLink} onCopy={() => copy(handbookLink)} />
         <LinkRow icon={Tv} label="TV board (check-in + jobs)" href={boardLink} onCopy={() => copy(boardLink)} />
+      </Card>
+
+      <Card>
+        <p className="font-display text-base font-semibold text-slate-900 mb-1">Messages (email)</p>
+        <p className="font-body text-xs text-slate-500 mb-3">Welcome links and urgent updates go out by email. Keep <b>Test mode</b> on until you’re ready — then every email goes to you, tagged with who it would have gone to.</p>
+        <div className="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-2.5 mb-2">
+          <div className="min-w-0">
+            <p className="font-body text-sm font-bold text-slate-900">Test mode — messages go to you</p>
+            <p className="font-body text-[11px] text-slate-400">{testMode ? 'On — nothing reaches real people' : 'OFF — emails go to real crew and volunteers'}</p>
+          </div>
+          <button onClick={toggleTest} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full shrink-0" style={testMode ? { backgroundColor: '#FDF3E1', color: '#8A5A0B' } : { backgroundColor: '#E8F3EC', color: FERN }}>{testMode ? 'Test mode ON' : 'Live'}</button>
+        </div>
+        <Field label="Your email (where test messages go)"><input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} onBlur={saveTestEmail} className={inputCls} placeholder="you@club.org" /></Field>
+        <p className="font-body text-[11px] text-slate-400 mt-2">Email sends once the Resend key is set in the hosting settings. Without a verified sending domain, test emails only arrive at the Resend account’s own address.</p>
       </Card>
 
       <SignupFormEditor selected={selected} onSave={onSave} showToast={showToast} />
@@ -763,16 +784,23 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
   const copyText = (t) => { try { navigator.clipboard.writeText(t); return true } catch { return false } }
   const sendLink = async (p) => {
     if ((p.hasPortalToken || p.portalSentAt) && !window.confirm(`${p.name} already has a link. Make a new one? The old link stops working.`)) return
-    try { const url = await issuePortalLink(p.id); copyText(url); showToast('Link copied — paste it to them'); await onReload() }
-    catch (e) { console.error(e); showToast('Could not make the link') }
+    try {
+      const { url, token } = await issuePortalLink(p.id)
+      copyText(url)
+      try { await db.queueWelcomeEmail(tournament.id, p.id, url, token, tournament.name) } catch (e) { console.error(e) }
+      showToast('Link copied — and emailed if they have an address')
+      await onReload()
+    } catch (e) { console.error(e); showToast('Could not make the link') }
   }
   const createAllLinks = async () => {
     const targets = filtered.filter((p) => !p.hasPortalToken && !p.portalSentAt)
     if (!targets.length) { showToast('Everyone shown already has a link'); return }
-    if (!window.confirm(`Create a portal link for ${targets.length} ${targets.length === 1 ? 'person' : 'people'}? They’ll be emailed automatically once email is set up.`)) return
+    if (!window.confirm(`Create a portal link for ${targets.length} ${targets.length === 1 ? 'person' : 'people'}? Anyone with an email is emailed their link.`)) return
     setBulkBusy(true)
     let n = 0
-    for (const p of targets) { try { await issuePortalLink(p.id); n++ } catch (e) { console.error(e) } }
+    for (const p of targets) {
+      try { const { url, token } = await issuePortalLink(p.id); await db.queueWelcomeEmail(tournament.id, p.id, url, token, tournament.name); n++ } catch (e) { console.error(e) }
+    }
     setBulkBusy(false)
     await onReload()
     showToast(`Links created for ${n}`)
@@ -797,7 +825,7 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
     setPrinting(true)
     try {
       const cards = await Promise.all(filtered.map(async (p) => {
-        const link = await issuePortalLink(p.id)
+        const { url: link } = await issuePortalLink(p.id)
         const qr = await qrDataUrl(link, { width: 300 })
         return `<div style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:2.6in;height:3.4in;border:1px solid #ccc;border-radius:10px;margin:6px;padding:10px;box-sizing:border-box;page-break-inside:avoid;vertical-align:top">
           <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:${GOLD};font-weight:bold">${esc(courseInfo.clubName || '')}</div>
@@ -1506,6 +1534,10 @@ function UpdatesTab({ tournament, people, showToast }) {
     setPosting(false)
   }
   const removeUpdate = async (id) => { if (!window.confirm('Delete this update?')) return; try { await db.deleteUpdate(id); await load() } catch (e) { console.error(e) } }
+  const resend = async (u) => {
+    try { const n = await db.resendUpdate(u.id); showToast(n ? `Re-sending to ${n} by email` : 'Everyone has seen it — nothing to re-send') }
+    catch (e) { console.error(e); showToast('Could not re-send') }
+  }
 
   return (
     <div className="space-y-4">
@@ -1548,6 +1580,7 @@ function UpdatesTab({ tournament, people, showToast }) {
             <span className="font-body text-[13px] font-bold shrink-0" style={{ color: u.total > 0 && u.seen >= u.total ? FERN : '#64748B' }}>Seen {u.seen} of {u.total}</span>
             <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: '#EDF0F4' }}><div className="h-1.5" style={{ width: u.total ? `${Math.round(u.seen / u.total * 100)}%` : '0%', backgroundColor: FERN }} /></div>
             {u.seen < u.total && <button onClick={() => setOpen(open === u.id ? null : u.id)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0" style={{ color: FOREST, border: '1px solid #E2E8F0' }}>{open === u.id ? 'Hide' : 'Who hasn’t'}</button>}
+            {u.seen < u.total && <button onClick={() => resend(u)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 inline-flex items-center gap-1" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Send size={11} /> Re-send</button>}
           </div>
           {open === u.id && <UnseenList updateId={u.id} />}
         </Card>
