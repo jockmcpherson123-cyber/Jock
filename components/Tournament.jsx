@@ -20,7 +20,7 @@ import * as db from '@/lib/db'
 import {
   PERSON_ROLES, SHIRT_SIZES, SIGNUP_FIELD_TYPES, signupFieldsOf,
   uniqueCode, personStatus, rosterStats, byCommittee, shortTime,
-  committeesOf, shiftsOf, shiftLabel, qrDataUrl,
+  committeesOf, shiftsOf, shiftLabel, qrDataUrl, courseToday, dayCheck,
   MAX_EVENT_DAYS, datesBetween, dayCount, dayShort, dayLong, defaultDayDate,
   parseHoles, holesToStr, ALL_18, BACK_9_FIRST, assignmentCheck,
 } from '@/lib/tournament'
@@ -1160,35 +1160,43 @@ function CheckInTab({ tournament, people, onReload, showToast }) {
   const [mode, setMode] = useState('scanner')
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all') // all | here | waiting
-  const [banner, setBanner] = useState(null) // { ok, text }
+  const [banner, setBanner] = useState(null) // { level, text }
   const [, force] = useState(0)
+  const lastScan = useRef({ raw: '', at: 0 }) // guard against the same badge scanned twice in a row
   const stats = rosterStats(people)
 
   // Re-tick so "late" flips over as shift start passes.
   useEffect(() => { const id = setInterval(() => force((n) => n + 1), 60000); return () => clearInterval(id) }, [])
 
-  const flash = (ok, text) => { setBanner({ ok, text }); setTimeout(() => setBanner(null), 3500) }
+  const flash = (level, text) => { setBanner({ level, text }); setTimeout(() => setBanner(null), 3500) }
 
   const doCode = useCallback(async (raw) => {
+    // A scanner can fire the same badge twice (held trigger, bounce) before the
+    // first check-in comes back — ignore an identical scan within 4 seconds.
+    const t = Date.now()
+    if (raw && raw === lastScan.current.raw && t - lastScan.current.at < 4000) return
+    lastScan.current = { raw, at: t }
     try {
       // A badge QR now carries the portal link (/me/<token>); older badges carry
-      // the plain code. Handle both.
+      // the plain code. Handle both. Check-in is for today (course time).
+      const today = courseToday()
       const token = tokenFromScan(raw)
       const res = token
-        ? await db.checkInByToken(tournament.id, await sha256hex(token))
-        : await db.checkInByCode(tournament.id, raw)
-      if (res.error) { flash(false, res.error); return }
-      if (res.already) { flash(true, `${res.person.name} — already checked in`) }
-      else { flash(true, `✓ ${res.person.name} checked in`) }
+        ? await db.checkInByToken(tournament.id, await sha256hex(token), today)
+        : await db.checkInByCode(tournament.id, raw, today)
+      if (res.error) { flash('err', res.error); return }
+      if (res.already) flash('warn', `${res.person.name} — already in${res.at ? ` at ${shortTime(res.at)}` : ''}`)
+      else flash('ok', `✓ ${res.person.name} checked in${res.at ? ` · ${shortTime(res.at)}` : ''}`)
       await onReload()
-    } catch (e) { console.error(e); flash(false, 'Check-in failed') }
+    } catch (e) { console.error(e); flash('err', 'Check-in failed') }
   }, [tournament.id, onReload])
 
   const toggle = async (p) => {
     const st = personStatus(p)
+    const today = courseToday()
     try {
-      if (st.key === 'in') { await db.setCheckIn(p.id, false); showToast(`${p.name} checked out`) }
-      else { await db.setCheckIn(p.id, true); showToast(`${p.name} checked in`) }
+      if (st.key === 'in') { await db.setCheckIn(p.id, false, today); showToast(`${p.name} checked out`) }
+      else { await db.setCheckIn(p.id, true, today); showToast(`${p.name} checked in`) }
       await onReload()
     } catch (e) { console.error(e); showToast('Failed') }
   }
@@ -1212,7 +1220,11 @@ function CheckInTab({ tournament, people, onReload, showToast }) {
       </div>
 
       {banner && (
-        <div className="rounded-2xl px-4 py-3 font-body text-sm font-bold text-center" style={banner.ok ? { backgroundColor: '#E8F3EC', color: FERN } : { backgroundColor: '#FEE2E2', color: '#B91C1C' }}>{banner.text}</div>
+        <div className="rounded-2xl px-4 py-3 font-body text-sm font-bold text-center" style={
+          banner.level === 'ok' ? { backgroundColor: '#E8F3EC', color: FERN }
+            : banner.level === 'warn' ? { backgroundColor: '#FEF3C7', color: '#92400E' }
+              : { backgroundColor: '#FEE2E2', color: '#B91C1C' }
+        }>{banner.text}</div>
       )}
 
       {/* How to scan */}
@@ -1245,6 +1257,7 @@ function CheckInTab({ tournament, people, onReload, showToast }) {
       <div className="space-y-2">
         {list.map((p) => {
           const st = personStatus(p)
+          const inAt = dayCheck(p)?.in
           return (
             <button key={p.id} onClick={() => toggle(p)} className="w-full bg-white rounded-2xl border border-black/5 p-3 shadow-sm flex items-center gap-3 text-left">
               <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: st.key === 'in' ? '#E8F3EC' : '#F1F5F9' }}>
@@ -1252,7 +1265,7 @@ function CheckInTab({ tournament, people, onReload, showToast }) {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-body text-sm font-bold text-slate-900 truncate">{p.name}</p>
-                <p className="font-body text-[11px] text-slate-400 truncate">{[p.committee, shiftLabel(tournament, p.shift), p.checkedInAt && `in ${shortTime(p.checkedInAt)}`].filter(Boolean).join(' · ') || p.code}</p>
+                <p className="font-body text-[11px] text-slate-400 truncate">{[p.committee, shiftLabel(tournament, p.shift), st.key === 'in' && inAt && `in ${shortTime(inAt)}`].filter(Boolean).join(' · ') || p.code}</p>
               </div>
               <span className="font-body text-[10px] font-bold px-2 py-1 rounded-full shrink-0" style={statusStyle(st)}>{st.key === 'in' ? 'Tap to undo' : st.late ? 'Late' : 'Check in'}</span>
             </button>
