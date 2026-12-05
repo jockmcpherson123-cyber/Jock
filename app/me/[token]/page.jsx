@@ -7,6 +7,7 @@
 // in Step 4; this proves the link resolves end-to-end.
 import { createClient } from '@supabase/supabase-js'
 import { sha256hex } from '@/lib/portalToken'
+import MyDay from './MyDay'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'My Day', robots: { index: false, follow: false } }
@@ -58,44 +59,7 @@ export default async function PortalPage({ params }) {
     )
   }
 
-  const p = bundle.person || {}
-  const t = bundle.tournament || {}
-  const dates = fmtRange(t.startDate, t.endDate)
-
-  return (
-    <main className="tp" style={{ ...shell, alignItems: 'stretch', justifyContent: 'flex-start', padding: 0 }}>
-      <div style={{ width: '100%', maxWidth: 440, margin: '0 auto', display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-        {/* Header */}
-        <header style={{ height: 56, padding: '0 16px', display: 'flex', alignItems: 'center', gap: 9, background: 'var(--surface)', borderBottom: '1px solid var(--border)' }}>
-          <span aria-hidden style={{ width: 26, height: 26, borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontSize: 9, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {initials(t.clubName || 'CCC')}
-          </span>
-          <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>{t.name || 'Tournament'}</span>
-        </header>
-
-        <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div>
-            <div style={{ fontSize: 13, color: 'var(--muted)' }}>{dates ? `${dates}${t.location ? ' · ' + t.location : ''}` : (t.location || '')}</div>
-            <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px', color: 'var(--text)', marginTop: 2 }}>{greeting()}, {p.firstName || p.name}</div>
-          </div>
-
-          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 16 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--teal-text)' }}>You’re in</div>
-            <p style={{ marginTop: 6, color: 'var(--text-2)', fontSize: 14, lineHeight: 1.5 }}>
-              Your link works. Your shifts, jobs, holes and team will show up here as the week gets set up.
-            </p>
-            <p style={{ marginTop: 10, color: 'var(--muted)', fontSize: 12 }}>Save this page to your home screen so it’s one tap at 4am.</p>
-          </div>
-        </div>
-      </div>
-    </main>
-  )
+  return <MyDay bundle={bundle} />
 }
 
 const shell = { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, fontFamily: 'Inter, system-ui, sans-serif', background: 'var(--side)' }
-
-function initials(name) {
-  const parts = String(name || '').trim().split(/\s+/).slice(0, 3)
-  const s = parts.map((w) => w[0]).join('').toUpperCase()
-  return s || 'CCC'
-}

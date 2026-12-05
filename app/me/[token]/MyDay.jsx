@@ -1,0 +1,250 @@
+'use client'
+
+// The crew "My Day" portal. One bundle from portal_bundle(token) drives every
+// tab — switching tabs makes no new request. Times are course time (Eastern).
+import { useState } from 'react'
+
+// ── Course-time (Eastern) helpers ────────────────────────────────────────────
+function nowEastern() {
+  try {
+    const p = {}
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value })
+    const hour = p.hour === '24' ? '00' : p.hour
+    return { date: `${p.year}-${p.month}-${p.day}`, minutes: Number(hour) * 60 + Number(p.minute) }
+  } catch {
+    const d = new Date()
+    return { date: d.toISOString().slice(0, 10), minutes: d.getHours() * 60 + d.getMinutes() }
+  }
+}
+const toMin = (hhmm) => { if (!hhmm) return null; const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
+const addDay = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+function greeting(mins) { return mins < 12 * 60 ? 'Good morning' : mins < 17 * 60 ? 'Good afternoon' : 'Good evening' }
+function longDate(iso) { try { return new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }) } catch { return iso } }
+function fmtTime(hhmm) {
+  if (!hhmm) return ''
+  const [h, m] = hhmm.split(':').map(Number)
+  const am = h < 12 ? 'am' : 'pm'
+  const hr = h % 12 === 0 ? 12 : h % 12
+  return `${hr}:${String(m).padStart(2, '0')}${am}`
+}
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).slice(0, 3)
+  return parts.map((w) => w[0]).join('').toUpperCase() || '?'
+}
+const lastInitial = (name) => { const p = String(name || '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] }
+
+// Small inline icons (stroke = currentColor).
+const Icon = ({ d, size = 22 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+const ICONS = {
+  today: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
+  shifts: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',
+  map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
+  weather: 'M8 19h9a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 12.3 3.5 3.5 0 0 0 8 19z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  tractor: 'M4 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM16 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM4 17V9h6l2 4h4M10 9V5h3l3 8',
+}
+
+export default function MyDay({ bundle }) {
+  const [tab, setTab] = useState('today')
+  const p = bundle.person || {}
+  const t = bundle.tournament || {}
+  const days = bundle.days || []
+  const assignments = (bundle.assignments || []).filter((a) => a.active !== false)
+  const team = bundle.team || {}
+  const now = nowEastern()
+
+  // On now / next up.
+  const onNow = assignments.find((a) => a.date === now.date && toMin(a.start) != null && toMin(a.start) <= now.minutes && (toMin(a.end) == null || now.minutes < toMin(a.end)))
+  const nextUp = !onNow
+    ? [...assignments].filter((a) => a.date > now.date || (a.date === now.date && toMin(a.start) != null && toMin(a.start) > now.minutes))
+      .sort((x, y) => x.date.localeCompare(y.date) || ((toMin(x.start) || 0) - (toMin(y.start) || 0)))[0] || null
+    : null
+  const current = onNow || nextUp
+
+  const nav = [['today', 'Today'], ['shifts', 'Shifts'], ['map', 'Map'], ['weather', 'Weather'], ['more', 'More']]
+
+  return (
+    <main className="tp" style={{ minHeight: '100vh', background: 'var(--side)', fontFamily: 'Inter, system-ui, sans-serif', color: 'var(--text)' }}>
+      <div style={{ maxWidth: 440, margin: '0 auto', minHeight: '100vh', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+        {/* Header */}
+        <header style={{ height: 56, padding: '0 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--surface)', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, zIndex: 5 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+            {t.logo
+              ? <img src={t.logo} alt="" style={{ width: 26, height: 26, borderRadius: 6, objectFit: 'contain' }} />
+              : <span aria-hidden style={{ width: 26, height: 26, borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontSize: 9, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(t.clubName || 'CCC')}</span>}
+            <span style={{ fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.name}</span>
+          </div>
+          <button aria-label="Updates" style={{ width: 40, height: 40, borderRadius: 8, border: 'none', background: 'transparent', color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" size={20} />
+          </button>
+        </header>
+
+        <div style={{ flex: 1, padding: '16px 16px 88px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {tab === 'today' && <Today p={p} t={t} now={now} onNow={onNow} current={current} team={team} />}
+          {tab === 'shifts' && <Shifts p={p} days={days} assignments={assignments} now={now} />}
+          {tab === 'map' && <Soon title="Map" line="Course and parking maps show up here." />}
+          {tab === 'weather' && <Soon title="Weather" line="The hour-by-hour and 7-day forecast show up here." />}
+          {tab === 'more' && <More assignments={assignments} />}
+        </div>
+
+        {/* Bottom tabs */}
+        <nav aria-label="Portal" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 440, height: 68, background: 'var(--surface)', borderTop: '1px solid var(--border)', display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', alignItems: 'center', paddingBottom: 4, boxSizing: 'border-box' }}>
+          {nav.map(([k, label]) => {
+            const on = tab === k
+            return (
+              <button key={k} onClick={() => setTab(k)} aria-current={on ? 'page' : undefined} style={{ height: 56, border: 'none', background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, color: on ? 'var(--accent)' : 'var(--muted)', fontSize: 11, fontWeight: on ? 600 : 500, cursor: 'pointer' }}>
+                <Icon d={ICONS[k]} /> {label}
+              </button>
+            )
+          })}
+        </nav>
+      </div>
+    </main>
+  )
+}
+
+function Today({ p, t, now, onNow, current, team }) {
+  const sponsors = (t.sponsors || []).filter((s) => s && s.src)
+  return (
+    <>
+      <div>
+        <div style={{ fontSize: 13, color: 'var(--muted)' }}>{longDate(now.date)}</div>
+        <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px', marginTop: 2 }}>{greeting(now.minutes)}, {p.firstName || p.name}</div>
+      </div>
+
+      {sponsors.length > 0 && (
+        <div style={{ display: 'flex', gap: 10, overflowX: 'auto', padding: '2px 0' }}>
+          {sponsors.map((s, i) => <img key={i} src={s.src} alt={s.name || ''} style={{ height: 34, objectFit: 'contain', flexShrink: 0 }} />)}
+        </div>
+      )}
+
+      {!current ? (
+        <Card><div style={{ fontSize: 16, fontWeight: 600 }}>You’re all done. Thank you!</div><p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 6 }}>No more shifts on your schedule.</p></Card>
+      ) : (
+        <ShiftCard a={current} onNow={!!onNow} now={now} team={team[current.dayShiftId] || []} />
+      )}
+    </>
+  )
+}
+
+function ShiftCard({ a, onNow, now, team }) {
+  let when
+  if (onNow) when = `Until ${fmtTime(a.end)}`
+  else if (a.date === now.date) when = `Today · until ${fmtTime(a.end)}`
+  else if (a.date === addDay(now.date, 1)) when = `Tomorrow · until ${fmtTime(a.end)}`
+  else when = `${a.dayLabel || longDate(a.date)} · until ${fmtTime(a.end)}`
+  const holes = a.holes || []
+  const lead = a.teamLead
+  return (
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+      <div style={{ padding: '14px 14px 12px', borderBottom: '1px solid var(--border-soft)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: 'var(--teal-text)' }}>
+          <span aria-hidden style={{ width: 7, height: 7, borderRadius: 4, background: 'var(--teal)' }} />{onNow ? 'On now' : 'Next up'}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4 }}>
+          <span style={{ fontSize: 34, fontWeight: 600, letterSpacing: '-1px' }}>{fmtTime(a.start)}</span>
+          <span style={{ color: 'var(--muted)' }}>{when}</span>
+        </div>
+      </div>
+      <div style={{ padding: '2px 14px' }}>
+        <Row label="Job">{a.job?.name}{a.position != null && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> · {a.shiftName}</span>}</Row>
+        {a.job?.meetAt && <Row label="Meet at">{a.job.meetAt}</Row>}
+        {holes.length > 0 && (
+          <Row label="Holes">
+            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {holes.map((h, i) => <span key={i} style={{ minWidth: 24, height: 24, padding: '0 4px', boxSizing: 'border-box', borderRadius: 5, background: 'var(--active)', color: 'var(--accent)', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{h}</span>)}
+            </span>
+          </Row>
+        )}
+        {a.equipment && <Row label="Equipment"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text)' }}><span style={{ color: 'var(--muted)' }}><Icon d={ICONS.tractor} size={16} /></span>{a.equipment}</span></Row>}
+        {lead && (
+          <div style={{ display: 'grid', gridTemplateColumns: '92px 1fr auto', gap: 8, alignItems: 'center', padding: '8px 0' }}>
+            <span style={{ color: 'var(--muted)', fontSize: 13 }}>Team lead</span>
+            <span>{lead.name}</span>
+            {lead.phone
+              ? <a href={`tel:${lead.phone}`} style={{ height: 34, padding: '0 12px', borderRadius: 8, border: '1px solid var(--border)', color: 'var(--accent)', fontWeight: 600, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}><Icon d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" size={14} />Call</a>
+              : <span />}
+          </div>
+        )}
+      </div>
+      {team.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderTop: '1px solid var(--border-soft)' }}>
+          <span style={{ fontWeight: 600, fontSize: 13 }}>Your team · {team.length}</span>
+          <span style={{ display: 'flex' }}>
+            {team.slice(0, 6).map((m, i) => (
+              m.photo
+                ? <img key={i} src={m.photo} alt={m.first} title={lastInitial(m.name)} style={{ width: 28, height: 28, borderRadius: 14, marginLeft: -6, border: '2px solid var(--surface)', objectFit: 'cover' }} />
+                : <span key={i} title={lastInitial(m.name)} style={{ width: 28, height: 28, borderRadius: 14, marginLeft: -6, border: '2px solid var(--surface)', background: 'var(--track)', color: 'var(--text-2)', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(m.name)}</span>
+            ))}
+            {team.length > 6 && <span style={{ width: 28, height: 28, borderRadius: 14, marginLeft: -6, border: '2px solid var(--surface)', background: 'var(--track)', color: 'var(--text-2)', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>+{team.length - 6}</span>}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Shifts({ p, days, assignments, now }) {
+  const byDate = {}
+  assignments.forEach((a) => { if (!byDate[a.date]) byDate[a.date] = a })
+  if (!days.length) return <Empty line="No days set for the event yet." />
+  return (
+    <>
+      <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px' }}>Your shifts</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {days.map((d) => {
+          const a = byDate[d.date]
+          const isToday = d.date === now.date
+          return (
+            <div key={d.date} style={{ display: 'flex', gap: 12, alignItems: 'center', background: isToday ? 'var(--active)' : 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
+              <div style={{ textAlign: 'center', width: 42, flexShrink: 0 }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase' }}>{new Date(d.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short' })}</div>
+                <div style={{ fontSize: 20, fontWeight: 600 }}>{new Date(d.date + 'T00:00:00').getDate()}</div>
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{d.label}{isToday && <span style={{ color: 'var(--accent)', fontWeight: 600 }}> · Today</span>}</div>
+                {a
+                  ? <div style={{ fontSize: 13, color: 'var(--text-2)' }}>{a.job?.name} · {fmtTime(a.start)}–{fmtTime(a.end)}</div>
+                  : <div style={{ fontSize: 13, color: 'var(--muted)' }}>No shift</div>}
+              </div>
+              {!a && <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 4, background: 'var(--track)', color: 'var(--muted)' }}>Off</span>}
+            </div>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+function More({ assignments }) {
+  // Distinct jobs the person has, with descriptions.
+  const seen = new Set()
+  const jobs = []
+  assignments.forEach((a) => { const n = a.job?.name; if (n && !seen.has(n)) { seen.add(n); jobs.push(a.job) } })
+  return (
+    <>
+      <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px' }}>More</div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginTop: 4 }}>Your jobs</div>
+      {jobs.length === 0
+        ? <Empty line="You haven’t been given a job yet. We’ll let you know when you are." />
+        : jobs.map((j, i) => (
+          <Card key={i}><div style={{ fontWeight: 600, fontSize: 15 }}>{j.name}</div>{j.description ? <p style={{ color: 'var(--text-2)', fontSize: 14, marginTop: 6, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{j.description}</p> : <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 6 }}>No description yet.</p>}</Card>
+        ))}
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginTop: 8 }}>Also here soon</div>
+      <Card><p style={{ color: 'var(--muted)', fontSize: 14 }}>Meals, Info and the Handbook will appear here.</p></Card>
+    </>
+  )
+}
+
+function Row({ label, children }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 8, alignItems: 'center', padding: '9px 0', borderBottom: '1px solid var(--border-soft)' }}>
+      <span style={{ color: 'var(--muted)', fontSize: 13 }}>{label}</span>
+      <span style={{ fontWeight: 600 }}>{children}</span>
+    </div>
+  )
+}
+function Card({ children }) { return <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 14 }}>{children}</div> }
+function Soon({ title, line }) { return <><div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px' }}>{title}</div><Card><p style={{ color: 'var(--muted)', fontSize: 14 }}>{line}</p></Card></> }
+function Empty({ line }) { return <Card><p style={{ color: 'var(--muted)', fontSize: 14, textAlign: 'center', padding: '8px 0' }}>{line}</p></Card> }
