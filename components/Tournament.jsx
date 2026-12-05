@@ -7,7 +7,7 @@
 //
 // Everything hangs off one "active" tournament. The check-in desk and the TV
 // board (/tournament-board) share the same data live via Supabase Realtime.
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, useId } from 'react'
 import {
   Plus, Trash2, Trophy, Users, QrCode, ClipboardList, BookOpen, CheckCircle2,
   Clock, AlertTriangle, Camera, Printer, Upload, Link2, Search, X, Pencil,
@@ -20,7 +20,8 @@ import {
   PERSON_ROLES, SHIRT_SIZES, SIGNUP_FIELD_TYPES, signupFieldsOf,
   uniqueCode, personStatus, rosterStats, byCommittee, shortTime,
   committeesOf, shiftsOf, shiftLabel, qrDataUrl,
-  MAX_EVENT_DAYS, datesBetween, dayCount, dayShort, dayLong,
+  MAX_EVENT_DAYS, datesBetween, dayCount, dayShort, dayLong, defaultDayDate,
+  parseHoles, holesToStr, ALL_18, BACK_9_FIRST, assignmentCheck,
 } from '@/lib/tournament'
 import { newPortalToken, sha256hex, tokenFromScan } from '@/lib/portalToken'
 
@@ -512,6 +513,82 @@ function ScheduleEditor({ selected, onSave, showToast }) {
   )
 }
 
+// Jobs + equipment management (feeds the Job Board). Fetches its own people so
+// the team-lead picker can offer those marked Team Lead.
+function JobsSetup({ selected, showToast }) {
+  const [jobs, setJobs] = useState([])
+  const [equip, setEquip] = useState([])
+  const [people, setPeople] = useState([])
+  const [newJob, setNewJob] = useState('')
+  const [newEq, setNewEq] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const [j, e, pe] = await Promise.all([db.fetchJobs(selected.id), db.fetchEquipment(selected.id), db.fetchPeople(selected.id)])
+      setJobs(j); setEquip(e); setPeople(pe)
+    } catch (err) { console.error(err) }
+  }, [selected.id])
+  useEffect(() => { load() }, [load])
+
+  const leads = people.filter((p) => p.role === 'Team Lead')
+  const leadOpts = [{ value: '', label: 'No lead' }, ...leads.map((p) => ({ value: p.id, label: p.name }))]
+
+  const addJobRow = async () => { const n = newJob.trim(); if (!n) return; try { await db.addJob(selected.id, { name: n, sort: jobs.length }); setNewJob(''); await load() } catch (e) { console.error(e) } }
+  const importCommittees = async () => {
+    const cs = committeesOf(selected); const have = new Set(jobs.map((j) => j.name.toLowerCase()))
+    const toAdd = cs.filter((c) => !have.has(c.toLowerCase()))
+    if (!toAdd.length) { showToast('Jobs already match your committees'); return }
+    for (let i = 0; i < toAdd.length; i++) { try { await db.addJob(selected.id, { name: toAdd[i], sort: jobs.length + i }) } catch (e) { console.error(e) } }
+    await load(); showToast(`Added ${toAdd.length} job${toAdd.length === 1 ? '' : 's'}`)
+  }
+  const setJobLocal = (id, patch) => setJobs((js) => js.map((j) => (j.id === id ? { ...j, ...patch } : j)))
+  const commitJob = async (id, patch) => { try { await db.updateJob(id, patch) } catch (e) { console.error(e); showToast('Save failed') } }
+  const removeJob = async (id) => { if (!window.confirm('Remove this job? Any assignments to it go too.')) return; try { await db.deleteJob(id); await load() } catch (e) { console.error(e) } }
+  const addEqRow = async () => { const n = newEq.trim(); if (!n) return; try { await db.addEquipment(selected.id, n); setNewEq(''); await load() } catch (e) { console.error(e) } }
+  const removeEq = async (id) => { try { await db.deleteEquipment(id); await load() } catch (e) { console.error(e) } }
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between mb-1 gap-2">
+        <p className="font-display text-base font-semibold text-slate-900">Jobs</p>
+        <button onClick={importCommittees} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={{ color: FERN, border: '1px solid #E2E8F0' }}>Import from committees</button>
+      </div>
+      <p className="font-body text-xs text-slate-500 mb-3">The jobs people get assigned to on the board. Set a team lead (from people marked Team Lead) and where to meet.</p>
+      <div className="space-y-2">
+        {jobs.map((j) => (
+          <div key={j.id} className="rounded-xl border border-slate-100 p-2.5 space-y-2">
+            <div className="flex items-center gap-2">
+              <input value={j.name} onChange={(e) => setJobLocal(j.id, { name: e.target.value })} onBlur={(e) => commitJob(j.id, { name: e.target.value })} className={inputCls} placeholder="Job name" />
+              <button onClick={() => removeJob(j.id)} className="text-red-400 p-2 shrink-0"><Trash2 size={15} /></button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div><label className="font-body text-[10px] font-bold uppercase text-slate-400 block mb-0.5">Team lead</label><SearchSelect value={j.teamLeadId || ''} options={leadOpts} onPick={(v) => { setJobLocal(j.id, { teamLeadId: v || null }); commitJob(j.id, { teamLeadId: v || null }) }} sort={false} placeholder={leads.length ? 'Pick a lead' : 'Mark someone Team Lead first'} /></div>
+              <div><label className="font-body text-[10px] font-bold uppercase text-slate-400 block mb-0.5">Meet at</label><input value={j.meetAt} onChange={(e) => setJobLocal(j.id, { meetAt: e.target.value })} onBlur={(e) => commitJob(j.id, { meetAt: e.target.value })} className={inputCls} placeholder="e.g. Shed bay 3" /></div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-2 mt-2">
+        <input value={newJob} onChange={(e) => setNewJob(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addJobRow() }} className={inputCls} placeholder="Add a job…" />
+        <button onClick={addJobRow} className="font-body text-xs font-bold px-3 py-2.5 rounded-full text-white shrink-0" style={{ backgroundColor: FOREST }}>Add</button>
+      </div>
+
+      <p className="font-display text-base font-semibold text-slate-900 mt-5 mb-1">Equipment</p>
+      <p className="font-body text-xs text-slate-500 mb-2">Machines and carts, so the dropdown on the job board stays clean.</p>
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        {equip.map((e) => (
+          <span key={e.id} className="inline-flex items-center gap-1 font-body text-[12px] px-2.5 py-1 rounded-full" style={{ backgroundColor: '#F1F5F9', color: '#475569' }}>{e.name}<button onClick={() => removeEq(e.id)} className="text-slate-400 hover:text-red-500"><X size={12} /></button></span>
+        ))}
+        {equip.length === 0 && <span className="font-body text-xs text-slate-300">No equipment yet.</span>}
+      </div>
+      <div className="flex items-center gap-2">
+        <input value={newEq} onChange={(e) => setNewEq(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addEqRow() }} className={inputCls} placeholder="Add equipment, e.g. Toro #7" />
+        <button onClick={addEqRow} className="font-body text-xs font-bold px-3 py-2.5 rounded-full text-white shrink-0" style={{ backgroundColor: FOREST }}>Add</button>
+      </div>
+    </Card>
+  )
+}
+
 function SetupDetails({ selected, onSave, showToast }) {
   const [committees, setCommittees] = useState(committeesOf(selected).join('\n'))
   const [shifts, setShifts] = useState(shiftsOf(selected))
@@ -562,6 +639,7 @@ function SetupDetails({ selected, onSave, showToast }) {
       </Card>
 
       <ScheduleEditor selected={selected} onSave={onSave} showToast={showToast} />
+      <JobsSetup selected={selected} showToast={showToast} />
 
       <Card>
         <p className="font-display text-base font-semibold text-slate-900 mb-2">Links & Displays</p>
@@ -1117,34 +1195,163 @@ function ScannerBox({ onCode }) {
 }
 
 // ── JOB BOARD ───────────────────────────────────────────────────────────────
-function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
-  const committees = committeesOf(tournament)
-  const { map, unassigned } = byCommittee(people, committees)
-  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+// Row of day pills (used by the Job Board; the crew portal has its own).
+function DayPicker({ days, value, onPick }) {
+  if (!days.length) return null
+  return (
+    <div className="flex gap-1.5 overflow-x-auto pb-1">
+      {days.map((d) => {
+        const on = value === d.date
+        return (
+          <button key={d.id || d.date} onClick={() => onPick(d.date)} className="font-body px-3 py-1.5 rounded-xl whitespace-nowrap transition shrink-0 text-left"
+            style={on ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid #E2E8F0' }}>
+            <span className="block text-[12px] font-bold leading-tight">{d.label || dayShort(d.date)}</span>
+            <span className="block text-[10px] leading-tight" style={{ opacity: 0.8 }}>{dayShort(d.date)}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
-  const reassign = async (person, committee) => {
-    try { await db.updatePerson({ ...person, committee }); await onReload() } catch (e) { console.error(e); showToast('Failed') }
+// Hole-order input: type commas/spaces, cleaned on blur; quick fills; shows an
+// inline flag if anything isn't 1–18.
+function HoleCell({ value, onSave }) {
+  const [txt, setTxt] = useState(holesToStr(value))
+  const key = JSON.stringify(value || [])
+  useEffect(() => { setTxt(holesToStr(value)) }, [key])
+  const { bad } = parseHoles(txt)
+  const commit = () => { const { holes } = parseHoles(txt); setTxt(holesToStr(holes)); onSave(holes) }
+  const fill = (arr) => { setTxt(holesToStr(arr)); onSave(arr) }
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1">
+        <input value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={commit} placeholder="e.g. 1, 18, 2" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1.5 text-[13px] font-body bg-white" />
+        <button onClick={() => fill(ALL_18)} title="All 18 (1–18)" className="text-[10px] font-bold px-1.5 py-1 rounded border border-slate-200 text-slate-500 shrink-0">1–18</button>
+        <button onClick={() => fill(BACK_9_FIRST)} title="Back 9 first (10–18, 1–9)" className="text-[10px] font-bold px-1.5 py-1 rounded border border-slate-200 text-slate-500 shrink-0">B9</button>
+      </div>
+      {bad.length > 0 && <p className="text-[10px] font-bold mt-0.5" style={{ color: '#B91C1C' }}>Hole {bad[0]} isn’t on the course</p>}
+    </div>
+  )
+}
+
+// Equipment input with suggestions (a new name is added to the list on save).
+function EquipCell({ value, options, onSave }) {
+  const [txt, setTxt] = useState(value || '')
+  useEffect(() => { setTxt(value || '') }, [value])
+  const listId = useId()
+  const commit = () => { if ((txt || '').trim() !== (value || '')) onSave(txt.trim()) }
+  return (
+    <>
+      <input list={listId} value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={commit} placeholder="e.g. Toro #7" className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-[13px] font-body bg-white" />
+      <datalist id={listId}>{options.map((o) => <option key={o} value={o} />)}</datalist>
+    </>
+  )
+}
+
+function CheckChip({ check }) {
+  if (!check.text) return null
+  const style = check.level === 'bad' ? { backgroundColor: '#FDECEC', color: '#A3231F' }
+    : check.level === 'warn' ? { backgroundColor: '#FDF3E1', color: '#8A5A0B' }
+      : { backgroundColor: '#F1F5F9', color: '#64748B' }
+  return <span className="font-body text-[10px] font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap" style={style}>{check.text}</span>
+}
+
+function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  const [sched, setSched] = useState({ days: [], shifts: [], dayShifts: [] })
+  const [jobs, setJobs] = useState([])
+  const [equip, setEquip] = useState([])
+  const [assigns, setAssigns] = useState([])
+  const [date, setDate] = useState('')
+  const [shiftId, setShiftId] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [s, j, e, a] = await Promise.all([
+        db.fetchSchedule(tournament.id), db.fetchJobs(tournament.id), db.fetchEquipment(tournament.id), db.fetchAssignments(tournament.id),
+      ])
+      setSched(s); setJobs(j); setEquip(e); setAssigns(a)
+      setDate((cur) => (cur && s.days.some((d) => d.date === cur)) ? cur : defaultDayDate(s.days))
+      setShiftId((cur) => (cur && s.shifts.some((x) => x.id === cur)) ? cur : (s.shifts[0]?.id || ''))
+    } catch (err) { console.error(err) }
+    setLoading(false)
+  }, [tournament.id])
+  useEffect(() => { load() }, [load])
+  const reloadAssigns = async () => { try { setAssigns(await db.fetchAssignments(tournament.id)) } catch (e) { console.error(e) } }
+
+  const peopleById = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people])
+  const equipById = useMemo(() => Object.fromEntries(equip.map((e) => [e.id, e])), [equip])
+  const equipNames = useMemo(() => equip.map((e) => e.name), [equip])
+
+  const day = sched.days.find((d) => d.date === date)
+  const dayShift = sched.dayShifts.find((ds) => ds.dayId === day?.id && ds.shiftId === shiftId)
+  const dsId = dayShift?.id || null
+  const dsActive = dayShift ? dayShift.active : true
+
+  const dsAssigns = assigns.filter((a) => a.dayShiftId === dsId)
+  const assignedIds = new Set(dsAssigns.map((a) => a.personId))
+  const notAssigned = people.filter((p) => !assignedIds.has(p.id)).sort((a, b) => a.name.localeCompare(b.name))
+
+  const assign = async (personId, jobId) => {
+    if (!dsId) return
+    const pos = dsAssigns.filter((a) => a.jobId === jobId).length
+    try { await db.assignPerson(tournament.id, dsId, jobId, personId, pos); await reloadAssigns() } catch (e) { console.error(e); showToast('Could not assign') }
+  }
+  const removeAssign = async (id) => { try { await db.unassign(id); await reloadAssigns() } catch (e) { console.error(e) } }
+  const saveHoles = async (a, holes) => { try { await db.updateAssignment(a.id, { holes }); await reloadAssigns() } catch (e) { console.error(e); showToast('Holes must be 1–18') } }
+  const pickEquip = async (a, name) => {
+    let equipmentId = null
+    const clean = String(name || '').trim()
+    if (clean) {
+      const existing = equip.find((e) => e.name.toLowerCase() === clean.toLowerCase())
+      if (existing) equipmentId = existing.id
+      else { const made = await db.addEquipment(tournament.id, clean); if (made) { equipmentId = made.id; setEquip(await db.fetchEquipment(tournament.id)) } }
+    }
+    try { await db.updateAssignment(a.id, { equipmentId }); await reloadAssigns() } catch (e) { console.error(e) }
+  }
+  const move = async (a, jobAssigns, dir) => {
+    const sorted = [...jobAssigns].sort((x, y) => x.position - y.position)
+    const i = sorted.findIndex((x) => x.id === a.id)
+    const j = i + dir
+    if (j < 0 || j >= sorted.length) return
+    const other = sorted[j]
+    try { await db.updateAssignment(a.id, { position: other.position }); await db.updateAssignment(other.id, { position: a.position }); await reloadAssigns() } catch (e) { console.error(e) }
   }
 
   const printBoard = () => {
     const now = new Date().toLocaleString()
-    const cols = committees.map((c) => {
-      const list = (map[c] || [])
-      const rows = list.length ? list.map((p) => `<div style="padding:3px 0;border-bottom:1px solid #eee;font-size:13px">${esc(p.name)} <span style="color:#888;font-size:11px">${esc(shiftLabel(tournament, p.shift) || '')}</span></div>`).join('') : '<div style="color:#aaa;font-size:12px;padding:4px 0">—</div>'
+    const cols = jobs.map((jb) => {
+      const list = dsAssigns.filter((a) => a.jobId === jb.id).sort((x, y) => x.position - y.position)
+      const rows = list.length ? list.map((a, i) => {
+        const nm = peopleById[a.personId]?.name || '—'
+        const eq = a.equipmentId ? (equipById[a.equipmentId]?.name || '') : ''
+        const hl = holesToStr(a.holes)
+        return `<div style="padding:3px 0;border-bottom:1px solid #eee;font-size:13px">${i + 1}. ${esc(nm)}${eq ? ` <span style="color:#555">· ${esc(eq)}</span>` : ''}${hl ? ` <span style="color:#888;font-size:11px">· ${esc(hl)}</span>` : ''}</div>`
+      }).join('') : '<div style="color:#aaa;font-size:12px;padding:4px 0">—</div>'
+      const lead = jb.teamLeadId ? (peopleById[jb.teamLeadId]?.name || '') : ''
       return `<div style="border:1px solid #ccc;border-radius:8px;padding:10px;break-inside:avoid;margin-bottom:10px">
-        <div style="font-weight:bold;color:#173B2B;font-size:15px;border-bottom:2px solid ${GOLD};padding-bottom:4px;margin-bottom:6px">${esc(c)} <span style="color:#888;font-weight:normal;font-size:12px">(${list.length})</span></div>${rows}</div>`
+        <div style="font-weight:bold;color:#173B2B;font-size:15px;border-bottom:2px solid ${GOLD};padding-bottom:4px;margin-bottom:6px">${esc(jb.name)} <span style="color:#888;font-weight:normal;font-size:12px">(${list.length})</span>${lead ? `<div style="font-size:11px;color:#555;font-weight:normal">Lead: ${esc(lead)}${jb.meetAt ? ` · Meet: ${esc(jb.meetAt)}` : ''}</div>` : (jb.meetAt ? `<div style="font-size:11px;color:#555;font-weight:normal">Meet: ${esc(jb.meetAt)}</div>` : '')}</div>${rows}</div>`
     }).join('')
+    const dsLabel = `${day?.label || ''} ${sched.shifts.find((s) => s.id === shiftId)?.name || ''}`.trim()
     const body = `<div style="max-width:1000px;margin:0 auto">
       <div style="text-align:center;margin-bottom:12px">
         <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:${GOLD};font-weight:bold">${esc(courseInfo.clubName || '')}</div>
         <div style="font-size:22px;font-weight:bold;color:#173B2B">${esc(tournament.name)} — Job Board</div>
-        <div style="font-size:11px;color:#888">${esc(fmtRange(tournament.startDate, tournament.endDate))} · Printed ${esc(now)}</div>
+        <div style="font-size:11px;color:#888">${esc(dsLabel)} · Printed ${esc(now)}</div>
       </div>
       <div style="column-count:3;column-gap:12px">${cols}</div>
-      ${unassigned.length ? `<div style="margin-top:12px;border-top:1px dashed #ccc;padding-top:8px;font-size:12px;color:#888">Unassigned: ${unassigned.map((p) => esc(p.name)).join(', ')}</div>` : ''}
     </div>`
     printHTML(body, { landscape: true })
   }
+
+  if (loading) return <div className="pt-6 text-center font-body text-slate-400">Loading…</div>
+  if (!sched.days.length) return <Card><p className="font-body text-sm text-slate-500 text-center py-6">Set the event dates in <b>Setup → Event days</b> first, then come back to assign people.</p></Card>
+  if (!jobs.length) return <Card><p className="font-body text-sm text-slate-500 text-center py-6">Add your jobs in <b>Setup → Jobs</b> first (you can import your committees there), then assign people here.</p></Card>
+
+  const shiftName = (id) => sched.shifts.find((s) => s.id === id)?.name || 'Shift'
 
   return (
     <div className="space-y-4">
@@ -1153,39 +1360,64 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
         <a href={`${origin}/tournament-board`} target="_blank" rel="noopener noreferrer" className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 text-white" style={{ backgroundColor: FOREST }}><Tv size={14} /> Open TV board</a>
       </div>
 
-      {unassigned.length > 0 && (
-        <Card style={{ borderColor: GOLD, borderWidth: 1 }}>
-          <p className="font-display text-sm font-bold text-slate-900 mb-2 flex items-center gap-1.5"><AlertTriangle size={15} style={{ color: '#92660D' }} /> Unassigned ({unassigned.length})</p>
+      <DayPicker days={sched.days} value={date} onPick={setDate} />
+      <div className="flex gap-1.5">
+        {sched.shifts.map((s) => (
+          <button key={s.id} onClick={() => setShiftId(s.id)} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full transition" style={shiftId === s.id ? { backgroundColor: FERN, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid #E2E8F0' }}>{s.name || 'Shift'}</button>
+        ))}
+      </div>
+
+      <p className="font-body text-[12px] text-slate-500">{day?.label} · {shiftName(shiftId)} · {dsAssigns.length} on this shift{!dsActive && <span className="ml-2 font-bold" style={{ color: '#8A5A0B' }}>(shift off this day)</span>}</p>
+
+      {/* Not assigned */}
+      <Card style={{ borderStyle: 'dashed', borderColor: '#CBD5E1' }}>
+        <p className="font-display text-sm font-bold text-slate-900 mb-2">Not assigned · {notAssigned.length}</p>
+        {notAssigned.length === 0 ? <p className="font-body text-xs text-slate-300">Everyone on the roster has a job this shift.</p> : (
           <div className="space-y-2">
-            {unassigned.map((p) => (
+            {notAssigned.map((p) => (
               <div key={p.id} className="flex items-center gap-2">
-                <span className="font-body text-sm text-slate-800 min-w-0 flex-1 truncate">{p.name}</span>
-                <div className="w-44 shrink-0"><SearchSelect value="" options={committees} onPick={(c) => reassign(p, c)} placeholder="Assign to…" /></div>
+                <span className="font-body text-sm text-slate-800 min-w-0 flex-1 truncate">{p.name}{p.role === 'Volunteer' && <span className="text-slate-400 text-[11px]"> · volunteer</span>}</span>
+                <div className="w-44 shrink-0"><SearchSelect value="" options={jobs.map((j) => ({ value: j.id, label: j.name }))} onPick={(jid) => assign(p.id, jid)} placeholder="Assign…" sort={false} /></div>
               </div>
             ))}
           </div>
-        </Card>
-      )}
+        )}
+      </Card>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {committees.map((c) => {
-          const list = map[c] || []
+      {/* Jobs */}
+      <div className="space-y-3">
+        {jobs.map((jb) => {
+          const list = dsAssigns.filter((a) => a.jobId === jb.id).sort((x, y) => x.position - y.position)
+          const lead = jb.teamLeadId ? peopleById[jb.teamLeadId] : null
           return (
-            <Card key={c}>
-              <p className="font-display text-sm font-bold text-slate-900 mb-2 pb-2 flex items-center justify-between" style={{ borderBottom: `2px solid ${GOLD}` }}>
-                <span>{c}</span>
-                <span className="font-body text-xs font-normal text-slate-400">{list.length}</span>
-              </p>
-              {list.length === 0 ? <p className="font-body text-xs text-slate-300 py-2">No one assigned</p> : (
-                <div className="space-y-1.5">
-                  {list.map((p) => {
-                    const st = personStatus(p)
+            <Card key={jb.id}>
+              <div className="pb-2 mb-2 flex items-center justify-between gap-2" style={{ borderBottom: `2px solid ${GOLD}` }}>
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-bold text-slate-900">{jb.name} <span className="font-body text-xs font-normal text-slate-400">{list.length}</span></p>
+                  <p className="font-body text-[11px] text-slate-400 truncate">{[lead ? `Lead: ${lead.name}` : 'No lead', jb.meetAt && `Meet: ${jb.meetAt}`].filter(Boolean).join(' · ')}</p>
+                </div>
+              </div>
+              {list.length === 0 ? <p className="font-body text-xs text-slate-300 py-1">No one assigned</p> : (
+                <div className="space-y-2.5">
+                  {list.map((a, i) => {
+                    const p = peopleById[a.personId] || { name: '—' }
+                    const check = assignmentCheck({ holes: a.holes, equipmentId: a.equipmentId, others: list.filter((o) => o.id !== a.id).map((o) => ({ personName: peopleById[o.personId]?.name || '', equipmentId: o.equipmentId })) })
                     return (
-                      <div key={p.id} className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: st.key === 'in' ? FERN : st.late ? '#B91C1C' : '#CBD5E1' }} />
-                        <span className="font-body text-sm text-slate-800 min-w-0 flex-1 truncate">{p.name}</span>
-                        <span className="font-body text-[10px] text-slate-400 shrink-0">{shiftLabel(tournament, p.shift)}</span>
-                        <div className="w-8 shrink-0"><SearchSelect value="" options={committees.filter((x) => x !== c)} onPick={(nc) => reassign(p, nc)} placeholder="→" /></div>
+                      <div key={a.id} className="rounded-xl border border-slate-100 p-2.5">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className="font-body text-[11px] font-bold text-slate-400 shrink-0 w-10">{i + 1}/{list.length}</span>
+                          <span className="font-body text-sm font-semibold text-slate-800 min-w-0 flex-1 truncate">{p.name}</span>
+                          <CheckChip check={check} />
+                          <div className="flex items-center shrink-0">
+                            <button onClick={() => move(a, list, -1)} disabled={i === 0} className="p-1 disabled:opacity-25" style={{ color: FERN }}><ChevronUp size={15} /></button>
+                            <button onClick={() => move(a, list, 1)} disabled={i === list.length - 1} className="p-1 disabled:opacity-25" style={{ color: FERN }}><ChevronDown size={15} /></button>
+                            <button onClick={() => removeAssign(a.id)} title="Unassign" className="text-slate-300 hover:text-red-500 p-1"><X size={15} /></button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-10">
+                          <div><label className="font-body text-[10px] font-bold uppercase text-slate-400 block mb-0.5">Equipment</label><EquipCell value={a.equipmentId ? (equipById[a.equipmentId]?.name || '') : ''} options={equipNames} onSave={(name) => pickEquip(a, name)} /></div>
+                          <div><label className="font-body text-[10px] font-bold uppercase text-slate-400 block mb-0.5">Holes</label><HoleCell value={a.holes} onSave={(holes) => saveHoles(a, holes)} /></div>
+                        </div>
                       </div>
                     )
                   })}
@@ -1195,7 +1427,6 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
           )
         })}
       </div>
-      <p className="font-body text-[11px] text-slate-400 text-center">Assign or move people with the dropdown on each name. The dot shows who's checked in (green), late (red), or not in yet (grey).</p>
     </div>
   )
 }
