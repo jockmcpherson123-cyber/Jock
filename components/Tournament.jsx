@@ -20,6 +20,7 @@ import {
   PERSON_ROLES, SHIRT_SIZES, SIGNUP_FIELD_TYPES, signupFieldsOf,
   uniqueCode, personStatus, rosterStats, byCommittee, shortTime,
   committeesOf, shiftsOf, shiftLabel, qrDataUrl,
+  MAX_EVENT_DAYS, datesBetween, dayCount, dayShort, dayLong,
 } from '@/lib/tournament'
 
 import { FOREST, FERN, GOLD } from '@/lib/theme'
@@ -351,6 +352,144 @@ function SetupTab({ tournaments, selected, onReload, onSelect, onSave, showToast
   )
 }
 
+// ── Event days & shifts (multi-day) ─────────────────────────────────────────
+// Lay out the week: Start→End makes one Day per date; name each day; set the
+// shift templates once, then turn a shift off or change its time per day.
+function ScheduleEditor({ selected, onSave, showToast }) {
+  const [start, setStart] = useState(selected.startDate || '')
+  const [end, setEnd] = useState(selected.endDate || '')
+  const [sched, setSched] = useState({ days: [], shifts: [], dayShifts: [] })
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try { setSched(await db.fetchSchedule(selected.id)) } catch (e) { console.error(e) }
+    setLoading(false)
+  }, [selected.id])
+  useEffect(() => { setStart(selected.startDate || ''); setEnd(selected.endDate || ''); load() }, [selected.id, selected.startDate, selected.endDate, load])
+
+  const nDays = (start && end) ? dayCount(start, end) : 0
+
+  const buildDays = async () => {
+    setErr('')
+    if (!start || !end) { setErr('Set both a start and an end date.'); return }
+    if (end < start) { setErr('End date is before start date.'); return }
+    if (nDays > MAX_EVENT_DAYS) { setErr(`That is ${nDays} days — the most an event can be is ${MAX_EVENT_DAYS}.`); return }
+    const keep = datesBetween(start, end)
+    const removing = sched.days.filter((d) => !keep.includes(d.date))
+    if (removing.length) {
+      let counts = {}
+      try { counts = await db.assignedCountByDate(selected.id) } catch { /* ignore */ }
+      const withPeople = removing.filter((d) => counts[d.date])
+      if (withPeople.length) {
+        const msg = withPeople.map((d) => `${d.label || d.date} has ${counts[d.date]} ${counts[d.date] === 1 ? 'person' : 'people'} assigned`).join('; ')
+        if (!window.confirm(`${msg}. Remove anyway?`)) return
+      }
+    }
+    setBusy(true)
+    try {
+      if (start !== selected.startDate || end !== selected.endDate) await onSave({ startDate: start, endDate: end })
+      setSched(await db.syncScheduleDates(selected.id, start, end))
+      showToast('Days updated')
+    } catch (e) { console.error(e); setErr('Could not build the days.') }
+    setBusy(false)
+  }
+
+  const addShift = async () => { setBusy(true); try { await db.addShiftTemplate(selected.id, { name: 'New shift', start: '', end: '', sort: sched.shifts.length }); await load() } catch (e) { console.error(e) } setBusy(false) }
+  const saveShift = (id, patch) => { setSched((s) => ({ ...s, shifts: s.shifts.map((x) => (x.id === id ? { ...x, ...patch } : x)) })) }
+  const commitShift = async (id, patch) => { try { await db.updateShiftTemplate(id, patch) } catch (e) { console.error(e); showToast('Save failed') } }
+  const removeShift = async (id) => { if (!window.confirm('Remove this shift from every day?')) return; setBusy(true); try { await db.deleteShiftTemplate(id); await load() } catch (e) { console.error(e) } setBusy(false) }
+
+  const saveLabel = (id, label) => setSched((s) => ({ ...s, days: s.days.map((d) => (d.id === id ? { ...d, label } : d)) }))
+  const commitLabel = async (id, label) => { try { await db.updateDayLabel(id, label) } catch (e) { console.error(e) } }
+  const dsFor = (dayId, shiftId) => sched.dayShifts.find((ds) => ds.dayId === dayId && ds.shiftId === shiftId) || { active: true, start: '', end: '' }
+  const setDS = (dayId, shiftId, patch) => setSched((s) => {
+    const idx = s.dayShifts.findIndex((ds) => ds.dayId === dayId && ds.shiftId === shiftId)
+    const next = s.dayShifts.slice()
+    if (idx >= 0) next[idx] = { ...next[idx], ...patch }
+    else next.push({ dayId, shiftId, active: true, start: '', end: '', ...patch })
+    return { ...s, dayShifts: next }
+  })
+  const commitDS = async (dayId, shiftId, patch) => { try { await db.setDayShift(dayId, shiftId, patch) } catch (e) { console.error(e); showToast('Save failed') } }
+
+  const days = sched.days
+  const shifts = sched.shifts
+
+  return (
+    <Card>
+      <p className="font-display text-base font-semibold text-slate-900 mb-1">Event days</p>
+      <p className="font-body text-xs text-slate-500 mb-3">Set the dates and the app makes one day for each. Name each day, and turn a shift off or change its time for a single day. Used by the crew portal and the day-by-day job board.</p>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Start date"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={inputCls} /></Field>
+        <Field label="End date"><input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls} /></Field>
+      </div>
+      <div className="flex items-center gap-3 mt-2">
+        <button onClick={buildDays} disabled={busy} className="font-body text-xs font-bold px-4 py-2.5 rounded-full text-white disabled:opacity-40" style={{ backgroundColor: FOREST }}>{days.length ? 'Update days' : 'Build days'}</button>
+        {start && end && end >= start && nDays <= MAX_EVENT_DAYS && <span className="font-body text-[11px] text-slate-400">{nDays} day{nDays === 1 ? '' : 's'}</span>}
+      </div>
+      {err && <p className="font-body text-[12px] font-semibold mt-2" style={{ color: '#B91C1C' }}>{err}</p>}
+
+      {loading ? (
+        <p className="font-body text-xs text-slate-400 mt-4">Loading…</p>
+      ) : days.length > 0 && (
+        <>
+          {/* Shift templates */}
+          <p className="font-display text-sm font-semibold text-slate-900 mt-5 mb-2">Shifts</p>
+          <div className="space-y-2">
+            {shifts.map((s) => (
+              <div key={s.id} className="flex items-center gap-2">
+                <input value={s.name} onChange={(e) => saveShift(s.id, { name: e.target.value })} onBlur={(e) => commitShift(s.id, { name: e.target.value })} className={inputCls} placeholder="Shift name (e.g. AM)" />
+                <input type="time" value={s.start} onChange={(e) => saveShift(s.id, { start: e.target.value })} onBlur={(e) => commitShift(s.id, { start: e.target.value })} className="border border-slate-200 rounded-xl px-2 py-2.5 text-base font-body bg-white shrink-0" />
+                <span className="text-slate-300">–</span>
+                <input type="time" value={s.end} onChange={(e) => saveShift(s.id, { end: e.target.value })} onBlur={(e) => commitShift(s.id, { end: e.target.value })} className="border border-slate-200 rounded-xl px-2 py-2.5 text-base font-body bg-white shrink-0" />
+                <button onClick={() => removeShift(s.id)} className="text-red-400 p-2 shrink-0"><Trash2 size={15} /></button>
+              </div>
+            ))}
+            <button onClick={addShift} className="font-body text-xs font-bold px-3 py-2 rounded-full" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Plus size={13} className="inline" /> Add shift</button>
+          </div>
+
+          {/* Per-day grid */}
+          <p className="font-display text-sm font-semibold text-slate-900 mt-5 mb-2">Days</p>
+          <div className="space-y-2.5">
+            {days.map((d) => (
+              <div key={d.id} className="rounded-xl border border-slate-100 p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="font-body text-[11px] font-bold text-slate-400 w-14 shrink-0">{dayShort(d.date)}</span>
+                  <input value={d.label} onChange={(e) => saveLabel(d.id, e.target.value)} onBlur={(e) => commitLabel(d.id, e.target.value)} className={inputCls} placeholder="Day name" />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {shifts.map((s) => {
+                    const ds = dsFor(d.id, s.id)
+                    return (
+                      <div key={s.id} className="flex items-center gap-1.5 rounded-lg border border-slate-100 px-2 py-1.5" style={{ backgroundColor: ds.active ? '#F5FAF6' : '#F8FAFC', opacity: ds.active ? 1 : 0.65 }}>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={ds.active} onChange={(e) => { setDS(d.id, s.id, { active: e.target.checked }); commitDS(d.id, s.id, { active: e.target.checked }) }} />
+                          <span className="font-body text-[11px] font-bold text-slate-600">{s.name || 'Shift'}</span>
+                        </label>
+                        {ds.active && (
+                          <span className="flex items-center gap-1">
+                            <input type="time" value={ds.start} onChange={(e) => setDS(d.id, s.id, { start: e.target.value })} onBlur={(e) => commitDS(d.id, s.id, { start: e.target.value })} className="border border-slate-200 rounded-md px-1 py-1 text-[12px] font-body bg-white" style={{ width: 86 }} title={`Default ${s.start || '—'}`} />
+                            <span className="text-slate-300 text-[11px]">–</span>
+                            <input type="time" value={ds.end} onChange={(e) => setDS(d.id, s.id, { end: e.target.value })} onBlur={(e) => commitDS(d.id, s.id, { end: e.target.value })} className="border border-slate-200 rounded-md px-1 py-1 text-[12px] font-body bg-white" style={{ width: 86 }} title={`Default ${s.end || '—'}`} />
+                          </span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="font-body text-[11px] text-slate-400 mt-2">Blank times use the shift's default. Unticking a shift turns it off for that day only.</p>
+        </>
+      )}
+    </Card>
+  )
+}
+
 function SetupDetails({ selected, onSave, showToast }) {
   const [committees, setCommittees] = useState(committeesOf(selected).join('\n'))
   const [shifts, setShifts] = useState(shiftsOf(selected))
@@ -399,6 +538,8 @@ function SetupDetails({ selected, onSave, showToast }) {
         </div>
         <button onClick={saveLists} className="mt-4 font-body text-xs font-bold px-4 py-2.5 rounded-full text-white" style={{ backgroundColor: FOREST }}>Save committees & shifts</button>
       </Card>
+
+      <ScheduleEditor selected={selected} onSave={onSave} showToast={showToast} />
 
       <Card>
         <p className="font-display text-base font-semibold text-slate-900 mb-2">Links & Displays</p>
