@@ -25,6 +25,59 @@
   --ink-3: #8A8984;    /* faint labels (replaces slate-400) */
 }
 
+/* ── "Navy and teal" design tokens (CLAUDE_CODE_Style_Guide) ─────────────
+   The single source for the Tournament Portal's look and the staged app
+   restyle. Light is the default; dark follows the device, with a per-person
+   Light/Dark switch (data-tp-theme on <html>). Only code that opts in via
+   var(--…) or the .tp wrapper uses these, so the current app is unchanged
+   until each page is migrated. Never hard-code these hexes in a component. */
+:root {
+  --side: #F6F8FA;        --surface: #FFFFFF;     --surface-2: #F7F9FB;
+  --hover: #F1F4F8;       --active: #E9EDF3;      --track: #EDF0F4;
+  --border: #E3E8EE;      --border-soft: #EEF1F5;
+  --text: #1A1F36;        --text-2: #3C4257;      --muted: #687385;
+  --accent: #1E3A5F;      --on-accent: #FFFFFF;
+  --teal: #14A39A;        --teal-text: #0F766E;
+  --ok-bg: #E7F6EE;       --ok-fg: #1C6E44;
+  --warn-bg: #FDF3E1;     --warn-fg: #8A5A0B;
+  --bad-bg: #FDECEC;      --bad-fg: #A3231F;
+  --chart-1: #2B5FA8;     --chart-2: #14A39A;
+}
+/* Dark tokens: device setting (unless an explicit Light choice overrides). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tp-theme="light"]) {
+    --side: #0E0F10;      --surface: #151617;     --surface-2: #1B1C1E;
+    --hover: #212225;     --active: #26272B;      --track: #26272B;
+    --border: #2A2B2F;    --border-soft: #222327;
+    --text: #EDEDEF;      --text-2: #C6C8CD;      --muted: #8E939C;
+    --accent: #5B8BD0;    --on-accent: #0B1626;
+    --teal: #2DD4BF;      --teal-text: #5EEAD4;
+    --ok-bg: #132A1E;     --ok-fg: #6BD198;
+    --warn-bg: #2C2213;   --warn-fg: #E7B160;
+    --bad-bg: #301819;    --bad-fg: #F2817A;
+  }
+}
+/* Explicit switch (desktop top bar), saved per person — wins over the device. */
+:root[data-tp-theme="dark"] {
+  --side: #0E0F10;        --surface: #151617;     --surface-2: #1B1C1E;
+  --hover: #212225;       --active: #26272B;      --track: #26272B;
+  --border: #2A2B2F;      --border-soft: #222327;
+  --text: #EDEDEF;        --text-2: #C6C8CD;      --muted: #8E939C;
+  --accent: #5B8BD0;      --on-accent: #0B1626;
+  --teal: #2DD4BF;        --teal-text: #5EEAD4;
+  --ok-bg: #132A1E;       --ok-fg: #6BD198;
+  --warn-bg: #2C2213;     --warn-fg: #E7B160;
+  --bad-bg: #301819;      --bad-fg: #F2817A;
+}
+/* Opt-in themed surface: paints the page and tells native controls (date
+   pickers, scrollbars) which scheme to follow. Scoped so the rest of the app
+   keeps its own look until migrated. */
+.tp { background: var(--side); color: var(--text); color-scheme: light; }
+.tp, .tp * { font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { :root:not([data-tp-theme="light"]) .tp { color-scheme: dark; } }
+:root[data-tp-theme="dark"] .tp { color-scheme: dark; }
+:root[data-tp-theme="light"] .tp { color-scheme: light; }
+
 /* Make the palette available as Tailwind color utilities (e.g. bg-forest). */
 @theme inline {
   --color-forest: var(--forest);
