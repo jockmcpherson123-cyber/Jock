@@ -54,7 +54,7 @@ export async function POST(request) {
   if (!tournamentId) return Response.json({ error: 'Missing tournament' }, { status: 400 })
 
   // Load the tournament (its sign-up form defines how answers are handled).
-  const { data: t, error: te } = await supabase.from('tournaments').select('signup_open, data').eq('id', tournamentId).maybeSingle()
+  const { data: t, error: te } = await supabase.from('tournaments').select('signup_open, data, club_id').eq('id', tournamentId).maybeSingle()
   if (te) return Response.json({ error: te.message }, { status: 500 })
   if (!t) return Response.json({ error: 'Tournament not found' }, { status: 404 })
   if (!t.signup_open) return Response.json({ error: 'Sign-ups are closed for this tournament.' }, { status: 403 })
@@ -93,6 +93,7 @@ export async function POST(request) {
   const code = uniqueCode((existing || []).map((r) => r.code))
   const row = {
     tournament_id: tournamentId,
+    club_id: t.club_id,
     name,
     code,
     data: { role: 'Volunteer', ...mapped, answers, source: 'signup' },
