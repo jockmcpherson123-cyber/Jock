@@ -22,6 +22,28 @@ import {
   committeesOf, shiftsOf, shiftLabel, qrDataUrl,
   MAX_EVENT_DAYS, datesBetween, dayCount, dayShort, dayLong,
 } from '@/lib/tournament'
+import { newPortalToken, sha256hex, tokenFromScan } from '@/lib/portalToken'
+
+// The canonical site URL for portal links (production domain, baked in), so a
+// badge QR never points at a one-off preview URL. Falls back to the current origin.
+function portalBase() {
+  if (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL
+  return typeof window !== 'undefined' ? window.location.origin : ''
+}
+function portalStatus(p) {
+  if (p.portalOpenedAt) return { label: 'Opened', title: `Opened ${new Date(p.portalOpenedAt).toLocaleString()}`, style: { backgroundColor: '#E8F3EC', color: FERN } }
+  if (p.hasPortalToken || p.portalSentAt) return { label: 'Sent', title: p.portalSentAt ? `Link made ${new Date(p.portalSentAt).toLocaleString()}` : 'Link made', style: { backgroundColor: '#E6EEF8', color: '#1E3A5F' } }
+  return { label: 'No link', title: 'No portal link yet', style: { backgroundColor: '#F1F5F9', color: '#94A3B8' } }
+}
+// Generate a fresh token, store only its hash, and return the full link. Since
+// only the hash is kept, a new link can't be re-shown — making one invalidates
+// the old (this is also how "reset link" works).
+async function issuePortalLink(personId) {
+  const token = newPortalToken()
+  const hash = await sha256hex(token)
+  await db.setPortalToken(personId, hash, { reset: true })
+  return `${portalBase()}/me/${token}`
+}
 
 import { FOREST, FERN, GOLD } from '@/lib/theme'
 
@@ -643,6 +665,7 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('All')
   const [printing, setPrinting] = useState(false)
+  const [bulkBusy, setBulkBusy] = useState(false)
   const committees = committeesOf(tournament)
   const shifts = shiftsOf(tournament)
   const stats = rosterStats(people)
@@ -655,6 +678,24 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
   })
 
   const remove = async (id) => { if (!window.confirm('Remove this person from the roster?')) return; await db.deletePerson(id); await onReload(); showToast('Removed') }
+
+  const copyText = (t) => { try { navigator.clipboard.writeText(t); return true } catch { return false } }
+  const sendLink = async (p) => {
+    if ((p.hasPortalToken || p.portalSentAt) && !window.confirm(`${p.name} already has a link. Make a new one? The old link stops working.`)) return
+    try { const url = await issuePortalLink(p.id); copyText(url); showToast('Link copied — paste it to them'); await onReload() }
+    catch (e) { console.error(e); showToast('Could not make the link') }
+  }
+  const createAllLinks = async () => {
+    const targets = filtered.filter((p) => !p.hasPortalToken && !p.portalSentAt)
+    if (!targets.length) { showToast('Everyone shown already has a link'); return }
+    if (!window.confirm(`Create a portal link for ${targets.length} ${targets.length === 1 ? 'person' : 'people'}? They’ll be emailed automatically once email is set up.`)) return
+    setBulkBusy(true)
+    let n = 0
+    for (const p of targets) { try { await issuePortalLink(p.id); n++ } catch (e) { console.error(e) } }
+    setBulkBusy(false)
+    await onReload()
+    showToast(`Links created for ${n}`)
+  }
 
   const exportCodes = () => {
     const rows = [['Name', 'Code', 'Role', 'Committee', 'Shift', 'Phone', 'Email', 'Org', 'Shirt']]
@@ -670,10 +711,13 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
 
   const printBadges = async () => {
     if (filtered.length === 0) { showToast('No one to print'); return }
+    const haveLinks = filtered.filter((p) => p.hasPortalToken || p.portalSentAt).length
+    if (haveLinks && !window.confirm(`Each badge gets a fresh portal link. ${haveLinks} ${haveLinks === 1 ? 'person has' : 'people have'} a link already — those stop working and the new badge becomes their link. Continue?`)) return
     setPrinting(true)
     try {
       const cards = await Promise.all(filtered.map(async (p) => {
-        const qr = await qrDataUrl(p.code, { width: 300 })
+        const link = await issuePortalLink(p.id)
+        const qr = await qrDataUrl(link, { width: 300 })
         return `<div style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:2.6in;height:3.4in;border:1px solid #ccc;border-radius:10px;margin:6px;padding:10px;box-sizing:border-box;page-break-inside:avoid;vertical-align:top">
           <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:${GOLD};font-weight:bold">${esc(courseInfo.clubName || '')}</div>
           <div style="font-size:12px;color:#173B2B;font-weight:bold;margin-bottom:6px;text-align:center">${esc(tournament.name)}</div>
@@ -684,6 +728,7 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
         </div>`
       }))
       printHTML(`<div style="text-align:center">${cards.join('')}</div>`)
+      await onReload()
     } catch (e) { console.error(e); showToast('Could not build badges') }
     setPrinting(false)
   }
@@ -702,6 +747,7 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
         <button onClick={() => setImporting(true)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: FOREST }}><Upload size={14} /> Import list</button>
         <button onClick={printBadges} disabled={printing} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border disabled:opacity-50" style={{ color: FOREST, borderColor: '#E2E8F0' }}><QrCode size={14} /> {printing ? 'Building…' : 'Print badges'}</button>
         <button onClick={exportCodes} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: '#E2E8F0' }}><Download size={14} /> Export codes</button>
+        <button onClick={createAllLinks} disabled={bulkBusy} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border disabled:opacity-50" style={{ color: FOREST, borderColor: '#E2E8F0' }}><Link2 size={14} /> {bulkBusy ? 'Creating…' : 'Create links'}</button>
       </div>
 
       {/* Search + role filter */}
@@ -723,6 +769,7 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
         <div className="space-y-2">
           {filtered.map((p) => {
             const st = personStatus(p)
+            const ps = portalStatus(p)
             return (
               <div key={p.id} className="bg-white rounded-2xl border border-black/5 p-3 shadow-sm flex items-center gap-3">
                 <div className="min-w-0 flex-1">
@@ -732,7 +779,9 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
                   </p>
                   <p className="font-body text-[11px] text-slate-400 truncate">{[p.role, p.committee, shiftLabel(tournament, p.shift)].filter(Boolean).join(' · ') || '—'}</p>
                 </div>
+                <span title={ps.title} className="font-body text-[10px] font-bold px-2 py-1 rounded-full shrink-0 hidden sm:inline-block" style={ps.style}>{ps.label}</span>
                 <span className="font-body text-[10px] font-bold px-2 py-1 rounded-full shrink-0" style={statusStyle(st)}>{st.label}</span>
+                <button onClick={() => sendLink(p)} title="Make & copy this person’s portal link" className="text-slate-300 hover:text-slate-600 p-1.5 shrink-0"><Link2 size={15} /></button>
                 <button onClick={() => setEditing(p)} className="text-slate-300 hover:text-slate-600 p-1.5 shrink-0"><Pencil size={15} /></button>
                 <button onClick={() => remove(p.id)} className="text-slate-300 hover:text-red-500 p-1.5 shrink-0"><Trash2 size={15} /></button>
               </div>
@@ -927,7 +976,12 @@ function CheckInTab({ tournament, people, onReload, showToast }) {
 
   const doCode = useCallback(async (raw) => {
     try {
-      const res = await db.checkInByCode(tournament.id, raw)
+      // A badge QR now carries the portal link (/me/<token>); older badges carry
+      // the plain code. Handle both.
+      const token = tokenFromScan(raw)
+      const res = token
+        ? await db.checkInByToken(tournament.id, await sha256hex(token))
+        : await db.checkInByCode(tournament.id, raw)
       if (res.error) { flash(false, res.error); return }
       if (res.already) { flash(true, `${res.person.name} — already checked in`) }
       else { flash(true, `✓ ${res.person.name} checked in`) }

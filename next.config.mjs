@@ -18,6 +18,20 @@ const nextConfig = {
     '/api/course-wires': ['./assets/course/**'],
     '/api/course-heads': ['./assets/course/**'],
   },
+  // The crew portal link carries a secret token: never cache it, never send it
+  // in a Referer to the weather/map sites, and keep it out of search engines.
+  async headers() {
+    return [
+      {
+        source: '/me/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex' },
+        ],
+      },
+    ]
+  },
 }
 
 export default nextConfig
