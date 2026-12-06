@@ -1823,18 +1823,14 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        <button onClick={printBoard} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: FOREST }}><Printer size={14} /> Print for tables</button>
-        <a href={`${origin}/tournament-board`} target="_blank" rel="noopener noreferrer" className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 text-white" style={{ backgroundColor: FOREST }}><Tv size={14} /> Open TV board</a>
+        <GhostBtn onClick={printBoard} icon={Printer}>Print for tables</GhostBtn>
+        <a href={`${origin}/tournament-board`} target="_blank" rel="noopener noreferrer" className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 no-underline" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}><Tv size={15} /> Open TV board</a>
       </div>
 
       <DayPicker days={sched.days} value={date} onPick={setDate} />
-      <div className="flex gap-1.5">
-        {sched.shifts.map((s) => (
-          <button key={s.id} onClick={() => setShiftId(s.id)} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full transition" style={shiftId === s.id ? { backgroundColor: FERN, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid #E2E8F0' }}>{s.name || 'Shift'}</button>
-        ))}
-      </div>
+      {sched.shifts.length > 0 && <Segmented value={shiftId} onChange={setShiftId} options={sched.shifts.map((s) => [s.id, s.name || 'Shift'])} />}
 
-      <p className="font-body text-[12px] text-slate-500">{day?.label} · {shiftName(shiftId)} · {dsAssigns.length} on this shift{!dsActive && <span className="ml-2 font-bold" style={{ color: '#8A5A0B' }}>(shift off this day)</span>}</p>
+      <p className="text-[12px]" style={{ color: 'var(--muted)' }}>{day?.label} · {shiftName(shiftId)} · {dsAssigns.length} on this shift{!dsActive && <span className="ml-2 font-semibold" style={{ color: 'var(--warn-fg)' }}>(shift off this day)</span>}</p>
 
       {/* Not assigned */}
       <Card style={{ borderStyle: 'dashed', borderColor: '#CBD5E1' }}>
@@ -1978,45 +1974,41 @@ function UpdatesTab({ tournament, people, showToast }) {
   return (
     <div className="space-y-4">
       <Card>
-        <p className="font-display text-base font-semibold text-slate-900 mb-2">Post an update</p>
+        <p className="text-base font-semibold mb-2" style={{ color: 'var(--text)' }}>Post an update</p>
         <div className="space-y-2.5">
           <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} placeholder="Title (required)" />
           <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} className={inputCls} style={{ resize: 'vertical' }} placeholder="Message" />
-          <div className="flex flex-wrap gap-1.5">
-            {[['everyone', 'Everyone'], ['crew', 'Crew only'], ['volunteers', 'Volunteers only'], ['job', 'One job'], ['day_shift', 'One day + shift']].map(([k, l]) => (
-              <button key={k} onClick={() => { setAudType(k); setAudId('') }} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full transition" style={audType === k ? { backgroundColor: FERN, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid #E2E8F0' }}>{l}</button>
-            ))}
-          </div>
+          <Segmented value={audType} onChange={(k) => { setAudType(k); setAudId('') }} options={[['everyone', 'Everyone'], ['crew', 'Crew only'], ['volunteers', 'Volunteers only'], ['job', 'One job'], ['day_shift', 'One day + shift']]} />
           {audType === 'job' && <SearchSelect value={audId} options={jobs.map((j) => ({ value: j.id, label: j.name }))} onPick={setAudId} placeholder="Pick a job" sort={false} />}
           {audType === 'day_shift' && <SearchSelect value={audId} options={dayShiftOpts} onPick={setAudId} placeholder="Pick a day + shift" sort={false} />}
-          <label className="flex items-center gap-2 font-body text-[13px] font-semibold text-slate-600"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent (also emails them)</label>
+          <label className="flex items-center gap-2 text-[13px] font-semibold" style={{ color: 'var(--text-2)' }}><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent (also emails them)</label>
           <div className="flex items-center gap-3">
-            <button onClick={post} disabled={posting || !title.trim()} className="font-body text-xs font-bold px-4 py-2.5 rounded-full text-white disabled:opacity-40 inline-flex items-center gap-1.5" style={{ backgroundColor: FOREST }}><Send size={14} /> {posting ? 'Posting…' : 'Post update'}</button>
-            <span className="font-body text-[11px] text-slate-400">{recipients.length} {recipients.length === 1 ? 'person' : 'people'}</span>
+            <NavyBtn onClick={post} disabled={posting || !title.trim()} icon={Send}>{posting ? 'Posting…' : 'Post update'}</NavyBtn>
+            <span className="text-[11px]" style={{ color: 'var(--muted)' }}>{recipients.length} {recipients.length === 1 ? 'person' : 'people'}</span>
           </div>
         </div>
       </Card>
 
-      {loading ? <p className="font-body text-xs text-slate-400">Loading…</p> : updates.length === 0 ? (
-        <Card><p className="font-body text-sm text-slate-400 text-center py-4">No updates yet.</p></Card>
+      {loading ? <p className="text-xs" style={{ color: 'var(--muted)' }}>Loading…</p> : updates.length === 0 ? (
+        <Card><p className="text-sm text-center py-4" style={{ color: 'var(--muted)' }}>No updates yet.</p></Card>
       ) : updates.map((u) => (
         <Card key={u.id}>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 font-body text-[11px] text-slate-400 flex-wrap">
-                {u.urgent && <span className="font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: '#FDECEC', color: '#A3231F' }}>URGENT</span>}
+              <div className="flex items-center gap-2 text-[11px] flex-wrap" style={{ color: 'var(--muted)' }}>
+                {u.urgent && <span className="font-semibold px-1.5 py-0.5 rounded" style={{ background: 'var(--bad-bg)', color: 'var(--bad-fg)' }}>URGENT</span>}
                 <span>{new Date(u.postedAt).toLocaleString()} · {audienceLabel(u.audience, jobs, sched)}</span>
               </div>
-              <p className="font-display text-sm font-bold text-slate-900 mt-1">{u.title}</p>
-              {u.body && <p className="font-body text-[13px] text-slate-600 mt-0.5 whitespace-pre-wrap">{u.body}</p>}
+              <p className="text-sm font-semibold mt-1" style={{ color: 'var(--text)' }}>{u.title}</p>
+              {u.body && <p className="text-[13px] mt-0.5 whitespace-pre-wrap" style={{ color: 'var(--text-2)' }}>{u.body}</p>}
             </div>
-            <button onClick={() => removeUpdate(u.id)} className="text-slate-300 hover:text-red-500 p-1 shrink-0"><Trash2 size={14} /></button>
+            <button onClick={() => removeUpdate(u.id)} className="p-1 shrink-0" style={{ color: 'var(--muted)' }}><Trash2 size={14} /></button>
           </div>
           <div className="mt-2 flex items-center gap-3">
-            <span className="font-body text-[13px] font-bold shrink-0" style={{ color: u.total > 0 && u.seen >= u.total ? FERN : '#64748B' }}>Seen {u.seen} of {u.total}</span>
-            <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: '#EDF0F4' }}><div className="h-1.5" style={{ width: u.total ? `${Math.round(u.seen / u.total * 100)}%` : '0%', backgroundColor: FERN }} /></div>
-            {u.seen < u.total && <button onClick={() => setOpen(open === u.id ? null : u.id)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0" style={{ color: FOREST, border: '1px solid #E2E8F0' }}>{open === u.id ? 'Hide' : 'Who hasn’t'}</button>}
-            {u.seen < u.total && <button onClick={() => resend(u)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 inline-flex items-center gap-1" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Send size={11} /> Re-send</button>}
+            <span className="text-[13px] font-semibold shrink-0" style={{ color: u.total > 0 && u.seen >= u.total ? 'var(--ok-fg)' : 'var(--muted)' }}>Seen {u.seen} of {u.total}</span>
+            <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--track)' }}><div className="h-1.5" style={{ width: u.total ? `${Math.round(u.seen / u.total * 100)}%` : '0%', background: 'var(--teal)' }} /></div>
+            {u.seen < u.total && <button onClick={() => setOpen(open === u.id ? null : u.id)} className="text-[11px] font-semibold px-2.5 h-7 rounded-md shrink-0" style={{ color: 'var(--text-2)', border: '1px solid var(--border)' }}>{open === u.id ? 'Hide' : 'Who hasn’t'}</button>}
+            {u.seen < u.total && <button onClick={() => resend(u)} className="text-[11px] font-semibold px-2.5 h-7 rounded-md shrink-0 inline-flex items-center gap-1" style={{ color: 'var(--accent)', border: '1px solid var(--border)' }}><Send size={11} /> Re-send</button>}
           </div>
           {open === u.id && <UnseenList updateId={u.id} />}
         </Card>
@@ -2028,14 +2020,14 @@ function UpdatesTab({ tournament, people, showToast }) {
 function UnseenList({ updateId }) {
   const [rows, setRows] = useState(null)
   useEffect(() => { let off = false; (async () => { try { const r = await db.fetchUnseenRecipients(updateId); if (!off) setRows(r) } catch { if (!off) setRows([]) } })(); return () => { off = true } }, [updateId])
-  if (rows === null) return <p className="font-body text-[11px] text-slate-400 mt-2">Loading…</p>
-  if (rows.length === 0) return <p className="font-body text-[11px] text-slate-400 mt-2">Everyone has seen it.</p>
+  if (rows === null) return <p className="text-[11px] mt-2" style={{ color: 'var(--muted)' }}>Loading…</p>
+  if (rows.length === 0) return <p className="text-[11px] mt-2" style={{ color: 'var(--muted)' }}>Everyone has seen it.</p>
   return (
-    <div className="mt-2 space-y-1.5 border-t border-slate-100 pt-2">
+    <div className="mt-2 space-y-1.5 pt-2" style={{ borderTop: '1px solid var(--border-soft)' }}>
       {rows.map((r) => (
         <div key={r.personId} className="flex items-center gap-2">
-          <span className="font-body text-[13px] text-slate-700 min-w-0 flex-1 truncate">{r.name}</span>
-          {r.phone ? <a href={`tel:${r.phone}`} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1 text-white" style={{ backgroundColor: FOREST }}><Phone size={12} /> Call</a> : <span className="font-body text-[11px] text-slate-300">no phone</span>}
+          <span className="text-[13px] min-w-0 flex-1 truncate" style={{ color: 'var(--text-2)' }}>{r.name}</span>
+          {r.phone ? <a href={`tel:${r.phone}`} className="text-[11px] font-semibold px-2.5 h-7 rounded-md inline-flex items-center gap-1 no-underline" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}><Phone size={12} /> Call</a> : <span className="text-[11px]" style={{ color: 'var(--muted)' }}>no phone</span>}
         </div>
       ))}
     </div>
@@ -2495,19 +2487,20 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        {sections.length === 0 && <button onClick={addStarters} className="font-body text-xs font-bold px-3.5 py-2 rounded-full text-white flex items-center gap-1.5" style={{ backgroundColor: FOREST }}><Plus size={14} /> Start with a template</button>}
-        <button onClick={add} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: FOREST }}><Plus size={14} /> Add section</button>
-        <button onClick={print} disabled={!hasContent} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border disabled:opacity-40" style={{ color: FOREST, borderColor: '#E2E8F0' }}><Printer size={14} /> Print</button>
-        <button onClick={downloadPdf} disabled={!hasContent || pdfBusy} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border disabled:opacity-40" style={{ color: FOREST, borderColor: '#E2E8F0' }}><Download size={14} /> {pdfBusy ? 'Building…' : 'Download PDF'}</button>
-        <button onClick={() => setShowPreview((v) => !v)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5" style={showPreview ? { backgroundColor: FOREST, color: 'white' } : { color: FOREST, border: '1px solid #E2E8F0' }}><BookOpen size={14} /> {showPreview ? 'Hide preview' : 'Live preview'}</button>
-        <a href={`${origin}/handbook?t=${tournament.id}`} target="_blank" rel="noopener noreferrer" className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: '#E2E8F0' }}><Link2 size={14} /> Phone view</a>
+        {sections.length === 0 && <NavyBtn onClick={addStarters} icon={Plus}>Start with a template</NavyBtn>}
+        {sections.length > 0 && <NavyBtn onClick={add} icon={Plus}>Add section</NavyBtn>}
+        {sections.length === 0 && <GhostBtn onClick={add} icon={Plus}>Add section</GhostBtn>}
+        <GhostBtn onClick={print} disabled={!hasContent} icon={Printer}>Print</GhostBtn>
+        <GhostBtn onClick={downloadPdf} disabled={!hasContent || pdfBusy} icon={Download}>{pdfBusy ? 'Building…' : 'Download PDF'}</GhostBtn>
+        <GhostBtn onClick={() => setShowPreview((v) => !v)} icon={BookOpen}>{showPreview ? 'Hide preview' : 'Live preview'}</GhostBtn>
+        <a href={`${origin}/handbook?t=${tournament.id}`} target="_blank" rel="noopener noreferrer" className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 no-underline" style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}><Link2 size={15} /> Phone view</a>
       </div>
 
       {showPreview && (
-        <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
-          <div className="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-100">
-            <p className="font-body text-[11px] font-bold text-slate-500 uppercase tracking-wide">Live preview — how it prints</p>
-            <span className="font-body text-[10px] text-slate-400">Updates as you edit</span>
+        <div className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)', background: 'var(--surface-2)' }}>
+          <div className="flex items-center justify-between px-3 py-2" style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border-soft)' }}>
+            <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>Live preview — how it prints</p>
+            <span className="text-[10px]" style={{ color: 'var(--muted)' }}>Updates as you edit</span>
           </div>
           <iframe title="Handbook preview" srcDoc={previewDoc} className="w-full block" style={{ height: '75vh', border: 0, backgroundColor: '#e8ece9' }} />
         </div>
