@@ -1079,7 +1079,7 @@ function SetupDetails({ selected, onSave, showToast }) {
           ))}
           <button onClick={addShift} className="font-body text-xs font-bold px-3 py-2 rounded-full" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={13} className="inline" /> Add shift</button>
         </div>
-        <button onClick={saveLists} className="mt-4 font-body text-xs font-bold px-4 py-2.5 rounded-full text-white" style={{ backgroundColor: FOREST }}>Save committees & shifts</button>
+        <button onClick={saveLists} className="mt-4 font-body text-xs font-bold px-4 py-2.5 rounded-full text-white" style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}>Save committees & shifts</button>
       </Card>
 
       <ScheduleEditor selected={selected} onSave={onSave} showToast={showToast} />
@@ -1156,8 +1156,8 @@ function SignupFormEditor({ selected, onSave, showToast }) {
           <div key={f.id} className="rounded-xl border border-[color:var(--border-soft)] p-2.5">
             <div className="flex items-center gap-2">
               <input value={f.label} onChange={(e) => setF(i, { label: e.target.value })} disabled={f.locked} className="flex-1 min-w-0 border border-[color:var(--border)] rounded-lg px-2.5 py-2 text-sm font-body bg-[var(--surface)] disabled:bg-[var(--hover)] disabled:text-[color:var(--muted)]" />
-              <button onClick={() => move(i, -1)} disabled={i <= 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: FERN }}><ChevronUp size={15} /></button>
-              <button onClick={() => move(i, 1)} disabled={i === 0 || i === fields.length - 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: FERN }}><ChevronDown size={15} /></button>
+              <button onClick={() => move(i, -1)} disabled={i <= 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronUp size={15} /></button>
+              <button onClick={() => move(i, 1)} disabled={i === 0 || i === fields.length - 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronDown size={15} /></button>
               {!f.locked ? <button onClick={() => removeField(i)} className="text-[color:var(--bad-fg)] p-1.5 shrink-0"><Trash2 size={14} /></button> : <span className="w-7 shrink-0" />}
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-2 pl-0.5">
@@ -1178,7 +1178,7 @@ function SignupFormEditor({ selected, onSave, showToast }) {
       </div>
       <div className="flex gap-2 mt-3">
         <button onClick={addField} className="font-body text-xs font-bold px-3 py-2 rounded-full" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={13} className="inline" /> Add question</button>
-        <button onClick={save} disabled={!dirty} className="font-body text-xs font-bold px-4 py-2 rounded-full text-white disabled:opacity-40" style={{ backgroundColor: FOREST }}>Save form</button>
+        <button onClick={save} disabled={!dirty} className="font-body text-xs font-bold px-4 py-2 rounded-full text-white disabled:opacity-40" style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}>Save form</button>
       </div>
     </Card>
   )
@@ -1187,7 +1187,7 @@ function SignupFormEditor({ selected, onSave, showToast }) {
 function LinkRow({ icon: Icon, label, href, onCopy }) {
   return (
     <div className="flex items-center gap-2 rounded-xl border border-[color:var(--border-soft)] px-3 py-2.5 mb-2">
-      <Icon size={16} style={{ color: FERN }} className="shrink-0" />
+      <Icon size={16} style={{ color: 'var(--teal-text)' }} className="shrink-0" />
       <div className="min-w-0 flex-1"><p className="font-body text-sm font-semibold text-[color:var(--text)]">{label}</p><p className="font-body text-[11px] text-[color:var(--muted)] truncate">{href}</p></div>
       <a href={href} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--active)', color: 'var(--accent)' }}>Open</a>
       <button onClick={onCopy} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0 flex items-center gap-1" style={{ backgroundColor: 'var(--track)', color: 'var(--muted)' }}><Copy size={12} /> Copy</button>
@@ -1415,7 +1415,7 @@ function PersonModal({ person, tournament, people, onClose, onSaved, showToast, 
         {person && <p className="font-body text-[11px] text-[color:var(--muted)]">Badge code: <span className="font-bold">{person.code}</span></p>}
         <div className="flex gap-2 pt-1">
           <button onClick={onClose} className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body text-[color:var(--muted)] border border-[color:var(--border)]">Cancel</button>
-          <button onClick={save} disabled={busy} className="flex-1 py-2.5 rounded-xl text-sm font-bold font-body text-white disabled:opacity-40" style={{ backgroundColor: FOREST }}>{person ? 'Save' : 'Add'}</button>
+          <button onClick={save} disabled={busy} className="flex-1 py-2.5 rounded-xl text-sm font-bold font-body text-white disabled:opacity-40" style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}>{person ? 'Save' : 'Add'}</button>
         </div>
       </div>
     </Modal>
@@ -1472,7 +1472,7 @@ function ImportModal({ tournament, people, onClose, onDone, showToast }) {
       {!preview && (
         <div className="text-center py-6">
           <p className="font-body text-sm text-[color:var(--muted)] mb-4">Upload a spreadsheet from the PGA or your own list. We look for columns like Name (or First/Last), Role, Committee, Shift, Phone, Email, Org, Shirt.</p>
-          <button onClick={() => fileRef.current?.click()} className="font-body text-sm font-bold px-5 py-3 rounded-full text-white inline-flex items-center gap-2" style={{ backgroundColor: FOREST }}><Upload size={16} /> Choose file</button>
+          <button onClick={() => fileRef.current?.click()} className="font-body text-sm font-bold px-5 py-3 rounded-full text-white inline-flex items-center gap-2" style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}><Upload size={16} /> Choose file</button>
         </div>
       )}
       {preview?.error && <p className="font-body text-sm text-red-600 py-4">{preview.error}</p>}
@@ -1489,7 +1489,7 @@ function ImportModal({ tournament, people, onClose, onDone, showToast }) {
           </div>
           <div className="flex gap-2 pt-3">
             <button onClick={() => setPreview(null)} className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body text-[color:var(--muted)] border border-[color:var(--border)]">Choose another</button>
-            <button onClick={confirm} disabled={busy || !preview.count} className="flex-1 py-2.5 rounded-xl text-sm font-bold font-body text-white disabled:opacity-40" style={{ backgroundColor: FOREST }}>{busy ? 'Importing…' : `Import ${preview.count}`}</button>
+            <button onClick={confirm} disabled={busy || !preview.count} className="flex-1 py-2.5 rounded-xl text-sm font-bold font-body text-white disabled:opacity-40" style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}>{busy ? 'Importing…' : `Import ${preview.count}`}</button>
           </div>
         </div>
       )}
@@ -1641,8 +1641,8 @@ function ScannerBox({ onCode }) {
   return (
     <div className="rounded-2xl border-2 p-4 text-center" style={{ borderColor: 'var(--teal)', background: 'var(--ok-bg)' }}>
       <div className="flex items-center justify-center gap-2 mb-2">
-        <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: FERN }} />
-        <span className="font-body text-sm font-bold" style={{ color: FERN }}>Ready to scan</span>
+        <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: 'var(--teal)' }} />
+        <span className="font-body text-sm font-bold" style={{ color: 'var(--teal-text)' }}>Ready to scan</span>
       </div>
       <input
         ref={ref}
@@ -1854,7 +1854,7 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
           const lead = jb.teamLeadId ? peopleById[jb.teamLeadId] : null
           return (
             <Card key={jb.id}>
-              <div className="pb-2 mb-2 flex items-center justify-between gap-2" style={{ borderBottom: `2px solid ${GOLD}` }}>
+              <div className="pb-2 mb-2 flex items-center justify-between gap-2" style={{ borderBottom: '2px solid var(--teal)' }}>
                 <div className="min-w-0">
                   <p className="font-display text-sm font-bold text-[color:var(--text)]">{jb.name} <span className="font-body text-xs font-normal text-[color:var(--muted)]">{list.length}</span></p>
                   <p className="font-body text-[11px] text-[color:var(--muted)] truncate">{[lead ? `Lead: ${lead.name}` : 'No lead', jb.meetAt && `Meet: ${jb.meetAt}`].filter(Boolean).join(' · ')}</p>
@@ -1872,8 +1872,8 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
                           <span className="font-body text-sm font-semibold text-[color:var(--text)] min-w-0 flex-1 truncate">{p.name}</span>
                           <CheckChip check={check} />
                           <div className="flex items-center shrink-0">
-                            <button onClick={() => move(a, list, -1)} disabled={i === 0} className="p-1 disabled:opacity-25" style={{ color: FERN }}><ChevronUp size={15} /></button>
-                            <button onClick={() => move(a, list, 1)} disabled={i === list.length - 1} className="p-1 disabled:opacity-25" style={{ color: FERN }}><ChevronDown size={15} /></button>
+                            <button onClick={() => move(a, list, -1)} disabled={i === 0} className="p-1 disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronUp size={15} /></button>
+                            <button onClick={() => move(a, list, 1)} disabled={i === list.length - 1} className="p-1 disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronDown size={15} /></button>
                             <button onClick={() => removeAssign(a.id)} title="Unassign" className="text-[color:var(--muted)] hover:text-[color:var(--bad-fg)] p-1"><X size={15} /></button>
                           </div>
                         </div>
@@ -2637,7 +2637,7 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
               </div>
             </div>
           ))}
-          <button onClick={addDay} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: FOREST }}><Plus size={14} /> Add day</button>
+          <button onClick={addDay} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={14} /> Add day</button>
         </div>
       </Card>
 
@@ -2690,7 +2690,7 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
               </div>
             </div>
           ))}
-          <button onClick={addHole} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: FOREST }}><Plus size={14} /> Add hole</button>
+          <button onClick={addHole} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={14} /> Add hole</button>
         </div>
       </Card>
 
@@ -2702,9 +2702,9 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
             <Card key={i} style={s.fullPage ? { borderColor: GOLD, borderWidth: 1 } : undefined}>
               <div className="flex items-center gap-2 mb-2">
                 <input value={s.title} onChange={(e) => set(i, { title: e.target.value })} className="flex-1 font-display text-base font-semibold text-[color:var(--text)] border-b border-[color:var(--border-soft)] pb-1 outline-none" />
-                <button onClick={() => toggleFullPage(i)} title="Print this as a full-page photo" className="font-body text-[10px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={s.fullPage ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'var(--track)', color: 'var(--muted)' }}>Full-page photo</button>
-                <button onClick={() => move(i, -1)} disabled={i === 0} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: FERN }}><ChevronUp size={16} /></button>
-                <button onClick={() => move(i, 1)} disabled={i === sections.length - 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: FERN }}><ChevronDown size={16} /></button>
+                <button onClick={() => toggleFullPage(i)} title="Print this as a full-page photo" className="font-body text-[10px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={s.fullPage ? { backgroundColor: 'var(--accent)', color: 'var(--on-accent)' } : { backgroundColor: 'var(--track)', color: 'var(--muted)' }}>Full-page photo</button>
+                <button onClick={() => move(i, -1)} disabled={i === 0} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronUp size={16} /></button>
+                <button onClick={() => move(i, 1)} disabled={i === sections.length - 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronDown size={16} /></button>
                 <button onClick={() => remove(i)} className="text-[color:var(--bad-fg)] p-1.5"><Trash2 size={15} /></button>
               </div>
               {s.fullPage
@@ -2734,7 +2734,7 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
 
       {dirty && (
         <div className="sticky bottom-4 flex justify-center">
-          <button onClick={save} className="font-body text-sm font-bold px-6 py-3 rounded-full text-white shadow-lg" style={{ backgroundColor: FOREST }}>Save handbook</button>
+          <button onClick={save} className="font-body text-sm font-bold px-6 py-3 rounded-full text-white shadow-lg" style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}>Save handbook</button>
         </div>
       )}
     </div>
