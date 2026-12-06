@@ -60,8 +60,24 @@ export async function proxy(request) {
   const isFieldData =
     (pathname === '/data' && request.nextUrl.searchParams.has('k')) ||
     pathname === '/api/crew'
+  // The tournament crew portal is reached by link, not login: each crew member
+  // opens /me/<token>, and that page plus the routes it calls are protected by
+  // the token / club key, not a session. The public sign-up and handbook (both
+  // served through /api/tournament-public with the service key) and the email
+  // outbox worker (fired by the Vercel cron, which has no session) sit here too.
+  const isCrewPortal =
+    pathname.startsWith('/me') ||
+    pathname === '/handbook' ||
+    pathname === '/volunteer-signup' ||
+    pathname.startsWith('/api/portal-') ||
+    pathname === '/api/tournament-public' ||
+    pathname === '/api/tournament-weather' ||
+    pathname === '/api/outbox-worker'
+  // PWA / static helper files the browser requests without a session.
+  const isPwaFile =
+    pathname === '/sw.js' || pathname === '/offline.html' || pathname === '/manifest.webmanifest'
   const isPublicPath =
-    pathname.startsWith('/login') || pathname.startsWith('/auth') || isFieldData
+    pathname.startsWith('/login') || pathname.startsWith('/auth') || isFieldData || isCrewPortal || isPwaFile
 
   if (!user && !isPublicPath) {
     const url = request.nextUrl.clone()
