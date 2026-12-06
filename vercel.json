@@ -1,6 +1,6 @@
 {
   "crons": [
     { "path": "/api/license-check", "schedule": "0 13 * * *" },
-    { "path": "/api/outbox-worker", "schedule": "* * * * *" }
+    { "path": "/api/outbox-worker", "schedule": "0 12 * * *" }
   ]
 }
