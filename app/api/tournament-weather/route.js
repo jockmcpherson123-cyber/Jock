@@ -1,8 +1,13 @@
 // Course weather for the crew portal. Fetched server-side from Open-Meteo (free,
-// no key) and cached for 15 minutes, so 150 phones hit this route — not
-// Open-Meteo. Returns now + the next 12 hours + a 7-day strip, or { error } so
-// the portal can show its fallback line instead of a blank tab.
-export const revalidate = 900
+// no key) and cached for 15 minutes via the fetch data cache, so 150 phones hit
+// this route — not Open-Meteo. Returns now + the next 12 hours + a 7-day strip,
+// or { error } so the portal can show its fallback line instead of a blank tab.
+//
+// force-dynamic is important: it stops Next from executing this route (which
+// calls Open-Meteo) during the build. A live external fetch at build time hangs
+// Vercel's build network and fails the deploy. The 15-minute caching still
+// happens at runtime through the fetch's `next: { revalidate }` below.
+export const dynamic = 'force-dynamic'
 
 const LAT = 38.99
 const LON = -77.18
