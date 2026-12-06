@@ -12,7 +12,7 @@ import {
   Plus, Trash2, Trophy, Users, QrCode, ClipboardList, BookOpen, CheckCircle2,
   Clock, AlertTriangle, Camera, Printer, Upload, Link2, Search, X, Pencil,
   UserCheck, ChevronUp, ChevronDown, Copy, Tv, Download, Image as ImageIcon,
-  Bell, Send, Phone, LayoutDashboard, ArrowRight,
+  Bell, Send, Phone, LayoutDashboard, ArrowRight, Menu, Moon, Sun,
 } from 'lucide-react'
 import { SearchSelect } from '@/components/pickers'
 import { localDateISO } from '@/lib/dates'
@@ -25,6 +25,7 @@ import {
   parseHoles, holesToStr, ALL_18, BACK_9_FIRST, assignmentCheck,
 } from '@/lib/tournament'
 import { newPortalToken, sha256hex, tokenFromScan } from '@/lib/portalToken'
+import { useTpTheme } from '@/lib/tournamentTheme'
 
 // The canonical site URL for portal links (production domain, baked in), so a
 // badge QR never points at a one-off preview URL. Falls back to the current origin.
@@ -71,7 +72,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // ── Small shared UI ───────────────────────────────────────────────────────────
 function Card({ children, className = '', style }) {
-  return <div className={`bg-white rounded-2xl border border-black/5 p-4 shadow-sm ${className}`} style={style}>{children}</div>
+  return <div className={`rounded-lg p-4 ${className}`} style={{ background: 'var(--surface)', border: '1px solid var(--border)', ...style }}>{children}</div>
 }
 function Field({ label, children }) {
   return (
@@ -194,6 +195,8 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
   const [selId, setSelId] = useState(null)
   const [people, setPeople] = useState([])
   const [tab, setTab] = useState('overview')
+  const [navOpen, setNavOpen] = useState(false)
+  const { mode: themeMode, toggle: toggleTheme } = useTpTheme()
   const [toast, setToast] = useState(null)
   const showToast = (m) => { setToast(m); setTimeout(() => setToast(null), 2600) }
 
@@ -247,52 +250,97 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
     return <div className="pt-6 pb-10"><SetupTab tournaments={tournaments} selected={null} onReload={loadTournaments} onSelect={setSelId} showToast={showToast} /></div>
   }
 
-  const TABS = [
+  // Left-sidebar sections (style guide §4). Check-In and Handbook are kept so
+  // nothing is lost; Overview is the landing page.
+  const SECTIONS = [
     ['overview', 'Overview', LayoutDashboard],
+    ['setup', 'Setup', Trophy],
     ['roster', 'Roster', Users],
     ['checkin', 'Check-In', UserCheck],
     ['jobs', 'Job Board', ClipboardList],
     ['updates', 'Updates', Bell],
     ['handbook', 'Handbook', BookOpen],
-    ['setup', 'Setup', Trophy],
+    ['sendlinks', 'Send links', Link2],
   ]
+  const curLabel = (SECTIONS.find((s) => s[0] === tab) || [null, 'Overview'])[1]
+  const linkSent = people.filter((p) => p.portalSentAt || p.hasPortalToken).length
+  const counts = { roster: String(people.length), sendlinks: `${linkSent}/${people.length}` }
+  const go = (k) => { setTab(k); setNavOpen(false) }
+
+  const navList = (
+    <nav className="flex flex-col gap-0.5">
+      {SECTIONS.map(([k, label, Icon]) => {
+        const on = tab === k
+        return (
+          <button key={k} onClick={() => go(k)} aria-current={on ? 'page' : undefined}
+            className="flex items-center gap-2.5 h-9 px-3 rounded-md text-sm text-left transition"
+            style={on ? { background: 'var(--active)', color: 'var(--accent)', fontWeight: 600 } : { color: 'var(--text-2)', fontWeight: 500 }}>
+            <Icon size={16} style={{ color: on ? 'var(--accent)' : 'var(--muted)' }} />
+            <span className="flex-1 truncate">{label}</span>
+            {counts[k] != null && <span className="text-[11px]" style={{ color: 'var(--muted)' }}>{counts[k]}</span>}
+          </button>
+        )
+      })}
+    </nav>
+  )
 
   return (
-    <div className="pt-6 pb-10">
-      {/* Header + tournament switcher */}
-      <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-        <div className="min-w-0">
-          <p className="font-display text-[10px] tracking-[0.25em] uppercase" style={{ color: FERN }}>Tournament Operations</p>
-          <h2 className="font-display text-lg font-semibold text-slate-900 truncate">{selected?.name || 'Tournament'}</h2>
-          {selected && <p className="font-body text-xs text-slate-500 mt-0.5">{[fmtRange(selected.startDate, selected.endDate), selected.location].filter(Boolean).join(' · ') || '—'}</p>}
+    <div className="tp" style={{ fontFamily: 'Inter, system-ui, sans-serif', color: 'var(--text)', background: 'var(--surface)', minHeight: '72vh', display: 'flex', borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border)' }}>
+      {/* Desktop sidebar */}
+      <aside className="hidden md:flex flex-col shrink-0" style={{ width: 208, background: 'var(--side)', borderRight: '1px solid var(--border)', padding: 12 }}>
+        <div className="px-3 pt-1 pb-3">
+          <div className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Tournament</div>
+          <div className="text-[11px] truncate" style={{ color: 'var(--muted)' }}>{selected?.name || '—'}</div>
         </div>
-        {tournaments.length > 1 && (
-          <div className="w-56">
-            <SearchSelect value={selId} options={tournaments.map((t) => ({ value: t.id, label: t.name }))} onPick={setSelId} sort={false} />
+        {navList}
+      </aside>
+
+      {/* Phone drawer */}
+      {navOpen && (
+        <div className="md:hidden fixed inset-0 z-40" onClick={() => setNavOpen(false)} style={{ background: 'rgba(0,0,0,0.35)' }}>
+          <div onClick={(e) => e.stopPropagation()} className="absolute top-0 left-0 bottom-0 w-64 p-3 overflow-y-auto" style={{ background: 'var(--side)', borderRight: '1px solid var(--border)' }}>
+            <div className="px-3 pt-1 pb-3 flex items-start justify-between">
+              <div className="min-w-0"><div className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Tournament</div><div className="text-[11px] truncate" style={{ color: 'var(--muted)' }}>{selected?.name || '—'}</div></div>
+              <button onClick={() => setNavOpen(false)} aria-label="Close menu" style={{ color: 'var(--muted)' }}><X size={18} /></button>
+            </div>
+            {navList}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Tabs */}
-      <div className="flex gap-1.5 mb-5 overflow-x-auto pb-1">
-        {TABS.map(([k, label, Icon]) => (
-          <button key={k} onClick={() => setTab(k)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full whitespace-nowrap transition flex items-center gap-1.5"
-            style={tab === k ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid rgba(0,0,0,0.08)' }}>
-            <Icon size={14} /> {label}
-          </button>
-        ))}
-      </div>
+      {/* Main column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top bar */}
+        <div className="flex items-center gap-2 px-4 shrink-0" style={{ height: 48, borderBottom: '1px solid var(--border)', background: 'var(--surface)' }}>
+          <button onClick={() => setNavOpen(true)} aria-label="Menu" className="md:hidden -ml-1 p-1" style={{ color: 'var(--text-2)' }}><Menu size={20} /></button>
+          <div className="text-sm min-w-0 truncate">
+            <span style={{ color: 'var(--muted)' }}>Tournament</span> <span style={{ color: 'var(--border)' }}>/</span> <span style={{ color: 'var(--text)', fontWeight: 600 }}>{curLabel}</span>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            {tournaments.length > 1 && (
+              <div className="w-44 hidden sm:block"><SearchSelect value={selId} options={tournaments.map((t) => ({ value: t.id, label: t.name }))} onPick={setSelId} sort={false} /></div>
+            )}
+            <button onClick={toggleTheme} aria-label="Toggle light or dark" className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-sm" style={{ border: '1px solid var(--border)', color: 'var(--text-2)', background: 'var(--surface)' }}>
+              {themeMode === 'dark' ? <Sun size={15} /> : <Moon size={15} />}<span className="hidden sm:inline">{themeMode === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
+          </div>
+        </div>
 
-      {tab === 'overview' && <OverviewTab tournament={selected} people={people} onNav={setTab} showToast={showToast} />}
-      {tab === 'roster' && <RosterTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
-      {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
-      {tab === 'jobs' && <JobsTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
-      {tab === 'updates' && <UpdatesTab tournament={selected} people={people} showToast={showToast} />}
-      {tab === 'handbook' && <HandbookTab tournament={selected} people={people} onSave={saveTournament} showToast={showToast} courseInfo={courseInfo} />}
-      {tab === 'setup' && <SetupTab tournaments={tournaments} selected={selected} onReload={loadTournaments} onSelect={setSelId} onSave={saveTournament} showToast={showToast} />}
+        {/* Content */}
+        <div className="flex-1 min-w-0 p-4 sm:p-6" style={{ background: 'var(--surface)' }}>
+          {tab === 'overview' && <OverviewTab tournament={selected} people={people} onNav={setTab} showToast={showToast} />}
+          {tab === 'roster' && <RosterTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
+          {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
+          {tab === 'jobs' && <JobsTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
+          {tab === 'updates' && <UpdatesTab tournament={selected} people={people} showToast={showToast} />}
+          {tab === 'handbook' && <HandbookTab tournament={selected} people={people} onSave={saveTournament} showToast={showToast} courseInfo={courseInfo} />}
+          {tab === 'sendlinks' && <SendLinksTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
+          {tab === 'setup' && <SetupTab tournaments={tournaments} selected={selected} onReload={loadTournaments} onSelect={setSelId} onSave={saveTournament} showToast={showToast} />}
+        </div>
+      </div>
 
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full text-white font-body text-sm shadow-lg" style={{ backgroundColor: FOREST }}>{toast}</div>
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full text-sm shadow-lg" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>{toast}</div>
       )}
     </div>
   )
@@ -307,9 +355,9 @@ function fmtRange(a, b) {
 
 // ── OVERVIEW ──────────────────────────────────────────────────────────────────
 // Semantic status colours (kept distinct from the navy/teal accent).
-const RD_OK = { bg: '#E8F3EC', fg: '#1C6E44', label: 'Done' }
-const RD_CHECK = { bg: '#FEF3C7', fg: '#92400E', label: 'Check' }
-const RD_FIX = { bg: '#FEE2E2', fg: '#B91C1C', label: 'Fix' }
+const RD_OK = { bg: 'var(--ok-bg)', fg: 'var(--ok-fg)', label: 'Done' }
+const RD_CHECK = { bg: 'var(--warn-bg)', fg: 'var(--warn-fg)', label: 'Check' }
+const RD_FIX = { bg: 'var(--bad-bg)', fg: 'var(--bad-fg)', label: 'Fix' }
 const RD = { done: RD_OK, check: RD_CHECK, fix: RD_FIX }
 
 // Roll the schedule, jobs and assignments up into the dashboard numbers.
@@ -357,10 +405,14 @@ function computeOverview(t, people = [], sched, jobs = [], assigns = []) {
   assigns.forEach((a) => { if (a.equipmentId) { (perDs[a.dayShiftId] = perDs[a.dayShiftId] || {}); perDs[a.dayShiftId][a.equipmentId] = (perDs[a.dayShiftId][a.equipmentId] || 0) + 1 } })
   Object.values(perDs).forEach((mp) => Object.values(mp).forEach((n) => { if (n > 1) equipConflicts++ }))
 
+  // Date range comes from the tournament_days table (the real event days), not
+  // the single start/end stored on the tournament row.
+  const firstDate = days[0]?.date || t?.startDate || null
+  const lastDate = days.length ? days[days.length - 1].date : (t?.endDate || null)
   let daysToGo = null
-  if (t?.startDate) {
+  if (firstDate) {
     const today = new Date(); today.setHours(0, 0, 0, 0)
-    daysToGo = Math.round((new Date(t.startDate + 'T00:00:00') - today) / 86400000)
+    daysToGo = Math.round((new Date(firstDate + 'T00:00:00') - today) / 86400000)
   }
 
   const readiness = [
@@ -374,7 +426,7 @@ function computeOverview(t, people = [], sched, jobs = [], assigns = []) {
     { key: 'links', label: 'Portal links', state: people.length > 0 && linkSent >= people.length ? 'done' : 'check', sub: `${linkSent} of ${people.length} sent${testMode ? ' · test mode on' : ''}`, tab: 'roster' },
   ]
   const needs = readiness.filter((r) => r.state !== 'done')
-  return { days, weekRows, crew, vol, staffed, totalShifts, linkSent, testMode, readiness, needs, daysToGo, total: people.length }
+  return { days, weekRows, crew, vol, staffed, totalShifts, linkSent, testMode, readiness, needs, daysToGo, firstDate, lastDate, total: people.length }
 }
 
 function OverviewTab({ tournament, people, onNav, showToast }) {
@@ -396,71 +448,72 @@ function OverviewTab({ tournament, people, onNav, showToast }) {
 
   const m = useMemo(() => computeOverview(tournament, people, sched, jobs, assigns), [tournament, people, sched, jobs, assigns])
 
-  if (!tournament) return <Card><p className="font-body text-sm text-slate-400 text-center py-6">No tournament yet — create one in Setup.</p></Card>
+  if (!tournament) return <Card><p className="text-sm text-center py-6" style={{ color: 'var(--muted)' }}>No tournament yet — create one in Setup.</p></Card>
 
   const pct = m.totalShifts ? Math.round((m.staffed / m.totalShifts) * 100) : 0
   const dayCell = (iso) => { try { const d = new Date(iso + 'T00:00:00'); return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}` } catch { return iso } }
   const ppl = (n) => (n == null ? 'Off' : `${n} ${n === 1 ? 'person' : 'people'}`)
+  const sectionHead = { color: 'var(--text)', fontWeight: 600 }
 
   return (
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
-          <p className="font-display text-[10px] tracking-[0.25em] uppercase" style={{ color: FERN }}>
+          <p className="text-[11px] uppercase tracking-wide font-semibold" style={{ color: 'var(--muted)' }}>
             {[tournament.data?.clubName || 'Congressional Country Club', tournament.location ? `${tournament.location} Course` : ''].filter(Boolean).join(' · ')}
           </p>
-          <h3 className="font-display text-2xl font-bold text-slate-900 leading-tight mt-0.5">{tournament.name}</h3>
-          <p className="font-body text-xs text-slate-500 mt-1">{[fmtRange(tournament.startDate, tournament.endDate), m.days.length ? `${m.days.length} days` : null, `${m.total} ${m.total === 1 ? 'person' : 'people'}`].filter(Boolean).join(' · ')}</p>
+          <h3 className="text-2xl font-semibold leading-tight mt-0.5" style={{ color: 'var(--text)' }}>{tournament.name}</h3>
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{[fmtRange(m.firstDate, m.lastDate), m.days.length ? `${m.days.length} days` : null, `${m.total} ${m.total === 1 ? 'person' : 'people'}`].filter(Boolean).join(' · ')}</p>
         </div>
         {m.daysToGo != null && (
           <div className="text-right shrink-0">
-            <div className="font-display text-3xl font-bold leading-none" style={{ color: FOREST }}>{m.daysToGo > 0 ? m.daysToGo : m.daysToGo === 0 ? 'Today' : 'Done'}</div>
-            {m.daysToGo > 0 && <div className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400 mt-1">days to go</div>}
+            <div className="text-3xl font-semibold leading-none" style={{ color: 'var(--accent)' }}>{m.daysToGo > 0 ? m.daysToGo : m.daysToGo === 0 ? 'Today' : 'Done'}</div>
+            {m.daysToGo > 0 && <div className="text-[10px] font-semibold uppercase tracking-wide mt-1" style={{ color: 'var(--muted)' }}>days to go</div>}
           </div>
         )}
       </div>
 
-      {/* Stat cards */}
+      {/* Stat tiles */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <OvStat label="People on roster" value={m.total} sub={`${m.crew} crew · ${m.vol} volunteers`} onClick={() => onNav('roster')} />
-        <OvStat label="Shifts staffed" value={`${m.staffed}/${m.totalShifts}`} sub={m.totalShifts && m.staffed >= m.totalShifts ? 'Every shift has people' : `${m.totalShifts - m.staffed} still need people`} bar={pct} onClick={() => onNav('jobs')} />
-        <OvStat label="Portal links sent" value={`${m.linkSent}/${m.total}`} sub={m.testMode ? 'Test mode is on' : 'Live'} onClick={() => onNav('roster')} />
-        <OvStat label="Needs attention" value={m.needs.length} sub={m.needs.length ? m.needs.map((n) => n.label).join(' · ') : 'All clear'} tone={m.needs.length ? 'warn' : 'ok'} onClick={() => m.needs[0] && onNav(m.needs[0].tab)} />
+        <OvStat label="Shifts staffed" value={`${m.staffed} / ${m.totalShifts}`} sub={m.totalShifts && m.staffed >= m.totalShifts ? 'Every shift has people' : `${m.totalShifts - m.staffed} still need people`} bar={pct} onClick={() => onNav('jobs')} />
+        <OvStat label="Portal links sent" value={`${m.linkSent} / ${m.total}`} sub={m.testMode ? 'Test mode is on' : 'Live'} onClick={() => onNav('sendlinks')} />
+        <OvStat label="Needs attention" value={m.needs.length} sub={m.needs.length ? m.needs.map((n) => n.label).join(' · ') : 'All clear'} onClick={() => m.needs[0] && onNav(m.needs[0].tab)} />
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         {/* This week */}
         <Card className="!p-0 overflow-hidden">
-          <div className="px-4 py-3 border-b border-black/5"><span className="font-display font-semibold text-slate-900">This week</span></div>
+          <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--border-soft)' }}><span style={sectionHead}>This week</span></div>
           {loading ? (
-            <p className="font-body text-sm text-slate-400 text-center py-8">Loading…</p>
+            <p className="text-sm text-center py-8" style={{ color: 'var(--muted)' }}>Loading…</p>
           ) : m.weekRows.length === 0 ? (
             <div className="px-4 py-6 text-center">
-              <p className="font-body text-sm text-slate-400">No days set yet.</p>
-              <button onClick={() => onNav('setup')} className="mt-2 font-body text-sm font-bold" style={{ color: FERN }}>Set up the event days →</button>
+              <p className="text-sm" style={{ color: 'var(--muted)' }}>No days set yet.</p>
+              <button onClick={() => onNav('setup')} className="mt-2 text-sm font-semibold" style={{ color: 'var(--teal-text)' }}>Set up the event days →</button>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full font-body text-sm" style={{ minWidth: 440 }}>
+              <table className="w-full text-sm" style={{ minWidth: 440 }}>
                 <thead>
-                  <tr className="text-left text-[11px] uppercase tracking-wide text-slate-400">
-                    <th className="px-4 py-2 font-bold">Day</th><th className="px-2 py-2 font-bold">Name</th>
-                    <th className="px-2 py-2 font-bold">AM</th><th className="px-2 py-2 font-bold">PM</th>
-                    <th className="px-4 py-2 font-bold text-right">Status</th>
+                  <tr className="text-left text-[11px] uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
+                    <th className="px-4 py-2 font-semibold">Day</th><th className="px-2 py-2 font-semibold">Name</th>
+                    <th className="px-2 py-2 font-semibold">AM</th><th className="px-2 py-2 font-semibold">PM</th>
+                    <th className="px-4 py-2 font-semibold text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {m.weekRows.map((r) => (
-                    <tr key={r.date} className="border-t border-black/5">
-                      <td className="px-4 py-2.5 font-semibold text-slate-900 whitespace-nowrap">{dayCell(r.date)}</td>
-                      <td className="px-2 py-2.5 text-slate-600 whitespace-nowrap">{r.label || '—'}</td>
-                      <td className="px-2 py-2.5 text-slate-600 whitespace-nowrap">{ppl(r.am)}</td>
-                      <td className="px-2 py-2.5 text-slate-600 whitespace-nowrap">{ppl(r.pm)}</td>
+                    <tr key={r.date} style={{ borderTop: '1px solid var(--border-soft)' }}>
+                      <td className="px-4 py-2.5 font-semibold whitespace-nowrap" style={{ color: 'var(--text)' }}>{dayCell(r.date)}</td>
+                      <td className="px-2 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-2)' }}>{r.label || '—'}</td>
+                      <td className="px-2 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-2)' }}>{ppl(r.am)}</td>
+                      <td className="px-2 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-2)' }}>{ppl(r.pm)}</td>
                       <td className="px-4 py-2.5 text-right">
                         {r.hasShifts
-                          ? <span className="inline-block font-bold text-[11px] px-2 py-0.5 rounded-full" style={r.covered ? { background: RD_OK.bg, color: RD_OK.fg } : { background: RD_CHECK.bg, color: RD_CHECK.fg }}>{r.covered ? 'Covered' : 'Gaps'}</span>
-                          : <span className="text-slate-300 text-xs">—</span>}
+                          ? <span className="inline-block font-semibold text-[11px] px-2 py-0.5 rounded-full" style={r.covered ? { background: RD_OK.bg, color: RD_OK.fg } : { background: RD_CHECK.bg, color: RD_CHECK.fg }}>{r.covered ? 'Covered' : 'Gaps'}</span>
+                          : <span className="text-xs" style={{ color: 'var(--muted)' }}>—</span>}
                       </td>
                     </tr>
                   ))}
@@ -472,16 +525,16 @@ function OverviewTab({ tournament, people, onNav, showToast }) {
 
         {/* Readiness */}
         <Card className="!p-0 overflow-hidden">
-          <div className="px-4 py-3 border-b border-black/5"><span className="font-display font-semibold text-slate-900">Readiness</span></div>
+          <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--border-soft)' }}><span style={sectionHead}>Readiness</span></div>
           <div>
-            {m.readiness.map((r) => (
-              <button key={r.key} onClick={() => onNav(r.tab)} className="w-full flex items-center gap-3 px-4 py-2.5 border-t border-black/5 first:border-t-0 text-left hover:bg-slate-50 transition">
-                <span className="font-bold text-[11px] px-2 py-0.5 rounded-full shrink-0 w-14 text-center" style={{ background: RD[r.state].bg, color: RD[r.state].fg }}>{RD[r.state].label}</span>
+            {m.readiness.map((r, i) => (
+              <button key={r.key} onClick={() => onNav(r.tab)} className="w-full flex items-center gap-3 px-4 py-2.5 text-left transition hover:brightness-95" style={{ borderTop: i ? '1px solid var(--border-soft)' : 'none', background: 'var(--surface)' }}>
+                <span className="font-semibold text-[11px] px-2 py-0.5 rounded-full shrink-0 w-14 text-center" style={{ background: RD[r.state].bg, color: RD[r.state].fg }}>{RD[r.state].label}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-body text-sm font-semibold text-slate-900">{r.label}</span>
-                  <span className="block font-body text-xs text-slate-500 truncate">{r.sub}</span>
+                  <span className="block text-sm font-semibold" style={{ color: 'var(--text)' }}>{r.label}</span>
+                  <span className="block text-xs truncate" style={{ color: 'var(--muted)' }}>{r.sub}</span>
                 </span>
-                <ArrowRight size={15} className="text-slate-300 shrink-0" />
+                <ArrowRight size={15} className="shrink-0" style={{ color: 'var(--muted)' }} />
               </button>
             ))}
           </div>
@@ -491,19 +544,82 @@ function OverviewTab({ tournament, people, onNav, showToast }) {
   )
 }
 
-function OvStat({ label, value, sub, bar, tone, onClick }) {
-  const valColor = tone === 'warn' ? '#B7791F' : FOREST
+function OvStat({ label, value, sub, bar, onClick }) {
   return (
-    <button onClick={onClick} className="text-left bg-white rounded-2xl border border-black/5 p-3.5 shadow-sm hover:shadow transition">
-      <div className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div>
-      <div className="font-display text-3xl font-bold mt-1 leading-none" style={{ color: valColor }}>{value}</div>
+    <button onClick={onClick} className="text-left rounded-lg p-3.5" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+      <div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{label}</div>
+      <div className="text-3xl font-semibold mt-1 leading-none" style={{ color: 'var(--accent)' }}>{value}</div>
       {bar != null && (
-        <div className="mt-2 h-1.5 rounded-full overflow-hidden" style={{ background: '#E2E8F0' }}>
-          <div className="h-full rounded-full" style={{ width: `${bar}%`, background: FERN }} />
+        <div className="mt-2 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--track)' }}>
+          <div className="h-full rounded-full" style={{ width: `${bar}%`, background: 'var(--teal)' }} />
         </div>
       )}
-      <div className="font-body text-[11px] text-slate-500 mt-1.5 leading-snug">{sub}</div>
+      <div className="text-[11px] mt-1.5 leading-snug" style={{ color: 'var(--muted)' }}>{sub}</div>
     </button>
+  )
+}
+
+// A short "Aug 5" date for link status.
+function fmtDateShort(iso) { if (!iso) return ''; try { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) } catch { return '' } }
+
+// ── SEND LINKS ────────────────────────────────────────────────────────────────
+// Issue and email each person their personal portal link, and show who has one.
+function SendLinksTab({ tournament, people, onReload, showToast }) {
+  const [busy, setBusy] = useState('')
+  const sent = people.filter((p) => p.portalSentAt || p.hasPortalToken).length
+  const testMode = tournament?.data?.testMode !== false
+
+  const sendOne = async (p) => {
+    setBusy(p.id)
+    try {
+      const { url, token } = await issuePortalLink(p.id)
+      try { await db.queueWelcomeEmail(tournament.id, p.id, url, token, tournament.name) } catch (e) { console.error(e) }
+      showToast(`Link sent to ${p.name}`)
+      await onReload()
+    } catch (e) { console.error(e); showToast('Could not send') } finally { setBusy('') }
+  }
+  const sendAll = async () => {
+    if (!window.confirm('Create and send a fresh link to everyone? Anyone who already has a link gets a new one — the old link stops working.')) return
+    setBusy('all')
+    let n = 0
+    for (const p of people) {
+      try { const { url, token } = await issuePortalLink(p.id); await db.queueWelcomeEmail(tournament.id, p.id, url, token, tournament.name); n++ } catch (e) { console.error(e) }
+    }
+    showToast(`Sent ${n} link${n === 1 ? '' : 's'}`)
+    setBusy(''); await onReload()
+  }
+  const list = [...people].sort((a, b) => a.name.localeCompare(b.name))
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="min-w-0">
+          <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>Send links</h3>
+          <p className="text-sm mt-0.5" style={{ color: 'var(--muted)' }}>{sent} of {people.length} people have a personal link.{testMode ? ' Test mode is on — emails go to your test address.' : ''}</p>
+        </div>
+        <button onClick={sendAll} disabled={!!busy || !people.length} className="h-8 px-3 rounded-md text-sm font-semibold disabled:opacity-50" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>{busy === 'all' ? 'Sending…' : 'Create & send to everyone'}</button>
+      </div>
+      {list.length === 0 ? (
+        <Card><p className="text-sm text-center py-6" style={{ color: 'var(--muted)' }}>No one on the roster yet.</p></Card>
+      ) : (
+        <Card className="!p-0 overflow-hidden">
+          {list.map((p, i) => {
+            const status = p.portalOpenedAt ? `Opened ${fmtDateShort(p.portalOpenedAt)}` : p.portalSentAt ? `Sent ${fmtDateShort(p.portalSentAt)}` : 'Not sent'
+            const fg = p.portalOpenedAt ? 'var(--ok-fg)' : p.portalSentAt ? 'var(--text-2)' : 'var(--muted)'
+            return (
+              <div key={p.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderTop: i ? '1px solid var(--border-soft)' : 'none' }}>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{p.name}</div>
+                  <div className="text-xs truncate" style={{ color: 'var(--muted)' }}>{p.email || p.phone || 'No contact on file'}</div>
+                </div>
+                <span className="text-xs font-semibold whitespace-nowrap" style={{ color: fg }}>{status}</span>
+                <button onClick={() => sendOne(p)} disabled={!!busy} className="h-8 px-3 rounded-md text-sm font-semibold disabled:opacity-50 shrink-0" style={{ border: '1px solid var(--border)', color: 'var(--accent)', background: 'var(--surface)' }}>{busy === p.id ? '…' : (p.portalSentAt || p.hasPortalToken ? 'Resend' : 'Send')}</button>
+              </div>
+            )
+          })}
+        </Card>
+      )}
+    </div>
   )
 }
 

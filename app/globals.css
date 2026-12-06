@@ -72,8 +72,11 @@
 /* Opt-in themed surface: paints the page and tells native controls (date
    pickers, scrollbars) which scheme to follow. Scoped so the rest of the app
    keeps its own look until migrated. */
-.tp { background: var(--side); color: var(--text); color-scheme: light; }
+.tp { background: var(--side); color: var(--text); color-scheme: light; font-family: 'Inter', system-ui, sans-serif; }
 .tp, .tp * { font-variant-numeric: tabular-nums; }
+/* Style guide §2: the Tournament section is all Inter — override any serif
+   (font-display) utility inside it. */
+.tp * { font-family: inherit !important; }
 @media (prefers-color-scheme: dark) { :root:not([data-tp-theme="light"]) .tp { color-scheme: dark; } }
 :root[data-tp-theme="dark"] .tp { color-scheme: dark; }
 :root[data-tp-theme="light"] .tp { color-scheme: light; }
