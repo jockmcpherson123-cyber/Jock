@@ -34,9 +34,9 @@ function portalBase() {
   return typeof window !== 'undefined' ? window.location.origin : ''
 }
 function portalStatus(p) {
-  if (p.portalOpenedAt) return { label: 'Opened', title: `Opened ${new Date(p.portalOpenedAt).toLocaleString()}`, style: { backgroundColor: '#E8F3EC', color: FERN } }
-  if (p.hasPortalToken || p.portalSentAt) return { label: 'Sent', title: p.portalSentAt ? `Link made ${new Date(p.portalSentAt).toLocaleString()}` : 'Link made', style: { backgroundColor: '#E6EEF8', color: '#1E3A5F' } }
-  return { label: 'No link', title: 'No portal link yet', style: { backgroundColor: '#F1F5F9', color: '#94A3B8' } }
+  if (p.portalOpenedAt) return { label: 'Opened', title: `Opened ${new Date(p.portalOpenedAt).toLocaleString()}`, style: { backgroundColor: 'var(--ok-bg)', color: 'var(--ok-fg)' } }
+  if (p.hasPortalToken || p.portalSentAt) return { label: 'Sent', title: p.portalSentAt ? `Link made ${new Date(p.portalSentAt).toLocaleString()}` : 'Link made', style: { backgroundColor: 'var(--active)', color: 'var(--accent)' } }
+  return { label: 'No link', title: 'No portal link yet', style: { backgroundColor: 'var(--track)', color: 'var(--muted)' } }
 }
 // Generate a fresh token, store only its hash, and return the full link. Since
 // only the hash is kept, a new link can't be re-shown — making one invalidates
@@ -83,6 +83,29 @@ function Field({ label, children }) {
   )
 }
 const inputCls = 'w-full border border-slate-200 rounded-xl px-3 py-2.5 text-base font-body bg-white'
+
+// Style-guide buttons: 32px tall, 6px corners. One navy per screen; the rest
+// are white with a grey border.
+function NavyBtn({ onClick, disabled, icon: Icon, children }) {
+  return <button onClick={onClick} disabled={disabled} className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>{Icon && <Icon size={15} />}{children}</button>
+}
+function GhostBtn({ onClick, disabled, icon: Icon, children, title }) {
+  return <button onClick={onClick} disabled={disabled} title={title} className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}>{Icon && <Icon size={15} />}{children}</button>
+}
+// One segmented control instead of separate filter pills.
+function Segmented({ value, onChange, options }) {
+  return (
+    <div className="inline-flex p-0.5 rounded-md overflow-x-auto max-w-full" style={{ background: 'var(--track)', border: '1px solid var(--border)' }}>
+      {options.map(([val, label]) => {
+        const on = value === val
+        return (
+          <button key={val} onClick={() => onChange(val)} className="h-7 px-3 rounded text-[13px] font-semibold whitespace-nowrap transition"
+            style={on ? { background: 'var(--surface)', color: 'var(--accent)', boxShadow: '0 1px 2px rgba(0,0,0,0.08)' } : { background: 'transparent', color: 'var(--muted)' }}>{label}</button>
+        )
+      })}
+    </div>
+  )
+}
 
 function Stat({ n, label, color = FOREST, onClick, active }) {
   return (
@@ -1256,55 +1279,51 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        <Stat n={stats.total} label="On roster" />
-        <Stat n={stats.here} label="Checked in" color={FERN} />
-        <Stat n={people.filter((p) => p.role === 'Volunteer').length} label="Volunteers" color={GOLD} />
-        <Stat n={people.filter((p) => p.role === 'Crew').length} label="Crew" />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <OvStat label="On roster" value={stats.total} />
+        <OvStat label="Checked in" value={stats.here} />
+        <OvStat label="Volunteers" value={people.filter((p) => p.role === 'Volunteer').length} />
+        <OvStat label="Crew" value={people.filter((p) => p.role === 'Crew').length} />
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button onClick={() => setEditing('new')} className="font-body text-xs font-bold px-3.5 py-2 rounded-full text-white flex items-center gap-1.5" style={{ backgroundColor: FOREST }}><Plus size={14} /> Add person</button>
-        <button onClick={() => setImporting(true)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: FOREST }}><Upload size={14} /> Import list</button>
-        <button onClick={printBadges} disabled={printing} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border disabled:opacity-50" style={{ color: FOREST, borderColor: '#E2E8F0' }}><QrCode size={14} /> {printing ? 'Building…' : 'Print badges'}</button>
-        <button onClick={exportCodes} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: '#E2E8F0' }}><Download size={14} /> Export codes</button>
-        <button onClick={createAllLinks} disabled={bulkBusy} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border disabled:opacity-50" style={{ color: FOREST, borderColor: '#E2E8F0' }}><Link2 size={14} /> {bulkBusy ? 'Creating…' : 'Create links'}</button>
+        <NavyBtn onClick={() => setEditing('new')} icon={Plus}>Add person</NavyBtn>
+        <GhostBtn onClick={() => setImporting(true)} icon={Upload}>Import list</GhostBtn>
+        <GhostBtn onClick={printBadges} disabled={printing} icon={QrCode}>{printing ? 'Building…' : 'Print badges'}</GhostBtn>
+        <GhostBtn onClick={exportCodes} icon={Download}>Export codes</GhostBtn>
+        <GhostBtn onClick={createAllLinks} disabled={bulkBusy} icon={Link2}>{bulkBusy ? 'Creating…' : 'Create links'}</GhostBtn>
       </div>
 
       {/* Search + role filter */}
-      <div className="flex items-center gap-2 bg-white rounded-xl border border-slate-200 px-3">
-        <Search size={16} className="text-slate-400 shrink-0" />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code, committee…" className="flex-1 py-2.5 text-base font-body outline-none bg-transparent" />
-        {search && <button onClick={() => setSearch('')}><X size={15} className="text-slate-300" /></button>}
+      <div className="flex items-center gap-2 rounded-md px-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+        <Search size={16} className="shrink-0" style={{ color: 'var(--muted)' }} />
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code, committee…" className="flex-1 py-2 text-sm outline-none bg-transparent" style={{ color: 'var(--text)' }} />
+        {search && <button onClick={() => setSearch('')} aria-label="Clear"><X size={15} style={{ color: 'var(--muted)' }} /></button>}
       </div>
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {['All', ...PERSON_ROLES].map((r) => (
-          <button key={r} onClick={() => setRoleFilter(r)} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full whitespace-nowrap transition" style={roleFilter === r ? { backgroundColor: FERN, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid #E2E8F0' }}>{r}{r !== 'All' ? 's' : ''}</button>
-        ))}
-      </div>
+      <Segmented value={roleFilter} onChange={setRoleFilter} options={[['All', 'All'], ...PERSON_ROLES.map((r) => [r, `${r}s`])]} />
 
       {/* List */}
       {filtered.length === 0 ? (
-        <Card><p className="font-body text-sm text-slate-400 text-center py-6">{people.length === 0 ? 'No one on the roster yet. Add people, import a list, or open the sign-up form.' : 'No matches.'}</p></Card>
+        <Card><p className="text-sm text-center py-6" style={{ color: 'var(--muted)' }}>{people.length === 0 ? 'No one on the roster yet. Add people, import a list, or open the sign-up form.' : 'No matches.'}</p></Card>
       ) : (
         <div className="space-y-2">
           {filtered.map((p) => {
             const st = personStatus(p)
             const ps = portalStatus(p)
             return (
-              <div key={p.id} className="bg-white rounded-2xl border border-black/5 p-3 shadow-sm flex items-center gap-3">
+              <div key={p.id} className="rounded-lg p-3 flex items-center gap-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
                 <div className="min-w-0 flex-1">
-                  <p className="font-body text-sm font-bold text-slate-900 truncate flex items-center gap-2">{p.name}
-                    <span className="font-body text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: '#F1F5F9', color: '#64748B' }}>{p.code}</span>
-                    {p.data?.source === 'signup' && <span className="font-body text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: '#FEF3DD', color: '#92660D' }}>signed up</span>}
+                  <p className="text-sm font-semibold truncate flex items-center gap-2" style={{ color: 'var(--text)' }}>{p.name}
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: 'var(--track)', color: 'var(--muted)' }}>{p.code}</span>
+                    {p.data?.source === 'signup' && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: 'var(--warn-bg)', color: 'var(--warn-fg)' }}>signed up</span>}
                   </p>
-                  <p className="font-body text-[11px] text-slate-400 truncate">{[p.role, p.committee, shiftLabel(tournament, p.shift)].filter(Boolean).join(' · ') || '—'}</p>
+                  <p className="text-[11px] truncate" style={{ color: 'var(--muted)' }}>{[p.role, p.committee, shiftLabel(tournament, p.shift)].filter(Boolean).join(' · ') || '—'}</p>
                 </div>
-                <span title={ps.title} className="font-body text-[10px] font-bold px-2 py-1 rounded-full shrink-0 hidden sm:inline-block" style={ps.style}>{ps.label}</span>
-                <span className="font-body text-[10px] font-bold px-2 py-1 rounded-full shrink-0" style={statusStyle(st)}>{st.label}</span>
-                <button onClick={() => sendLink(p)} title="Make & copy this person’s portal link" className="text-slate-300 hover:text-slate-600 p-1.5 shrink-0"><Link2 size={15} /></button>
-                <button onClick={() => setEditing(p)} className="text-slate-300 hover:text-slate-600 p-1.5 shrink-0"><Pencil size={15} /></button>
-                <button onClick={() => remove(p.id)} className="text-slate-300 hover:text-red-500 p-1.5 shrink-0"><Trash2 size={15} /></button>
+                <span title={ps.title} className="text-[10px] font-semibold px-2 py-1 rounded-full shrink-0 hidden sm:inline-block" style={ps.style}>{ps.label}</span>
+                <span className="text-[10px] font-semibold px-2 py-1 rounded-full shrink-0" style={statusStyle(st)}>{st.label}</span>
+                <button onClick={() => sendLink(p)} title="Make & copy this person’s portal link" className="p-1.5 shrink-0" style={{ color: 'var(--muted)' }}><Link2 size={15} /></button>
+                <button onClick={() => setEditing(p)} className="p-1.5 shrink-0" style={{ color: 'var(--muted)' }}><Pencil size={15} /></button>
+                <button onClick={() => remove(p.id)} className="p-1.5 shrink-0" style={{ color: 'var(--muted)' }}><Trash2 size={15} /></button>
               </div>
             )
           })}
@@ -1318,10 +1337,10 @@ function RosterTab({ tournament, people, onReload, showToast, courseInfo }) {
 }
 
 function statusStyle(st) {
-  if (st.key === 'in') return { backgroundColor: '#E8F3EC', color: FERN }
-  if (st.key === 'out') return { backgroundColor: '#F1F5F9', color: '#64748B' }
-  if (st.late) return { backgroundColor: '#FEE2E2', color: '#B91C1C' }
-  return { backgroundColor: '#FEF3DD', color: '#92660D' }
+  if (st.key === 'in') return { backgroundColor: 'var(--ok-bg)', color: 'var(--ok-fg)' }
+  if (st.key === 'out') return { backgroundColor: 'var(--active)', color: 'var(--muted)' }
+  if (st.late) return { backgroundColor: 'var(--bad-bg)', color: 'var(--bad-fg)' }
+  return { backgroundColor: 'var(--warn-bg)', color: 'var(--warn-fg)' }
 }
 
 // Add / edit one person.
@@ -1538,66 +1557,58 @@ function CheckInTab({ tournament, people, onReload, showToast }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        <Stat n={stats.here} label="Checked in" color={FERN} active />
-        <Stat n={stats.waiting} label="Not in" color={GOLD} />
-        <Stat n={stats.late} label="Late" color="#B91C1C" />
-        <Stat n={stats.total} label="Total" />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <OvStat label="Checked in" value={stats.here} />
+        <OvStat label="Not in" value={stats.waiting} />
+        <OvStat label="Late" value={stats.late} />
+        <OvStat label="Total" value={stats.total} />
       </div>
 
       {banner && (
-        <div className="rounded-2xl px-4 py-3 font-body text-sm font-bold text-center" style={
-          banner.level === 'ok' ? { backgroundColor: '#E8F3EC', color: FERN }
-            : banner.level === 'warn' ? { backgroundColor: '#FEF3C7', color: '#92400E' }
-              : { backgroundColor: '#FEE2E2', color: '#B91C1C' }
+        <div className="rounded-md px-4 py-3 text-sm font-semibold text-center" style={
+          banner.level === 'ok' ? { background: 'var(--ok-bg)', color: 'var(--ok-fg)' }
+            : banner.level === 'warn' ? { background: 'var(--warn-bg)', color: 'var(--warn-fg)' }
+              : { background: 'var(--bad-bg)', color: 'var(--bad-fg)' }
         }>{banner.text}</div>
       )}
 
       {/* How to scan */}
-      <div className="flex gap-1.5">
-        {[['scanner', 'Barcode scanner', QrCode], ['camera', 'Camera', Camera], ['off', 'By hand', UserCheck]].map(([k, l, Icon]) => (
-          <button key={k} onClick={() => setMode(k)} className="flex-1 font-body text-xs font-bold px-3 py-2 rounded-full transition flex items-center justify-center gap-1.5" style={mode === k ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid #E2E8F0' }}><Icon size={14} /> {l}</button>
-        ))}
-      </div>
+      <Segmented value={mode} onChange={setMode} options={[['scanner', 'Barcode scanner'], ['camera', 'Camera'], ['off', 'By hand']]} />
 
       {mode === 'scanner' && <ScannerBox onCode={doCode} />}
       {mode === 'camera' && (
         <div>
           <QrScanner onScan={doCode} onClose={() => setMode('off')} />
-          <p className="font-body text-xs text-slate-400 text-center mt-2">Point the camera at a badge QR code. Keep it in the frame — check-ins pop up above.</p>
+          <p className="text-xs text-center mt-2" style={{ color: 'var(--muted)' }}>Point the camera at a badge QR code. Keep it in the frame — check-ins pop up above.</p>
         </div>
       )}
 
       {/* Search + filter + tap list */}
-      <div className="flex items-center gap-2 bg-white rounded-xl border border-slate-200 px-3">
-        <Search size={16} className="text-slate-400 shrink-0" />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a name to check in by hand…" className="flex-1 py-2.5 text-base font-body outline-none bg-transparent" />
-        {search && <button onClick={() => setSearch('')}><X size={15} className="text-slate-300" /></button>}
+      <div className="flex items-center gap-2 rounded-md px-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+        <Search size={16} className="shrink-0" style={{ color: 'var(--muted)' }} />
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a name to check in by hand…" className="flex-1 py-2 text-sm outline-none bg-transparent" style={{ color: 'var(--text)' }} />
+        {search && <button onClick={() => setSearch('')} aria-label="Clear"><X size={15} style={{ color: 'var(--muted)' }} /></button>}
       </div>
-      <div className="flex gap-1.5">
-        {[['all', 'Everyone'], ['here', 'Checked in'], ['waiting', 'Not in']].map(([k, l]) => (
-          <button key={k} onClick={() => setFilter(k)} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full transition" style={filter === k ? { backgroundColor: FERN, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid #E2E8F0' }}>{l}</button>
-        ))}
-      </div>
+      <Segmented value={filter} onChange={setFilter} options={[['all', 'Everyone'], ['here', 'Checked in'], ['waiting', 'Not in']]} />
 
       <div className="space-y-2">
         {list.map((p) => {
           const st = personStatus(p)
           const inAt = dayCheck(p)?.in
           return (
-            <button key={p.id} onClick={() => toggle(p)} className="w-full bg-white rounded-2xl border border-black/5 p-3 shadow-sm flex items-center gap-3 text-left">
-              <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: st.key === 'in' ? '#E8F3EC' : '#F1F5F9' }}>
-                {st.key === 'in' ? <CheckCircle2 size={20} style={{ color: FERN }} /> : <Clock size={18} style={{ color: st.late ? '#B91C1C' : '#94A3B8' }} />}
+            <button key={p.id} onClick={() => toggle(p)} className="w-full rounded-lg p-3 flex items-center gap-3 text-left" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+              <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ background: st.key === 'in' ? 'var(--ok-bg)' : 'var(--track)' }}>
+                {st.key === 'in' ? <CheckCircle2 size={20} style={{ color: 'var(--ok-fg)' }} /> : <Clock size={18} style={{ color: st.late ? 'var(--bad-fg)' : 'var(--muted)' }} />}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="font-body text-sm font-bold text-slate-900 truncate">{p.name}</p>
-                <p className="font-body text-[11px] text-slate-400 truncate">{[p.committee, shiftLabel(tournament, p.shift), st.key === 'in' && inAt && `in ${shortTime(inAt)}`].filter(Boolean).join(' · ') || p.code}</p>
+                <p className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{p.name}</p>
+                <p className="text-[11px] truncate" style={{ color: 'var(--muted)' }}>{[p.committee, shiftLabel(tournament, p.shift), st.key === 'in' && inAt && `in ${shortTime(inAt)}`].filter(Boolean).join(' · ') || p.code}</p>
               </div>
-              <span className="font-body text-[10px] font-bold px-2 py-1 rounded-full shrink-0" style={statusStyle(st)}>{st.key === 'in' ? 'Tap to undo' : st.late ? 'Late' : 'Check in'}</span>
+              <span className="text-[10px] font-semibold px-2 py-1 rounded-full shrink-0" style={statusStyle(st)}>{st.key === 'in' ? 'Tap to undo' : st.late ? 'Late' : 'Check in'}</span>
             </button>
           )
         })}
-        {list.length === 0 && <Card><p className="font-body text-sm text-slate-400 text-center py-6">No matches.</p></Card>}
+        {list.length === 0 && <Card><p className="text-sm text-center py-6" style={{ color: 'var(--muted)' }}>No matches.</p></Card>}
       </div>
     </div>
   )
