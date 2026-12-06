@@ -42,8 +42,11 @@ const ICONS = {
   map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
   weather: 'M8 19h9a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 12.3 3.5 3.5 0 0 0 8 19z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  crew: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   tractor: 'M4 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM16 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM4 17V9h6l2 4h4M10 9V5h3l3 8',
+  phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z',
 }
+const clockET = (iso) => { if (!iso) return ''; try { return new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) } catch { return '' } }
 
 export default function MyDay({ bundle, token }) {
   const [tab, setTab] = useState('today')
@@ -72,7 +75,8 @@ export default function MyDay({ bundle, token }) {
     : null
   const current = onNow || nextUp
 
-  const nav = [['today', 'Today'], ['shifts', 'Shifts'], ['map', 'Map'], ['weather', 'Weather'], ['more', 'More']]
+  const isLead = !!p.isLead
+  const nav = [['today', 'Today'], ['shifts', 'Shifts'], ...(isLead ? [['crew', 'Crew']] : []), ['map', 'Map'], ['weather', 'Weather'], ['more', 'More']]
 
   return (
     <main className="tp" style={{ minHeight: '100vh', background: 'var(--side)', fontFamily: 'Inter, system-ui, sans-serif', color: 'var(--text)' }}>
@@ -94,13 +98,14 @@ export default function MyDay({ bundle, token }) {
         <div style={{ flex: 1, padding: '16px 16px 88px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           {tab === 'today' && <Today p={p} t={t} now={now} onNow={onNow} current={current} team={team} updates={updates} isSeen={isSeen} markSeen={markSeen} />}
           {tab === 'shifts' && <Shifts p={p} days={days} assignments={assignments} now={now} />}
+          {tab === 'crew' && <CrewTab token={token} now={now} />}
           {tab === 'map' && <MapTab token={token} hasMap={t.hasMap} />}
           {tab === 'weather' && <Weather />}
           {tab === 'more' && <More assignments={assignments} t={t} now={now} />}
         </div>
 
         {/* Bottom tabs */}
-        <nav aria-label="Portal" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 440, height: 68, background: 'var(--surface)', borderTop: '1px solid var(--border)', display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', alignItems: 'center', paddingBottom: 4, boxSizing: 'border-box' }}>
+        <nav aria-label="Portal" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 440, height: 68, background: 'var(--surface)', borderTop: '1px solid var(--border)', display: 'grid', gridTemplateColumns: `repeat(${nav.length},1fr)`, alignItems: 'center', paddingBottom: 4, boxSizing: 'border-box' }}>
           {nav.map(([k, label]) => {
             const on = tab === k
             return (
@@ -355,6 +360,77 @@ function More({ assignments, t, now }) {
         {t.id && <a href={`/handbook?t=${t.id}`} style={{ display: 'inline-block', marginTop: 10, color: 'var(--accent)', fontWeight: 600, fontSize: 14, textDecoration: 'none' }}>Open the handbook →</a>}
       </Card>
     </>
+  )
+}
+
+// The team lead's crew: everyone assigned under them, grouped by day + shift +
+// job, with each person's check-in for that day and a tap-to-call. Loaded only
+// when the Crew tab is opened (leads only) so it stays off everyone else's load.
+function CrewTab({ token, now }) {
+  const [data, setData] = useState(undefined)
+  useEffect(() => {
+    let off = false
+    fetch('/api/portal-crew', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+      .then((r) => r.json()).then((d) => { if (!off) setData(d) }).catch(() => { if (!off) setData({ isLead: false, teams: [] }) })
+    return () => { off = true }
+  }, [token])
+  const title = <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px' }}>Your crew</div>
+  if (data === undefined) return <>{title}<Empty line="Loading…" /></>
+  const teams = data.teams || []
+  if (!teams.length) return <>{title}<Empty line="No one is assigned under you yet. Once the admin assigns people to a job you lead, they’ll show here." /></>
+  // Today's groups first, then by date and start time.
+  const sorted = [...teams].sort((a, b) => {
+    const at = a.date === now.date ? 0 : 1, bt = b.date === now.date ? 0 : 1
+    return at - bt || String(a.date).localeCompare(String(b.date)) || String(a.start).localeCompare(String(b.start))
+  })
+  return (
+    <>
+      {title}
+      {sorted.map((g) => <CrewGroup key={g.dayShiftId + '|' + g.jobName} g={g} today={g.date === now.date} />)}
+    </>
+  )
+}
+
+function CrewGroup({ g, today }) {
+  const members = g.members || []
+  const inCount = members.filter((m) => m.inAt && !m.outAt).length
+  const allIn = members.length > 0 && inCount === members.length
+  return (
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+      <div style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: 15 }}>{g.jobName}</div>
+          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{[today ? 'Today' : g.dayLabel, g.shiftName, fmtTime(g.start)].filter(Boolean).join(' · ')}</div>
+        </div>
+        <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 8px', borderRadius: 999, background: allIn ? 'var(--ok-bg)' : 'var(--active)', color: allIn ? 'var(--ok-fg)' : 'var(--teal-text)', whiteSpace: 'nowrap' }}>{inCount}/{members.length} in</span>
+      </div>
+      {members.map((m) => <CrewMember key={m.id} m={m} />)}
+    </div>
+  )
+}
+
+function CrewMember({ m }) {
+  const isIn = m.inAt && !m.outAt
+  const left = !!m.outAt
+  const holes = m.holes || []
+  const meta = [m.role, m.equipment, holes.length ? `Holes ${holes.join(', ')}` : null].filter(Boolean).join(' · ')
+  const chip = left
+    ? { bg: 'var(--warn-bg)', fg: 'var(--warn-fg)', text: `Left ${clockET(m.outAt)}` }
+    : isIn
+      ? { bg: 'var(--ok-bg)', fg: 'var(--ok-fg)', text: `In ${clockET(m.inAt)}` }
+      : { bg: 'var(--track)', fg: 'var(--muted)', text: 'Not in' }
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: '1px solid var(--border-soft)' }}>
+      {m.photo
+        ? <img src={m.photo} alt="" style={{ width: 34, height: 34, borderRadius: 17, objectFit: 'cover', flexShrink: 0 }} />
+        : <span aria-hidden style={{ width: 34, height: 34, borderRadius: 17, flexShrink: 0, background: 'var(--track)', color: 'var(--text-2)', fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(m.name)}</span>}
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.name}</div>
+        {meta && <div style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{meta}</div>}
+      </div>
+      <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 999, background: chip.bg, color: chip.fg, whiteSpace: 'nowrap' }}>{chip.text}</span>
+      {m.phone && <a href={`tel:${m.phone}`} aria-label={`Call ${m.name}`} style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid var(--border)', color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, textDecoration: 'none' }}><Icon d={ICONS.phone} size={16} /></a>}
+    </div>
   )
 }
 
