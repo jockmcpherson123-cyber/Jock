@@ -47,7 +47,13 @@ async function issuePortalLink(personId) {
   return { url: `${portalBase()}/me/${token}`, token }
 }
 
-import { FOREST, FERN, GOLD } from '@/lib/theme'
+// Tournament admin palette — navy / teal, matching the crew portal. Defined
+// locally (deliberately NOT imported from lib/theme) so re-theming the
+// tournament screens here leaves the rest of the app's brand greens untouched.
+// The names stay FOREST / FERN / GOLD so every existing usage re-colors at once.
+const FOREST = '#1E3A5F' // navy — headers, active tabs, primary buttons, dark surfaces
+const FERN = '#0F766E'   // teal — primary accents, active states, "checked in"
+const GOLD = '#B7791F'   // warm amber — eyebrow, highlights, "not in yet"
 
 // Sponsor tiers (biggest → smallest), like a championship program.
 const SPONSOR_TIERS = ['Platinum', 'Gold', 'Silver', 'Bronze', 'Industry Partner']
@@ -255,9 +261,9 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
       {/* Header + tournament switcher */}
       <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
         <div className="min-w-0">
-          <p className="font-display text-[10px] tracking-[0.25em] uppercase" style={{ color: GOLD }}>Tournament Operations</p>
-          <h2 className="font-display text-lg font-semibold text-slate-900 truncate">Tournament</h2>
-          {selected && <p className="font-body text-xs text-slate-500 mt-0.5">{[selected.name, fmtRange(selected.startDate, selected.endDate), selected.location].filter(Boolean).join(' · ')}</p>}
+          <p className="font-display text-[10px] tracking-[0.25em] uppercase" style={{ color: FERN }}>Tournament Operations</p>
+          <h2 className="font-display text-lg font-semibold text-slate-900 truncate">{selected?.name || 'Tournament'}</h2>
+          {selected && <p className="font-body text-xs text-slate-500 mt-0.5">{[fmtRange(selected.startDate, selected.endDate), selected.location].filter(Boolean).join(' · ') || '—'}</p>}
         </div>
         {tournaments.length > 1 && (
           <div className="w-56">
