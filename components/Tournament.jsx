@@ -77,12 +77,12 @@ function Card({ children, className = '', style }) {
 function Field({ label, children }) {
   return (
     <div>
-      <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">{label}</label>
+      <label className="text-[11px] font-semibold uppercase tracking-wide block mb-1.5" style={{ color: 'var(--muted)' }}>{label}</label>
       {children}
     </div>
   )
 }
-const inputCls = 'w-full border border-slate-200 rounded-xl px-3 py-2.5 text-base font-body bg-white'
+const inputCls = 'w-full rounded-md px-3 py-2 text-sm border border-[color:var(--border)] bg-[var(--surface)] text-[var(--text)]'
 
 // Style-guide buttons: 32px tall, 6px corners. One navy per screen; the rest
 // are white with a grey border.
@@ -267,7 +267,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
     return saved
   }
 
-  if (loading) return <div className="pt-10 text-center font-body text-slate-400">Loading tournaments…</div>
+  if (loading) return <div className="pt-10 text-center font-body text-[color:var(--muted)]">Loading tournaments…</div>
 
   if (tournaments.length === 0) {
     return <div className="pt-6 pb-10"><SetupTab tournaments={tournaments} selected={null} onReload={loadTournaments} onSelect={setSelId} showToast={showToast} /></div>
@@ -678,8 +678,8 @@ function SetupTab({ tournaments, selected, onReload, onSelect, onSave, showToast
       {/* Create */}
       <Card>
         <div className="flex items-center justify-between mb-1">
-          <p className="font-display text-base font-semibold text-slate-900">New Tournament</p>
-          {!creating && <button onClick={() => setCreating(true)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full text-white flex items-center gap-1.5" style={{ backgroundColor: FOREST }}><Plus size={14} /> Add</button>}
+          <p className="text-base font-semibold" style={{ color: 'var(--text)' }}>New Tournament</p>
+          {!creating && <NavyBtn onClick={() => setCreating(true)} icon={Plus}>Add</NavyBtn>}
         </div>
         {creating && (
           <div className="space-y-3 mt-2">
@@ -690,8 +690,8 @@ function SetupTab({ tournaments, selected, onReload, onSelect, onSave, showToast
             </div>
             <Field label="Location / notes"><input value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} className={inputCls} placeholder="Main course" /></Field>
             <div className="flex gap-2">
-              {tournaments.length > 0 && <button onClick={() => setCreating(false)} className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body text-slate-500 border border-slate-200">Cancel</button>}
-              <button onClick={create} disabled={busy || !draft.name.trim()} className="flex-1 py-2.5 rounded-xl text-sm font-bold font-body text-white disabled:opacity-40" style={{ backgroundColor: FOREST }}>Create Tournament</button>
+              {tournaments.length > 0 && <button onClick={() => setCreating(false)} className="flex-1 h-9 rounded-md text-sm font-semibold" style={{ color: 'var(--text-2)', border: '1px solid var(--border)', background: 'var(--surface)' }}>Cancel</button>}
+              <button onClick={create} disabled={busy || !draft.name.trim()} className="flex-1 h-9 rounded-md text-sm font-semibold disabled:opacity-40" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>Create Tournament</button>
             </div>
           </div>
         )}
@@ -700,20 +700,20 @@ function SetupTab({ tournaments, selected, onReload, onSelect, onSave, showToast
       {/* Existing */}
       {tournaments.length > 0 && (
         <Card>
-          <p className="font-display text-base font-semibold text-slate-900 mb-2">All Tournaments</p>
+          <p className="text-base font-semibold mb-2" style={{ color: 'var(--text)' }}>All Tournaments</p>
           <div className="space-y-2">
             {tournaments.map((t) => (
-              <div key={t.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 px-3 py-2.5">
+              <div key={t.id} className="flex items-center justify-between gap-2 rounded-md px-3 py-2.5" style={{ border: '1px solid var(--border-soft)' }}>
                 <div className="min-w-0">
-                  <p className="font-body text-sm font-bold text-slate-900 truncate flex items-center gap-2">
+                  <p className="text-sm font-semibold truncate flex items-center gap-2" style={{ color: 'var(--text)' }}>
                     {t.name}
-                    {t.isActive && <span className="font-body text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#E8F3EC', color: FERN }}>ACTIVE</span>}
+                    {t.isActive && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ background: 'var(--ok-bg)', color: 'var(--ok-fg)' }}>ACTIVE</span>}
                   </p>
-                  <p className="font-body text-[11px] text-slate-400">{[fmtRange(t.startDate, t.endDate), t.location].filter(Boolean).join(' · ')}</p>
+                  <p className="text-[11px]" style={{ color: 'var(--muted)' }}>{[fmtRange(t.startDate, t.endDate), t.location].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  {!t.isActive && <button onClick={() => makeActive(t.id)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full" style={{ backgroundColor: '#F0F6F2', color: FERN }}>Make active</button>}
-                  <button onClick={() => remove(t.id)} className="text-red-400 p-1.5"><Trash2 size={15} /></button>
+                  {!t.isActive && <button onClick={() => makeActive(t.id)} className="text-[11px] font-semibold px-2.5 h-7 rounded-md" style={{ background: 'var(--active)', color: 'var(--accent)' }}>Make active</button>}
+                  <button onClick={() => remove(t.id)} className="p-1.5" style={{ color: 'var(--bad-fg)' }}><Trash2 size={15} /></button>
                 </div>
               </div>
             ))}
@@ -794,61 +794,61 @@ function ScheduleEditor({ selected, onSave, showToast }) {
 
   return (
     <Card>
-      <p className="font-display text-base font-semibold text-slate-900 mb-1">Event days</p>
-      <p className="font-body text-xs text-slate-500 mb-3">Set the dates and the app makes one day for each. Name each day, and turn a shift off or change its time for a single day. Used by the crew portal and the day-by-day job board.</p>
+      <p className="text-base font-semibold mb-1" style={{ color: 'var(--text)' }}>Event days</p>
+      <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>Set the dates and the app makes one day for each. Name each day, and turn a shift off or change its time for a single day. Used by the crew portal and the day-by-day job board.</p>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Start date"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={inputCls} /></Field>
         <Field label="End date"><input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls} /></Field>
       </div>
       <div className="flex items-center gap-3 mt-2">
-        <button onClick={buildDays} disabled={busy} className="font-body text-xs font-bold px-4 py-2.5 rounded-full text-white disabled:opacity-40" style={{ backgroundColor: FOREST }}>{days.length ? 'Update days' : 'Build days'}</button>
-        {start && end && end >= start && nDays <= MAX_EVENT_DAYS && <span className="font-body text-[11px] text-slate-400">{nDays} day{nDays === 1 ? '' : 's'}</span>}
+        <button onClick={buildDays} disabled={busy} className="h-8 px-4 rounded-md text-sm font-semibold disabled:opacity-40" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>{days.length ? 'Update days' : 'Build days'}</button>
+        {start && end && end >= start && nDays <= MAX_EVENT_DAYS && <span className="text-[11px]" style={{ color: 'var(--muted)' }}>{nDays} day{nDays === 1 ? '' : 's'}</span>}
       </div>
-      {err && <p className="font-body text-[12px] font-semibold mt-2" style={{ color: '#B91C1C' }}>{err}</p>}
+      {err && <p className="text-[12px] font-semibold mt-2" style={{ color: 'var(--bad-fg)' }}>{err}</p>}
 
       {loading ? (
-        <p className="font-body text-xs text-slate-400 mt-4">Loading…</p>
+        <p className="font-body text-xs text-[color:var(--muted)] mt-4">Loading…</p>
       ) : days.length > 0 && (
         <>
           {/* Shift templates */}
-          <p className="font-display text-sm font-semibold text-slate-900 mt-5 mb-2">Shifts</p>
+          <p className="text-sm font-semibold mt-5 mb-2" style={{ color: 'var(--text)' }}>Shifts</p>
           <div className="space-y-2">
             {shifts.map((s) => (
               <div key={s.id} className="flex items-center gap-2">
                 <input value={s.name} onChange={(e) => saveShift(s.id, { name: e.target.value })} onBlur={(e) => commitShift(s.id, { name: e.target.value })} className={inputCls} placeholder="Shift name (e.g. AM)" />
-                <input type="time" value={s.start} onChange={(e) => saveShift(s.id, { start: e.target.value })} onBlur={(e) => commitShift(s.id, { start: e.target.value })} className="border border-slate-200 rounded-xl px-2 py-2.5 text-base font-body bg-white shrink-0" />
-                <span className="text-slate-300">–</span>
-                <input type="time" value={s.end} onChange={(e) => saveShift(s.id, { end: e.target.value })} onBlur={(e) => commitShift(s.id, { end: e.target.value })} className="border border-slate-200 rounded-xl px-2 py-2.5 text-base font-body bg-white shrink-0" />
-                <button onClick={() => removeShift(s.id)} className="text-red-400 p-2 shrink-0"><Trash2 size={15} /></button>
+                <input type="time" value={s.start} onChange={(e) => saveShift(s.id, { start: e.target.value })} onBlur={(e) => commitShift(s.id, { start: e.target.value })} className="rounded-md px-2 py-2 text-sm shrink-0 border border-[color:var(--border)] bg-[var(--surface)] text-[var(--text)]" />
+                <span style={{ color: 'var(--muted)' }}>–</span>
+                <input type="time" value={s.end} onChange={(e) => saveShift(s.id, { end: e.target.value })} onBlur={(e) => commitShift(s.id, { end: e.target.value })} className="rounded-md px-2 py-2 text-sm shrink-0 border border-[color:var(--border)] bg-[var(--surface)] text-[var(--text)]" />
+                <button onClick={() => removeShift(s.id)} className="p-2 shrink-0" style={{ color: 'var(--bad-fg)' }}><Trash2 size={15} /></button>
               </div>
             ))}
-            <button onClick={addShift} className="font-body text-xs font-bold px-3 py-2 rounded-full" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Plus size={13} className="inline" /> Add shift</button>
+            <GhostBtn onClick={addShift} icon={Plus}>Add shift</GhostBtn>
           </div>
 
           {/* Per-day grid */}
-          <p className="font-display text-sm font-semibold text-slate-900 mt-5 mb-2">Days</p>
+          <p className="text-sm font-semibold mt-5 mb-2" style={{ color: 'var(--text)' }}>Days</p>
           <div className="space-y-2.5">
             {days.map((d) => (
-              <div key={d.id} className="rounded-xl border border-slate-100 p-3">
+              <div key={d.id} className="rounded-md p-3" style={{ border: '1px solid var(--border-soft)' }}>
                 <div className="flex items-center gap-2 mb-2">
-                  <span className="font-body text-[11px] font-bold text-slate-400 w-14 shrink-0">{dayShort(d.date)}</span>
+                  <span className="text-[11px] font-semibold w-14 shrink-0" style={{ color: 'var(--muted)' }}>{dayShort(d.date)}</span>
                   <input value={d.label} onChange={(e) => saveLabel(d.id, e.target.value)} onBlur={(e) => commitLabel(d.id, e.target.value)} className={inputCls} placeholder="Day name" />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {shifts.map((s) => {
                     const ds = dsFor(d.id, s.id)
                     return (
-                      <div key={s.id} className="flex items-center gap-1.5 rounded-lg border border-slate-100 px-2 py-1.5" style={{ backgroundColor: ds.active ? '#F5FAF6' : '#F8FAFC', opacity: ds.active ? 1 : 0.65 }}>
+                      <div key={s.id} className="flex items-center gap-1.5 rounded-md px-2 py-1.5" style={{ border: '1px solid var(--border-soft)', background: ds.active ? 'var(--ok-bg)' : 'var(--track)', opacity: ds.active ? 1 : 0.65 }}>
                         <label className="flex items-center gap-1.5 cursor-pointer">
                           <input type="checkbox" checked={ds.active} onChange={(e) => { setDS(d.id, s.id, { active: e.target.checked }); commitDS(d.id, s.id, { active: e.target.checked }) }} />
-                          <span className="font-body text-[11px] font-bold text-slate-600">{s.name || 'Shift'}</span>
+                          <span className="text-[11px] font-semibold" style={{ color: 'var(--text-2)' }}>{s.name || 'Shift'}</span>
                         </label>
                         {ds.active && (
                           <span className="flex items-center gap-1">
-                            <input type="time" value={ds.start} onChange={(e) => setDS(d.id, s.id, { start: e.target.value })} onBlur={(e) => commitDS(d.id, s.id, { start: e.target.value })} className="border border-slate-200 rounded-md px-1 py-1 text-[12px] font-body bg-white" style={{ width: 86 }} title={`Default ${s.start || '—'}`} />
-                            <span className="text-slate-300 text-[11px]">–</span>
-                            <input type="time" value={ds.end} onChange={(e) => setDS(d.id, s.id, { end: e.target.value })} onBlur={(e) => commitDS(d.id, s.id, { end: e.target.value })} className="border border-slate-200 rounded-md px-1 py-1 text-[12px] font-body bg-white" style={{ width: 86 }} title={`Default ${s.end || '—'}`} />
+                            <input type="time" value={ds.start} onChange={(e) => setDS(d.id, s.id, { start: e.target.value })} onBlur={(e) => commitDS(d.id, s.id, { start: e.target.value })} className="rounded px-1 py-1 text-[12px] border border-[color:var(--border)] bg-[var(--surface)] text-[var(--text)]" style={{ width: 86 }} title={`Default ${s.start || '—'}`} />
+                            <span className="text-[11px]" style={{ color: 'var(--muted)' }}>–</span>
+                            <input type="time" value={ds.end} onChange={(e) => setDS(d.id, s.id, { end: e.target.value })} onBlur={(e) => commitDS(d.id, s.id, { end: e.target.value })} className="rounded px-1 py-1 text-[12px] border border-[color:var(--border)] bg-[var(--surface)] text-[var(--text)]" style={{ width: 86 }} title={`Default ${s.end || '—'}`} />
                           </span>
                         )}
                       </div>
@@ -858,7 +858,7 @@ function ScheduleEditor({ selected, onSave, showToast }) {
               </div>
             ))}
           </div>
-          <p className="font-body text-[11px] text-slate-400 mt-2">Blank times use the shift's default. Unticking a shift turns it off for that day only.</p>
+          <p className="text-[11px] mt-2" style={{ color: 'var(--muted)' }}>Blank times use the shift's default. Unticking a shift turns it off for that day only.</p>
         </>
       )}
     </Card>
@@ -902,40 +902,40 @@ function JobsSetup({ selected, showToast }) {
   return (
     <Card>
       <div className="flex items-center justify-between mb-1 gap-2">
-        <p className="font-display text-base font-semibold text-slate-900">Jobs</p>
-        <button onClick={importCommittees} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={{ color: FERN, border: '1px solid #E2E8F0' }}>Import from committees</button>
+        <p className="text-base font-semibold" style={{ color: 'var(--text)' }}>Jobs</p>
+        <GhostBtn onClick={importCommittees}>Import from committees</GhostBtn>
       </div>
-      <p className="font-body text-xs text-slate-500 mb-3">The jobs people get assigned to on the board. Set a team lead (from people marked Team Lead) and where to meet.</p>
+      <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>The jobs people get assigned to on the board. Set a team lead (from people marked Team Lead) and where to meet.</p>
       <div className="space-y-2">
         {jobs.map((j) => (
-          <div key={j.id} className="rounded-xl border border-slate-100 p-2.5 space-y-2">
+          <div key={j.id} className="rounded-md p-2.5 space-y-2" style={{ border: '1px solid var(--border-soft)' }}>
             <div className="flex items-center gap-2">
               <input value={j.name} onChange={(e) => setJobLocal(j.id, { name: e.target.value })} onBlur={(e) => commitJob(j.id, { name: e.target.value })} className={inputCls} placeholder="Job name" />
-              <button onClick={() => removeJob(j.id)} className="text-red-400 p-2 shrink-0"><Trash2 size={15} /></button>
+              <button onClick={() => removeJob(j.id)} className="p-2 shrink-0" style={{ color: 'var(--bad-fg)' }}><Trash2 size={15} /></button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div><label className="font-body text-[10px] font-bold uppercase text-slate-400 block mb-0.5">Team lead</label><SearchSelect value={j.teamLeadId || ''} options={leadOpts} onPick={(v) => { setJobLocal(j.id, { teamLeadId: v || null }); commitJob(j.id, { teamLeadId: v || null }) }} sort={false} placeholder={leads.length ? 'Pick a lead' : 'Mark someone Team Lead first'} /></div>
-              <div><label className="font-body text-[10px] font-bold uppercase text-slate-400 block mb-0.5">Meet at</label><input value={j.meetAt} onChange={(e) => setJobLocal(j.id, { meetAt: e.target.value })} onBlur={(e) => commitJob(j.id, { meetAt: e.target.value })} className={inputCls} placeholder="e.g. Shed bay 3" /></div>
+              <div><label className="text-[10px] font-semibold uppercase block mb-0.5" style={{ color: 'var(--muted)' }}>Team lead</label><SearchSelect value={j.teamLeadId || ''} options={leadOpts} onPick={(v) => { setJobLocal(j.id, { teamLeadId: v || null }); commitJob(j.id, { teamLeadId: v || null }) }} sort={false} placeholder={leads.length ? 'Pick a lead' : 'Mark someone Team Lead first'} /></div>
+              <div><label className="text-[10px] font-semibold uppercase block mb-0.5" style={{ color: 'var(--muted)' }}>Meet at</label><input value={j.meetAt} onChange={(e) => setJobLocal(j.id, { meetAt: e.target.value })} onBlur={(e) => commitJob(j.id, { meetAt: e.target.value })} className={inputCls} placeholder="e.g. Shed bay 3" /></div>
             </div>
           </div>
         ))}
       </div>
       <div className="flex items-center gap-2 mt-2">
         <input value={newJob} onChange={(e) => setNewJob(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addJobRow() }} className={inputCls} placeholder="Add a job…" />
-        <button onClick={addJobRow} className="font-body text-xs font-bold px-3 py-2.5 rounded-full text-white shrink-0" style={{ backgroundColor: FOREST }}>Add</button>
+        <button onClick={addJobRow} className="h-9 px-4 rounded-md text-sm font-semibold shrink-0" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>Add</button>
       </div>
 
-      <p className="font-display text-base font-semibold text-slate-900 mt-5 mb-1">Equipment</p>
-      <p className="font-body text-xs text-slate-500 mb-2">Machines and carts, so the dropdown on the job board stays clean.</p>
+      <p className="text-base font-semibold mt-5 mb-1" style={{ color: 'var(--text)' }}>Equipment</p>
+      <p className="text-xs mb-2" style={{ color: 'var(--muted)' }}>Machines and carts, so the dropdown on the job board stays clean.</p>
       <div className="flex flex-wrap gap-1.5 mb-2">
         {equip.map((e) => (
-          <span key={e.id} className="inline-flex items-center gap-1 font-body text-[12px] px-2.5 py-1 rounded-full" style={{ backgroundColor: '#F1F5F9', color: '#475569' }}>{e.name}<button onClick={() => removeEq(e.id)} className="text-slate-400 hover:text-red-500"><X size={12} /></button></span>
+          <span key={e.id} className="inline-flex items-center gap-1 text-[12px] px-2.5 py-1 rounded-full" style={{ background: 'var(--track)', color: 'var(--text-2)' }}>{e.name}<button onClick={() => removeEq(e.id)} style={{ color: 'var(--muted)' }}><X size={12} /></button></span>
         ))}
-        {equip.length === 0 && <span className="font-body text-xs text-slate-300">No equipment yet.</span>}
+        {equip.length === 0 && <span className="text-xs" style={{ color: 'var(--muted)' }}>No equipment yet.</span>}
       </div>
       <div className="flex items-center gap-2">
         <input value={newEq} onChange={(e) => setNewEq(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addEqRow() }} className={inputCls} placeholder="Add equipment, e.g. Toro #7" />
-        <button onClick={addEqRow} className="font-body text-xs font-bold px-3 py-2.5 rounded-full text-white shrink-0" style={{ backgroundColor: FOREST }}>Add</button>
+        <button onClick={addEqRow} className="h-9 px-4 rounded-md text-sm font-semibold shrink-0" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>Add</button>
       </div>
     </Card>
   )
@@ -978,50 +978,50 @@ function CrewInfoEditor({ selected, onSave, showToast }) {
 
   return (
     <Card>
-      <p className="font-display text-base font-semibold text-slate-900 mb-1">Crew info (Map · Meals · Contacts)</p>
-      <p className="font-body text-xs text-slate-500 mb-3">Shown on the crew phone. Add the course/parking maps, the day’s meals, and who to call.</p>
+      <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Crew info (Map · Meals · Contacts)</p>
+      <p className="font-body text-xs text-[color:var(--muted)] mb-3">Shown on the crew phone. Add the course/parking maps, the day’s meals, and who to call.</p>
 
-      <p className="font-display text-sm font-semibold text-slate-900 mb-1.5">Maps</p>
+      <p className="font-display text-sm font-semibold text-[color:var(--text)] mb-1.5">Maps</p>
       <div className="grid grid-cols-2 gap-2 mb-2">
         {maps.map((m, i) => (
-          <div key={i} className="rounded-xl border border-slate-100 p-2">
+          <div key={i} className="rounded-xl border border-[color:var(--border-soft)] p-2">
             <img src={m.src} alt="" className="w-full h-24 object-cover rounded-lg" />
-            <input value={m.label} onChange={(e) => setMapLabel(i, e.target.value)} onBlur={() => persist({ maps })} placeholder="Label (e.g. Parking)" className="w-full mt-1 border border-slate-200 rounded-lg px-2 py-1 text-[12px] font-body" />
-            <button onClick={() => removeMap(i)} className="text-red-400 text-[11px] font-bold mt-1">Remove</button>
+            <input value={m.label} onChange={(e) => setMapLabel(i, e.target.value)} onBlur={() => persist({ maps })} placeholder="Label (e.g. Parking)" className="w-full mt-1 border border-[color:var(--border)] rounded-lg px-2 py-1 text-[12px] font-body" />
+            <button onClick={() => removeMap(i)} className="text-[color:var(--bad-fg)] text-[11px] font-bold mt-1">Remove</button>
           </div>
         ))}
       </div>
       <PhotoAdder onAdd={addMap} busy={busy} label="Add map image" />
 
-      <p className="font-display text-sm font-semibold text-slate-900 mt-5 mb-1.5">Meals</p>
+      <p className="font-display text-sm font-semibold text-[color:var(--text)] mt-5 mb-1.5">Meals</p>
       <div className="space-y-2">
         {meals.map((m, i) => (
           <div key={i} className="flex flex-wrap items-center gap-1.5">
-            <select value={m.date} onChange={(e) => { setMeal(i, { date: e.target.value }); setTimeout(() => persist({ meals }), 0) }} className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body bg-white">
+            <select value={m.date} onChange={(e) => { setMeal(i, { date: e.target.value }); setTimeout(() => persist({ meals }), 0) }} className="border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[12px] font-body bg-[var(--surface)]">
               {dates.length === 0 && <option value="">(set dates)</option>}
               {dates.map((d) => <option key={d} value={d}>{dayShort(d)}</option>)}
             </select>
-            <input value={m.meal} onChange={(e) => setMeal(i, { meal: e.target.value })} onBlur={() => persist({ meals })} placeholder="Meal" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body w-24" />
-            <input value={m.time} onChange={(e) => setMeal(i, { time: e.target.value })} onBlur={() => persist({ meals })} placeholder="Time" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body w-28" />
-            <input value={m.place} onChange={(e) => setMeal(i, { place: e.target.value })} onBlur={() => persist({ meals })} placeholder="Place" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body flex-1 min-w-[100px]" />
-            <button onClick={() => removeMeal(i)} className="text-red-400 p-1.5"><Trash2 size={14} /></button>
+            <input value={m.meal} onChange={(e) => setMeal(i, { meal: e.target.value })} onBlur={() => persist({ meals })} placeholder="Meal" className="border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[12px] font-body w-24" />
+            <input value={m.time} onChange={(e) => setMeal(i, { time: e.target.value })} onBlur={() => persist({ meals })} placeholder="Time" className="border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[12px] font-body w-28" />
+            <input value={m.place} onChange={(e) => setMeal(i, { place: e.target.value })} onBlur={() => persist({ meals })} placeholder="Place" className="border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[12px] font-body flex-1 min-w-[100px]" />
+            <button onClick={() => removeMeal(i)} className="text-[color:var(--bad-fg)] p-1.5"><Trash2 size={14} /></button>
           </div>
         ))}
       </div>
-      <button onClick={addMeal} className="font-body text-xs font-bold px-3 py-2 rounded-full mt-2" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Plus size={13} className="inline" /> Add meal</button>
+      <button onClick={addMeal} className="font-body text-xs font-bold px-3 py-2 rounded-full mt-2" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={13} className="inline" /> Add meal</button>
 
-      <p className="font-display text-sm font-semibold text-slate-900 mt-5 mb-1.5">Key contacts</p>
+      <p className="font-display text-sm font-semibold text-[color:var(--text)] mt-5 mb-1.5">Key contacts</p>
       <div className="space-y-2">
         {contacts.map((c, i) => (
           <div key={i} className="flex flex-wrap items-center gap-1.5">
-            <input value={c.label} onChange={(e) => setContact(i, { label: e.target.value })} onBlur={() => persist({ contacts })} placeholder="Role (e.g. Shop)" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body w-32" />
-            <input value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} onBlur={() => persist({ contacts })} placeholder="Name" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body flex-1 min-w-[90px]" />
-            <input value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} onBlur={() => persist({ contacts })} placeholder="Phone" className="border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] font-body w-32" />
-            <button onClick={() => removeContact(i)} className="text-red-400 p-1.5"><Trash2 size={14} /></button>
+            <input value={c.label} onChange={(e) => setContact(i, { label: e.target.value })} onBlur={() => persist({ contacts })} placeholder="Role (e.g. Shop)" className="border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[12px] font-body w-32" />
+            <input value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} onBlur={() => persist({ contacts })} placeholder="Name" className="border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[12px] font-body flex-1 min-w-[90px]" />
+            <input value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} onBlur={() => persist({ contacts })} placeholder="Phone" className="border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[12px] font-body w-32" />
+            <button onClick={() => removeContact(i)} className="text-[color:var(--bad-fg)] p-1.5"><Trash2 size={14} /></button>
           </div>
         ))}
       </div>
-      <button onClick={addContact} className="font-body text-xs font-bold px-3 py-2 rounded-full mt-2" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Plus size={13} className="inline" /> Add contact</button>
+      <button onClick={addContact} className="font-body text-xs font-bold px-3 py-2 rounded-full mt-2" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={13} className="inline" /> Add contact</button>
     </Card>
   )
 }
@@ -1065,19 +1065,19 @@ function SetupDetails({ selected, onSave, showToast }) {
   return (
     <>
       <Card>
-        <p className="font-display text-base font-semibold text-slate-900 mb-1">Committees / Stations</p>
-        <p className="font-body text-xs text-slate-500 mb-2">One per line — these are the jobs you assign people to on the board.</p>
+        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Committees / Stations</p>
+        <p className="font-body text-xs text-[color:var(--muted)] mb-2">One per line — these are the jobs you assign people to on the board.</p>
         <textarea value={committees} onChange={(e) => setCommittees(e.target.value)} rows={Math.max(6, committees.split('\n').length)} className={inputCls} style={{ resize: 'vertical' }} />
-        <p className="font-display text-base font-semibold text-slate-900 mt-4 mb-2">Shifts</p>
+        <p className="font-display text-base font-semibold text-[color:var(--text)] mt-4 mb-2">Shifts</p>
         <div className="space-y-2">
           {shifts.map((s, i) => (
             <div key={s.id} className="flex items-center gap-2">
               <input value={s.label} onChange={(e) => setShift(i, { label: e.target.value })} className={inputCls} placeholder="Shift name (e.g. AM)" />
-              <input type="time" value={s.start} onChange={(e) => setShift(i, { start: e.target.value })} className="border border-slate-200 rounded-xl px-2 py-2.5 text-base font-body bg-white shrink-0" />
-              <button onClick={() => removeShift(i)} className="text-red-400 p-2 shrink-0"><Trash2 size={15} /></button>
+              <input type="time" value={s.start} onChange={(e) => setShift(i, { start: e.target.value })} className="rounded-md px-2 py-2 text-sm shrink-0 border border-[color:var(--border)] bg-[var(--surface)] text-[var(--text)]" />
+              <button onClick={() => removeShift(i)} className="text-[color:var(--bad-fg)] p-2 shrink-0"><Trash2 size={15} /></button>
             </div>
           ))}
-          <button onClick={addShift} className="font-body text-xs font-bold px-3 py-2 rounded-full" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Plus size={13} className="inline" /> Add shift</button>
+          <button onClick={addShift} className="font-body text-xs font-bold px-3 py-2 rounded-full" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={13} className="inline" /> Add shift</button>
         </div>
         <button onClick={saveLists} className="mt-4 font-body text-xs font-bold px-4 py-2.5 rounded-full text-white" style={{ backgroundColor: FOREST }}>Save committees & shifts</button>
       </Card>
@@ -1087,13 +1087,13 @@ function SetupDetails({ selected, onSave, showToast }) {
       <CrewInfoEditor selected={selected} onSave={onSave} showToast={showToast} />
 
       <Card>
-        <p className="font-display text-base font-semibold text-slate-900 mb-2">Links & Displays</p>
-        <div className="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-2.5 mb-2">
+        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-2">Links & Displays</p>
+        <div className="flex items-center justify-between rounded-xl border border-[color:var(--border-soft)] px-3 py-2.5 mb-2">
           <div className="min-w-0">
-            <p className="font-body text-sm font-bold text-slate-900">Volunteer sign-up form</p>
-            <p className="font-body text-[11px] text-slate-400 truncate">{signupOpen ? 'Open — accepting sign-ups' : 'Closed'}</p>
+            <p className="font-body text-sm font-bold text-[color:var(--text)]">Volunteer sign-up form</p>
+            <p className="font-body text-[11px] text-[color:var(--muted)] truncate">{signupOpen ? 'Open — accepting sign-ups' : 'Closed'}</p>
           </div>
-          <button onClick={toggleSignup} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full shrink-0" style={signupOpen ? { backgroundColor: '#E8F3EC', color: FERN } : { backgroundColor: '#F1F5F9', color: '#64748B' }}>{signupOpen ? 'Open' : 'Closed'}</button>
+          <button onClick={toggleSignup} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full shrink-0" style={signupOpen ? { backgroundColor: 'var(--ok-bg)', color: 'var(--ok-fg)' } : { backgroundColor: 'var(--track)', color: 'var(--muted)' }}>{signupOpen ? 'Open' : 'Closed'}</button>
         </div>
         <LinkRow icon={Link2} label="Sign-up form" href={signupLink} onCopy={() => copy(signupLink)} />
         <LinkRow icon={BookOpen} label="Volunteer handbook" href={handbookLink} onCopy={() => copy(handbookLink)} />
@@ -1101,17 +1101,17 @@ function SetupDetails({ selected, onSave, showToast }) {
       </Card>
 
       <Card>
-        <p className="font-display text-base font-semibold text-slate-900 mb-1">Messages (email)</p>
-        <p className="font-body text-xs text-slate-500 mb-3">Welcome links and urgent updates go out by email. Keep <b>Test mode</b> on until you’re ready — then every email goes to you, tagged with who it would have gone to.</p>
-        <div className="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-2.5 mb-2">
+        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Messages (email)</p>
+        <p className="font-body text-xs text-[color:var(--muted)] mb-3">Welcome links and urgent updates go out by email. Keep <b>Test mode</b> on until you’re ready — then every email goes to you, tagged with who it would have gone to.</p>
+        <div className="flex items-center justify-between rounded-xl border border-[color:var(--border-soft)] px-3 py-2.5 mb-2">
           <div className="min-w-0">
-            <p className="font-body text-sm font-bold text-slate-900">Test mode — messages go to you</p>
-            <p className="font-body text-[11px] text-slate-400">{testMode ? 'On — nothing reaches real people' : 'OFF — emails go to real crew and volunteers'}</p>
+            <p className="font-body text-sm font-bold text-[color:var(--text)]">Test mode — messages go to you</p>
+            <p className="font-body text-[11px] text-[color:var(--muted)]">{testMode ? 'On — nothing reaches real people' : 'OFF — emails go to real crew and volunteers'}</p>
           </div>
-          <button onClick={toggleTest} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full shrink-0" style={testMode ? { backgroundColor: '#FDF3E1', color: '#8A5A0B' } : { backgroundColor: '#E8F3EC', color: FERN }}>{testMode ? 'Test mode ON' : 'Live'}</button>
+          <button onClick={toggleTest} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full shrink-0" style={testMode ? { backgroundColor: 'var(--warn-bg)', color: 'var(--warn-fg)' } : { backgroundColor: 'var(--ok-bg)', color: 'var(--ok-fg)' }}>{testMode ? 'Test mode ON' : 'Live'}</button>
         </div>
         <Field label="Your email (where test messages go)"><input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} onBlur={saveTestEmail} className={inputCls} placeholder="you@club.org" /></Field>
-        <p className="font-body text-[11px] text-slate-400 mt-2">Email sends once the Resend key is set in the hosting settings. Without a verified sending domain, test emails only arrive at the Resend account’s own address.</p>
+        <p className="font-body text-[11px] text-[color:var(--muted)] mt-2">Email sends once the Resend key is set in the hosting settings. Without a verified sending domain, test emails only arrive at the Resend account’s own address.</p>
       </Card>
 
       <SignupFormEditor selected={selected} onSave={onSave} showToast={showToast} />
@@ -1149,26 +1149,26 @@ function SignupFormEditor({ selected, onSave, showToast }) {
 
   return (
     <Card>
-      <p className="font-display text-base font-semibold text-slate-900 mb-1">Sign-Up Form</p>
-      <p className="font-body text-xs text-slate-500 mb-3">The questions volunteers answer. Drag-free reorder with the arrows. Answers to Name, Email, Phone, Shirt, Shift and “help with” flow onto the roster automatically; your own questions are saved with each person.</p>
+      <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Sign-Up Form</p>
+      <p className="font-body text-xs text-[color:var(--muted)] mb-3">The questions volunteers answer. Drag-free reorder with the arrows. Answers to Name, Email, Phone, Shirt, Shift and “help with” flow onto the roster automatically; your own questions are saved with each person.</p>
       <div className="space-y-2">
         {fields.map((f, i) => (
-          <div key={f.id} className="rounded-xl border border-slate-100 p-2.5">
+          <div key={f.id} className="rounded-xl border border-[color:var(--border-soft)] p-2.5">
             <div className="flex items-center gap-2">
-              <input value={f.label} onChange={(e) => setF(i, { label: e.target.value })} disabled={f.locked} className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2 text-sm font-body bg-white disabled:bg-slate-50 disabled:text-slate-500" />
+              <input value={f.label} onChange={(e) => setF(i, { label: e.target.value })} disabled={f.locked} className="flex-1 min-w-0 border border-[color:var(--border)] rounded-lg px-2.5 py-2 text-sm font-body bg-[var(--surface)] disabled:bg-[var(--hover)] disabled:text-[color:var(--muted)]" />
               <button onClick={() => move(i, -1)} disabled={i <= 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: FERN }}><ChevronUp size={15} /></button>
               <button onClick={() => move(i, 1)} disabled={i === 0 || i === fields.length - 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: FERN }}><ChevronDown size={15} /></button>
-              {!f.locked ? <button onClick={() => removeField(i)} className="text-red-400 p-1.5 shrink-0"><Trash2 size={14} /></button> : <span className="w-7 shrink-0" />}
+              {!f.locked ? <button onClick={() => removeField(i)} className="text-[color:var(--bad-fg)] p-1.5 shrink-0"><Trash2 size={14} /></button> : <span className="w-7 shrink-0" />}
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-2 pl-0.5">
               {f.locked ? (
-                <span className="font-body text-[11px] text-slate-400">Always asked · required</span>
+                <span className="font-body text-[11px] text-[color:var(--muted)]">Always asked · required</span>
               ) : (
                 <>
                   <div className="w-40"><SearchSelect value={f.type} options={SIGNUP_FIELD_TYPES.map((t) => ({ value: t.id, label: t.label }))} onPick={(v) => setF(i, { type: v })} sort={false} /></div>
-                  <label className="font-body text-[11px] font-semibold text-slate-500 flex items-center gap-1.5"><input type="checkbox" checked={!!f.required} onChange={(e) => setF(i, { required: e.target.checked })} /> Required</label>
+                  <label className="font-body text-[11px] font-semibold text-[color:var(--muted)] flex items-center gap-1.5"><input type="checkbox" checked={!!f.required} onChange={(e) => setF(i, { required: e.target.checked })} /> Required</label>
                   {f.type === 'select' && (
-                    <input value={Array.isArray(f.options) ? f.options.join(', ') : (f.options || '')} onChange={(e) => setF(i, { options: e.target.value.split(',') })} placeholder="Choices, comma-separated" className="flex-1 min-w-[160px] border border-slate-200 rounded-lg px-2.5 py-1.5 text-[12px] font-body bg-white" />
+                    <input value={Array.isArray(f.options) ? f.options.join(', ') : (f.options || '')} onChange={(e) => setF(i, { options: e.target.value.split(',') })} placeholder="Choices, comma-separated" className="flex-1 min-w-[160px] border border-[color:var(--border)] rounded-lg px-2.5 py-1.5 text-[12px] font-body bg-[var(--surface)]" />
                   )}
                 </>
               )}
@@ -1177,7 +1177,7 @@ function SignupFormEditor({ selected, onSave, showToast }) {
         ))}
       </div>
       <div className="flex gap-2 mt-3">
-        <button onClick={addField} className="font-body text-xs font-bold px-3 py-2 rounded-full" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Plus size={13} className="inline" /> Add question</button>
+        <button onClick={addField} className="font-body text-xs font-bold px-3 py-2 rounded-full" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={13} className="inline" /> Add question</button>
         <button onClick={save} disabled={!dirty} className="font-body text-xs font-bold px-4 py-2 rounded-full text-white disabled:opacity-40" style={{ backgroundColor: FOREST }}>Save form</button>
       </div>
     </Card>
@@ -1186,11 +1186,11 @@ function SignupFormEditor({ selected, onSave, showToast }) {
 
 function LinkRow({ icon: Icon, label, href, onCopy }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-2.5 mb-2">
+    <div className="flex items-center gap-2 rounded-xl border border-[color:var(--border-soft)] px-3 py-2.5 mb-2">
       <Icon size={16} style={{ color: FERN }} className="shrink-0" />
-      <div className="min-w-0 flex-1"><p className="font-body text-sm font-semibold text-slate-900">{label}</p><p className="font-body text-[11px] text-slate-400 truncate">{href}</p></div>
-      <a href={href} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={{ backgroundColor: '#F0F6F2', color: FERN }}>Open</a>
-      <button onClick={onCopy} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0 flex items-center gap-1" style={{ backgroundColor: '#F1F5F9', color: '#64748B' }}><Copy size={12} /> Copy</button>
+      <div className="min-w-0 flex-1"><p className="font-body text-sm font-semibold text-[color:var(--text)]">{label}</p><p className="font-body text-[11px] text-[color:var(--muted)] truncate">{href}</p></div>
+      <a href={href} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--active)', color: 'var(--accent)' }}>Open</a>
+      <button onClick={onCopy} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0 flex items-center gap-1" style={{ backgroundColor: 'var(--track)', color: 'var(--muted)' }}><Copy size={12} /> Copy</button>
     </div>
   )
 }
@@ -1387,12 +1387,12 @@ function PersonModal({ person, tournament, people, onClose, onSaved, showToast, 
           <Field label="Years of service"><input type="number" value={d.years ?? ''} onChange={(e) => setD({ ...d, years: e.target.value })} className={inputCls} inputMode="numeric" placeholder="e.g. 4" /></Field>
         </div>
         <div>
-          <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Headshot (for Meet the Team)</label>
+          <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Headshot (for Meet the Team)</label>
           <div className="flex items-center gap-3">
             {d.photo ? (
               <div className="relative">
-                <img src={d.photo} alt="" className="w-16 h-16 rounded-lg object-cover border border-slate-200" />
-                <button onClick={() => setD({ ...d, photo: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 shadow flex items-center justify-center text-red-500" aria-label="Remove headshot"><X size={13} /></button>
+                <img src={d.photo} alt="" className="w-16 h-16 rounded-lg object-cover border border-[color:var(--border)]" />
+                <button onClick={() => setD({ ...d, photo: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove headshot"><X size={13} /></button>
               </div>
             ) : (
               <PhotoAdder onAdd={uploadPhoto} busy={photoBusy} label="Add headshot" multiple={false} />
@@ -1405,16 +1405,16 @@ function PersonModal({ person, tournament, people, onClose, onSaved, showToast, 
         </div>
         <Field label="Notes"><textarea value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} rows={2} className={inputCls} style={{ resize: 'vertical' }} /></Field>
         {person?.data?.answers?.length > 0 && (
-          <div className="rounded-xl p-3" style={{ backgroundColor: '#F8FAF9' }}>
-            <p className="font-body text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">Sign-up answers</p>
+          <div className="rounded-xl p-3" style={{ background: 'var(--surface-2)' }}>
+            <p className="font-body text-[10px] font-bold text-[color:var(--muted)] uppercase tracking-wide mb-1.5">Sign-up answers</p>
             {person.data.answers.map((a, k) => (
-              <p key={k} className="font-body text-[12px] text-slate-600"><span className="font-semibold">{a.label}:</span> {a.value}</p>
+              <p key={k} className="font-body text-[12px] text-[color:var(--text-2)]"><span className="font-semibold">{a.label}:</span> {a.value}</p>
             ))}
           </div>
         )}
-        {person && <p className="font-body text-[11px] text-slate-400">Badge code: <span className="font-bold">{person.code}</span></p>}
+        {person && <p className="font-body text-[11px] text-[color:var(--muted)]">Badge code: <span className="font-bold">{person.code}</span></p>}
         <div className="flex gap-2 pt-1">
-          <button onClick={onClose} className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body text-slate-500 border border-slate-200">Cancel</button>
+          <button onClick={onClose} className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body text-[color:var(--muted)] border border-[color:var(--border)]">Cancel</button>
           <button onClick={save} disabled={busy} className="flex-1 py-2.5 rounded-xl text-sm font-bold font-body text-white disabled:opacity-40" style={{ backgroundColor: FOREST }}>{person ? 'Save' : 'Add'}</button>
         </div>
       </div>
@@ -1424,11 +1424,11 @@ function PersonModal({ person, tournament, people, onClose, onSaved, showToast, 
 
 function Modal({ title, children, onClose, wide = false }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }} onClick={onClose}>
-      <div className={`bg-white rounded-2xl shadow-xl w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} my-4`} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 sticky top-0 bg-white rounded-t-2xl z-10">
-          <p className="font-display text-base font-semibold text-slate-900">{title}</p>
-          <button onClick={onClose} className="text-slate-400 p-1"><X size={20} /></button>
+    <div className="tp fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} onClick={onClose}>
+      <div className={`rounded-lg shadow-xl w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} my-4`} style={{ background: 'var(--surface)', color: 'var(--text)' }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 py-3 sticky top-0 rounded-t-lg z-10" style={{ borderBottom: '1px solid var(--border-soft)', background: 'var(--surface)' }}>
+          <p className="text-base font-semibold" style={{ color: 'var(--text)' }}>{title}</p>
+          <button onClick={onClose} className="p-1" style={{ color: 'var(--muted)' }}><X size={20} /></button>
         </div>
         <div className="p-4">{children}</div>
       </div>
@@ -1471,24 +1471,24 @@ function ImportModal({ tournament, people, onClose, onDone, showToast }) {
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" onChange={onFile} className="hidden" />
       {!preview && (
         <div className="text-center py-6">
-          <p className="font-body text-sm text-slate-500 mb-4">Upload a spreadsheet from the PGA or your own list. We look for columns like Name (or First/Last), Role, Committee, Shift, Phone, Email, Org, Shirt.</p>
+          <p className="font-body text-sm text-[color:var(--muted)] mb-4">Upload a spreadsheet from the PGA or your own list. We look for columns like Name (or First/Last), Role, Committee, Shift, Phone, Email, Org, Shirt.</p>
           <button onClick={() => fileRef.current?.click()} className="font-body text-sm font-bold px-5 py-3 rounded-full text-white inline-flex items-center gap-2" style={{ backgroundColor: FOREST }}><Upload size={16} /> Choose file</button>
         </div>
       )}
       {preview?.error && <p className="font-body text-sm text-red-600 py-4">{preview.error}</p>}
       {preview && !preview.error && (
         <div>
-          <p className="font-body text-sm text-slate-700 mb-2"><b>{preview.count}</b> people found in <b>{preview.fileName}</b>. Each gets a unique badge code on import.</p>
-          <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-100 overscroll-contain">
+          <p className="font-body text-sm text-[color:var(--text-2)] mb-2"><b>{preview.count}</b> people found in <b>{preview.fileName}</b>. Each gets a unique badge code on import.</p>
+          <div className="max-h-72 overflow-y-auto rounded-xl border border-[color:var(--border-soft)] overscroll-contain">
             {preview.people.slice(0, 200).map((p, i) => (
-              <div key={i} className="flex items-center justify-between px-3 py-2 border-b border-slate-50 last:border-0">
-                <span className="font-body text-sm text-slate-800">{p.name}</span>
-                <span className="font-body text-[11px] text-slate-400">{[p.role, p.committee].filter(Boolean).join(' · ')}</span>
+              <div key={i} className="flex items-center justify-between px-3 py-2 border-b border-[color:var(--border-soft)] last:border-0">
+                <span className="font-body text-sm text-[color:var(--text)]">{p.name}</span>
+                <span className="font-body text-[11px] text-[color:var(--muted)]">{[p.role, p.committee].filter(Boolean).join(' · ')}</span>
               </div>
             ))}
           </div>
           <div className="flex gap-2 pt-3">
-            <button onClick={() => setPreview(null)} className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body text-slate-500 border border-slate-200">Choose another</button>
+            <button onClick={() => setPreview(null)} className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body text-[color:var(--muted)] border border-[color:var(--border)]">Choose another</button>
             <button onClick={confirm} disabled={busy || !preview.count} className="flex-1 py-2.5 rounded-xl text-sm font-bold font-body text-white disabled:opacity-40" style={{ backgroundColor: FOREST }}>{busy ? 'Importing…' : `Import ${preview.count}`}</button>
           </div>
         </div>
@@ -1639,7 +1639,7 @@ function ScannerBox({ onCode }) {
   }
 
   return (
-    <div className="rounded-2xl border-2 p-4 text-center" style={{ borderColor: FERN, backgroundColor: '#F5FAF6' }}>
+    <div className="rounded-2xl border-2 p-4 text-center" style={{ borderColor: 'var(--teal)', background: 'var(--ok-bg)' }}>
       <div className="flex items-center justify-center gap-2 mb-2">
         <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: FERN }} />
         <span className="font-body text-sm font-bold" style={{ color: FERN }}>Ready to scan</span>
@@ -1654,9 +1654,9 @@ function ScannerBox({ onCode }) {
         autoCapitalize="characters"
         autoComplete="off"
         spellCheck={false}
-        className="w-full text-center border border-slate-200 rounded-xl px-3 py-3 text-lg font-body bg-white tracking-wide"
+        className="w-full text-center border border-[color:var(--border)] rounded-xl px-3 py-3 text-lg font-body bg-[var(--surface)] tracking-wide"
       />
-      <p className="font-body text-[11px] text-slate-400 mt-2">Scans check in automatically. Tip: set your scanner to send an Enter/Return after each code.</p>
+      <p className="font-body text-[11px] text-[color:var(--muted)] mt-2">Scans check in automatically. Tip: set your scanner to send an Enter/Return after each code.</p>
     </div>
   )
 }
@@ -1671,7 +1671,7 @@ function DayPicker({ days, value, onPick }) {
         const on = value === d.date
         return (
           <button key={d.id || d.date} onClick={() => onPick(d.date)} className="font-body px-3 py-1.5 rounded-xl whitespace-nowrap transition shrink-0 text-left"
-            style={on ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid #E2E8F0' }}>
+            style={on ? { backgroundColor: 'var(--accent)', color: 'var(--on-accent)' } : { backgroundColor: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}>
             <span className="block text-[12px] font-bold leading-tight">{d.label || dayShort(d.date)}</span>
             <span className="block text-[10px] leading-tight" style={{ opacity: 0.8 }}>{dayShort(d.date)}</span>
           </button>
@@ -1693,11 +1693,11 @@ function HoleCell({ value, onSave }) {
   return (
     <div className="min-w-0">
       <div className="flex items-center gap-1">
-        <input value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={commit} placeholder="e.g. 1, 18, 2" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1.5 text-[13px] font-body bg-white" />
-        <button onClick={() => fill(ALL_18)} title="All 18 (1–18)" className="text-[10px] font-bold px-1.5 py-1 rounded border border-slate-200 text-slate-500 shrink-0">1–18</button>
-        <button onClick={() => fill(BACK_9_FIRST)} title="Back 9 first (10–18, 1–9)" className="text-[10px] font-bold px-1.5 py-1 rounded border border-slate-200 text-slate-500 shrink-0">B9</button>
+        <input value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={commit} placeholder="e.g. 1, 18, 2" className="flex-1 min-w-0 border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[13px] font-body bg-[var(--surface)]" />
+        <button onClick={() => fill(ALL_18)} title="All 18 (1–18)" className="text-[10px] font-bold px-1.5 py-1 rounded border border-[color:var(--border)] text-[color:var(--muted)] shrink-0">1–18</button>
+        <button onClick={() => fill(BACK_9_FIRST)} title="Back 9 first (10–18, 1–9)" className="text-[10px] font-bold px-1.5 py-1 rounded border border-[color:var(--border)] text-[color:var(--muted)] shrink-0">B9</button>
       </div>
-      {bad.length > 0 && <p className="text-[10px] font-bold mt-0.5" style={{ color: '#B91C1C' }}>Hole {bad[0]} isn’t on the course</p>}
+      {bad.length > 0 && <p className="text-[10px] font-bold mt-0.5" style={{ color: 'var(--bad-fg)' }}>Hole {bad[0]} isn’t on the course</p>}
     </div>
   )
 }
@@ -1710,7 +1710,7 @@ function EquipCell({ value, options, onSave }) {
   const commit = () => { if ((txt || '').trim() !== (value || '')) onSave(txt.trim()) }
   return (
     <>
-      <input list={listId} value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={commit} placeholder="e.g. Toro #7" className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-[13px] font-body bg-white" />
+      <input list={listId} value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={commit} placeholder="e.g. Toro #7" className="w-full border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[13px] font-body bg-[var(--surface)]" />
       <datalist id={listId}>{options.map((o) => <option key={o} value={o} />)}</datalist>
     </>
   )
@@ -1718,9 +1718,9 @@ function EquipCell({ value, options, onSave }) {
 
 function CheckChip({ check }) {
   if (!check.text) return null
-  const style = check.level === 'bad' ? { backgroundColor: '#FDECEC', color: '#A3231F' }
-    : check.level === 'warn' ? { backgroundColor: '#FDF3E1', color: '#8A5A0B' }
-      : { backgroundColor: '#F1F5F9', color: '#64748B' }
+  const style = check.level === 'bad' ? { backgroundColor: 'var(--bad-bg)', color: 'var(--bad-fg)' }
+    : check.level === 'warn' ? { backgroundColor: 'var(--warn-bg)', color: 'var(--warn-fg)' }
+      : { backgroundColor: 'var(--track)', color: 'var(--muted)' }
   return <span className="font-body text-[10px] font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap" style={style}>{check.text}</span>
 }
 
@@ -1814,9 +1814,9 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
     printHTML(body, { landscape: true })
   }
 
-  if (loading) return <div className="pt-6 text-center font-body text-slate-400">Loading…</div>
-  if (!sched.days.length) return <Card><p className="font-body text-sm text-slate-500 text-center py-6">Set the event dates in <b>Setup → Event days</b> first, then come back to assign people.</p></Card>
-  if (!jobs.length) return <Card><p className="font-body text-sm text-slate-500 text-center py-6">Add your jobs in <b>Setup → Jobs</b> first (you can import your committees there), then assign people here.</p></Card>
+  if (loading) return <div className="pt-6 text-center font-body text-[color:var(--muted)]">Loading…</div>
+  if (!sched.days.length) return <Card><p className="font-body text-sm text-[color:var(--muted)] text-center py-6">Set the event dates in <b>Setup → Event days</b> first, then come back to assign people.</p></Card>
+  if (!jobs.length) return <Card><p className="font-body text-sm text-[color:var(--muted)] text-center py-6">Add your jobs in <b>Setup → Jobs</b> first (you can import your committees there), then assign people here.</p></Card>
 
   const shiftName = (id) => sched.shifts.find((s) => s.id === id)?.name || 'Shift'
 
@@ -1833,13 +1833,13 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
       <p className="text-[12px]" style={{ color: 'var(--muted)' }}>{day?.label} · {shiftName(shiftId)} · {dsAssigns.length} on this shift{!dsActive && <span className="ml-2 font-semibold" style={{ color: 'var(--warn-fg)' }}>(shift off this day)</span>}</p>
 
       {/* Not assigned */}
-      <Card style={{ borderStyle: 'dashed', borderColor: '#CBD5E1' }}>
-        <p className="font-display text-sm font-bold text-slate-900 mb-2">Not assigned · {notAssigned.length}</p>
-        {notAssigned.length === 0 ? <p className="font-body text-xs text-slate-300">Everyone on the roster has a job this shift.</p> : (
+      <Card style={{ borderStyle: 'dashed', borderColor: 'var(--border)' }}>
+        <p className="font-display text-sm font-bold text-[color:var(--text)] mb-2">Not assigned · {notAssigned.length}</p>
+        {notAssigned.length === 0 ? <p className="font-body text-xs text-[color:var(--muted)]">Everyone on the roster has a job this shift.</p> : (
           <div className="space-y-2">
             {notAssigned.map((p) => (
               <div key={p.id} className="flex items-center gap-2">
-                <span className="font-body text-sm text-slate-800 min-w-0 flex-1 truncate">{p.name}{p.role === 'Volunteer' && <span className="text-slate-400 text-[11px]"> · volunteer</span>}</span>
+                <span className="font-body text-sm text-[color:var(--text)] min-w-0 flex-1 truncate">{p.name}{p.role === 'Volunteer' && <span className="text-[color:var(--muted)] text-[11px]"> · volunteer</span>}</span>
                 <div className="w-44 shrink-0"><SearchSelect value="" options={jobs.map((j) => ({ value: j.id, label: j.name }))} onPick={(jid) => assign(p.id, jid)} placeholder="Assign…" sort={false} /></div>
               </div>
             ))}
@@ -1856,30 +1856,30 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
             <Card key={jb.id}>
               <div className="pb-2 mb-2 flex items-center justify-between gap-2" style={{ borderBottom: `2px solid ${GOLD}` }}>
                 <div className="min-w-0">
-                  <p className="font-display text-sm font-bold text-slate-900">{jb.name} <span className="font-body text-xs font-normal text-slate-400">{list.length}</span></p>
-                  <p className="font-body text-[11px] text-slate-400 truncate">{[lead ? `Lead: ${lead.name}` : 'No lead', jb.meetAt && `Meet: ${jb.meetAt}`].filter(Boolean).join(' · ')}</p>
+                  <p className="font-display text-sm font-bold text-[color:var(--text)]">{jb.name} <span className="font-body text-xs font-normal text-[color:var(--muted)]">{list.length}</span></p>
+                  <p className="font-body text-[11px] text-[color:var(--muted)] truncate">{[lead ? `Lead: ${lead.name}` : 'No lead', jb.meetAt && `Meet: ${jb.meetAt}`].filter(Boolean).join(' · ')}</p>
                 </div>
               </div>
-              {list.length === 0 ? <p className="font-body text-xs text-slate-300 py-1">No one assigned</p> : (
+              {list.length === 0 ? <p className="font-body text-xs text-[color:var(--muted)] py-1">No one assigned</p> : (
                 <div className="space-y-2.5">
                   {list.map((a, i) => {
                     const p = peopleById[a.personId] || { name: '—' }
                     const check = assignmentCheck({ holes: a.holes, equipmentId: a.equipmentId, others: list.filter((o) => o.id !== a.id).map((o) => ({ personName: peopleById[o.personId]?.name || '', equipmentId: o.equipmentId })) })
                     return (
-                      <div key={a.id} className="rounded-xl border border-slate-100 p-2.5">
+                      <div key={a.id} className="rounded-xl border border-[color:var(--border-soft)] p-2.5">
                         <div className="flex items-center gap-2 mb-1.5">
-                          <span className="font-body text-[11px] font-bold text-slate-400 shrink-0 w-10">{i + 1}/{list.length}</span>
-                          <span className="font-body text-sm font-semibold text-slate-800 min-w-0 flex-1 truncate">{p.name}</span>
+                          <span className="font-body text-[11px] font-bold text-[color:var(--muted)] shrink-0 w-10">{i + 1}/{list.length}</span>
+                          <span className="font-body text-sm font-semibold text-[color:var(--text)] min-w-0 flex-1 truncate">{p.name}</span>
                           <CheckChip check={check} />
                           <div className="flex items-center shrink-0">
                             <button onClick={() => move(a, list, -1)} disabled={i === 0} className="p-1 disabled:opacity-25" style={{ color: FERN }}><ChevronUp size={15} /></button>
                             <button onClick={() => move(a, list, 1)} disabled={i === list.length - 1} className="p-1 disabled:opacity-25" style={{ color: FERN }}><ChevronDown size={15} /></button>
-                            <button onClick={() => removeAssign(a.id)} title="Unassign" className="text-slate-300 hover:text-red-500 p-1"><X size={15} /></button>
+                            <button onClick={() => removeAssign(a.id)} title="Unassign" className="text-[color:var(--muted)] hover:text-[color:var(--bad-fg)] p-1"><X size={15} /></button>
                           </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-10">
-                          <div><label className="font-body text-[10px] font-bold uppercase text-slate-400 block mb-0.5">Equipment</label><EquipCell value={a.equipmentId ? (equipById[a.equipmentId]?.name || '') : ''} options={equipNames} onSave={(name) => pickEquip(a, name)} /></div>
-                          <div><label className="font-body text-[10px] font-bold uppercase text-slate-400 block mb-0.5">Holes</label><HoleCell value={a.holes} onSave={(holes) => saveHoles(a, holes)} /></div>
+                          <div><label className="font-body text-[10px] font-bold uppercase text-[color:var(--muted)] block mb-0.5">Equipment</label><EquipCell value={a.equipmentId ? (equipById[a.equipmentId]?.name || '') : ''} options={equipNames} onSave={(name) => pickEquip(a, name)} /></div>
+                          <div><label className="font-body text-[10px] font-bold uppercase text-[color:var(--muted)] block mb-0.5">Holes</label><HoleCell value={a.holes} onSave={(holes) => saveHoles(a, holes)} /></div>
                         </div>
                       </div>
                     )
@@ -2316,7 +2316,7 @@ function PhotoAdder({ onAdd, busy, label = 'Add photo', multiple = true }) {
   return (
     <>
       <input ref={ref} type="file" accept="image/*" multiple={multiple} className="hidden" onChange={async (e) => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length) await onAdd(files) }} />
-      <button onClick={() => ref.current?.click()} disabled={busy} className="font-body text-[11px] font-bold px-3 py-2 rounded-xl border disabled:opacity-50 flex items-center gap-1" style={{ color: FERN, borderColor: '#E2E8F0' }}><ImageIcon size={13} /> {busy ? 'Adding…' : label}</button>
+      <button onClick={() => ref.current?.click()} disabled={busy} className="font-body text-[11px] font-bold px-3 py-2 rounded-xl border disabled:opacity-50 flex items-center gap-1" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><ImageIcon size={13} /> {busy ? 'Adding…' : label}</button>
     </>
   )
 }
@@ -2508,64 +2508,64 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
 
       {/* Branding & sponsors */}
       <Card>
-        <p className="font-display text-base font-semibold text-slate-900 mb-1">Branding & Sponsors</p>
-        <p className="font-body text-xs text-slate-500 mb-3">Set the booklet's brand color, cover, club logo and sponsors. Transparent PNG logos look best.</p>
+        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Branding & Sponsors</p>
+        <p className="font-body text-xs text-[color:var(--muted)] mb-3">Set the booklet's brand color, cover, club logo and sponsors. Transparent PNG logos look best.</p>
 
         {/* Brand color */}
-        <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Brand color</label>
+        <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Brand color</label>
         <div className="flex flex-wrap items-center gap-2 mb-4">
           {BRAND_COLORS.map((c) => (
             <button key={c.hex} onClick={() => { setThemeColor(c.hex); setDirty(true) }} title={c.name} className="w-8 h-8 rounded-full border-2 transition" style={{ backgroundColor: c.hex, borderColor: themeColor === c.hex ? GOLD : 'transparent', boxShadow: themeColor === c.hex ? '0 0 0 2px white inset' : 'none' }} aria-label={c.name} />
           ))}
-          <label className="flex items-center gap-1.5 ml-1 font-body text-[11px] text-slate-500">
+          <label className="flex items-center gap-1.5 ml-1 font-body text-[11px] text-[color:var(--muted)]">
             Custom
-            <input type="color" value={themeColor} onChange={(e) => { setThemeColor(e.target.value); setDirty(true) }} className="w-8 h-8 rounded border border-slate-200 bg-white p-0.5" />
+            <input type="color" value={themeColor} onChange={(e) => { setThemeColor(e.target.value); setDirty(true) }} className="w-8 h-8 rounded border border-[color:var(--border)] bg-[var(--surface)] p-0.5" />
           </label>
         </div>
 
         <div className="flex flex-wrap gap-8">
           <div>
-            <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Club logo (cover)</label>
+            <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Club logo (cover)</label>
             {logo ? (
               <div className="relative w-40">
-                <div className="rounded-lg border border-slate-200 p-2 flex items-center justify-center" style={{ backgroundColor: themeColor, height: 88 }}>
+                <div className="rounded-lg border border-[color:var(--border)] p-2 flex items-center justify-center" style={{ backgroundColor: themeColor, height: 88 }}>
                   <img src={logo} alt="Club logo" className="max-h-full max-w-full object-contain" />
                 </div>
-                <button onClick={() => { setLogo(''); setDirty(true) }} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 shadow flex items-center justify-center text-red-500" aria-label="Remove logo"><X size={13} /></button>
+                <button onClick={() => { setLogo(''); setDirty(true) }} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove logo"><X size={13} /></button>
               </div>
             ) : (
               <PhotoAdder onAdd={uploadLogo} busy={imgBusy} label="Add logo" multiple={false} />
             )}
-            {logo && <p className="font-body text-[10px] text-slate-400 mt-1 w-40">Use a white or light logo so it stands out on the cover.</p>}
+            {logo && <p className="font-body text-[10px] text-[color:var(--muted)] mt-1 w-40">Use a white or light logo so it stands out on the cover.</p>}
           </div>
 
           <div>
-            <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Cover photo (optional)</label>
+            <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Cover photo (optional)</label>
             {coverPhoto ? (
               <div className="relative w-40">
-                <img src={coverPhoto} alt="Cover" className="w-40 h-24 object-cover rounded-lg border border-slate-200" />
-                <button onClick={() => { setCoverPhoto(''); setDirty(true) }} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 shadow flex items-center justify-center text-red-500" aria-label="Remove cover photo"><X size={13} /></button>
+                <img src={coverPhoto} alt="Cover" className="w-40 h-24 object-cover rounded-lg border border-[color:var(--border)]" />
+                <button onClick={() => { setCoverPhoto(''); setDirty(true) }} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove cover photo"><X size={13} /></button>
               </div>
             ) : (
               <PhotoAdder onAdd={uploadCover} busy={imgBusy} label="Add cover photo" multiple={false} />
             )}
-            <p className="font-body text-[10px] text-slate-400 mt-1 w-40">A course or trophy shot behind the title, tinted in your brand color.</p>
+            <p className="font-body text-[10px] text-[color:var(--muted)] mt-1 w-40">A course or trophy shot behind the title, tinted in your brand color.</p>
           </div>
         </div>
 
         <div className="mt-4">
-          <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Sponsor logos</label>
+          <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Sponsor logos</label>
           <div className="flex flex-wrap gap-3 items-start">
             {sponsors.map((sp, idx) => (
               <div key={idx} className="w-32">
                 <div className="relative">
-                  <div className="rounded-lg border border-slate-200 bg-white p-2 flex items-center justify-center" style={{ height: 64 }}>
+                  <div className="rounded-lg border border-[color:var(--border)] bg-[var(--surface)] p-2 flex items-center justify-center" style={{ height: 64 }}>
                     <img src={sp.src} alt="" className="max-h-full max-w-full object-contain" />
                   </div>
-                  <button onClick={() => removeSponsor(idx)} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 shadow flex items-center justify-center text-red-500" aria-label="Remove sponsor"><X size={13} /></button>
+                  <button onClick={() => removeSponsor(idx)} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove sponsor"><X size={13} /></button>
                 </div>
-                <input value={sp.name || ''} onChange={(e) => setSponsorField(idx, { name: e.target.value })} placeholder="Sponsor name" className="w-32 mt-1 text-[11px] font-body border border-slate-200 rounded px-1.5 py-1 outline-none" />
-                <select value={sp.tier || 'Gold'} onChange={(e) => setSponsorField(idx, { tier: e.target.value })} className="w-32 mt-1 text-[11px] font-body border border-slate-200 rounded px-1 py-1 bg-white">
+                <input value={sp.name || ''} onChange={(e) => setSponsorField(idx, { name: e.target.value })} placeholder="Sponsor name" className="w-32 mt-1 text-[11px] font-body border border-[color:var(--border)] rounded px-1.5 py-1 outline-none" />
+                <select value={sp.tier || 'Gold'} onChange={(e) => setSponsorField(idx, { tier: e.target.value })} className="w-32 mt-1 text-[11px] font-body border border-[color:var(--border)] rounded px-1 py-1 bg-[var(--surface)]">
                   {SPONSOR_TIERS.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
@@ -2577,38 +2577,38 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
 
       {/* Back cover */}
       <Card>
-        <p className="font-display text-base font-semibold text-slate-900 mb-1">Back Cover</p>
-        <p className="font-body text-xs text-slate-500 mb-3">The last page — a closing thank-you, an optional background photo, and a headline “Presented by” sponsor.</p>
+        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Back Cover</p>
+        <p className="font-body text-xs text-[color:var(--muted)] mb-3">The last page — a closing thank-you, an optional background photo, and a headline “Presented by” sponsor.</p>
         <div className="space-y-3">
           <div>
-            <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Closing message</label>
+            <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Closing message</label>
             <textarea value={backCover.message || ''} onChange={(e) => setBc({ message: e.target.value })} rows={2} className={inputCls} style={{ resize: 'vertical' }} placeholder="Thank you for volunteering!" />
           </div>
           <div className="flex flex-wrap gap-8">
             <div>
-              <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Background photo</label>
+              <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Background photo</label>
               {backCover.photo ? (
                 <div className="relative w-40">
-                  <img src={backCover.photo} alt="" className="w-40 h-24 object-cover rounded-lg border border-slate-200" />
-                  <button onClick={() => setBc({ photo: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 shadow flex items-center justify-center text-red-500" aria-label="Remove photo"><X size={13} /></button>
+                  <img src={backCover.photo} alt="" className="w-40 h-24 object-cover rounded-lg border border-[color:var(--border)]" />
+                  <button onClick={() => setBc({ photo: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove photo"><X size={13} /></button>
                 </div>
               ) : (
                 <PhotoAdder onAdd={uploadBcPhoto} busy={imgBusy} label="Add photo" multiple={false} />
               )}
             </div>
             <div>
-              <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">“Presented by” sponsor</label>
+              <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">“Presented by” sponsor</label>
               {backCover.presentedByLogo ? (
                 <div className="relative w-40">
-                  <div className="rounded-lg border border-slate-200 bg-white p-2 flex items-center justify-center" style={{ height: 68 }}>
+                  <div className="rounded-lg border border-[color:var(--border)] bg-[var(--surface)] p-2 flex items-center justify-center" style={{ height: 68 }}>
                     <img src={backCover.presentedByLogo} alt="" className="max-h-full max-w-full object-contain" />
                   </div>
-                  <button onClick={() => setBc({ presentedByLogo: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 shadow flex items-center justify-center text-red-500" aria-label="Remove logo"><X size={13} /></button>
+                  <button onClick={() => setBc({ presentedByLogo: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove logo"><X size={13} /></button>
                 </div>
               ) : (
                 <PhotoAdder onAdd={uploadBcPresented} busy={imgBusy} label="Add logo" multiple={false} />
               )}
-              <input value={backCover.presentedByText || ''} onChange={(e) => setBc({ presentedByText: e.target.value })} placeholder="…or type a sponsor name" className="w-40 mt-2 text-[12px] font-body border border-slate-200 rounded-lg px-2.5 py-2 outline-none" />
+              <input value={backCover.presentedByText || ''} onChange={(e) => setBc({ presentedByText: e.target.value })} placeholder="…or type a sponsor name" className="w-40 mt-2 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2.5 py-2 outline-none" />
             </div>
           </div>
         </div>
@@ -2616,24 +2616,24 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
 
       {/* Schedule */}
       <Card>
-        <p className="font-display text-base font-semibold text-slate-900 mb-1">Schedule</p>
-        <p className="font-body text-xs text-slate-500 mb-3">A day-by-day timeline (times + activities) that prints on its own page. Leave empty to skip it.</p>
+        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Schedule</p>
+        <p className="font-body text-xs text-[color:var(--muted)] mb-3">A day-by-day timeline (times + activities) that prints on its own page. Leave empty to skip it.</p>
         <div className="space-y-3">
           {schedule.map((d, di) => (
-            <div key={di} className="rounded-xl border border-slate-100 p-3">
+            <div key={di} className="rounded-xl border border-[color:var(--border-soft)] p-3">
               <div className="flex items-center gap-2 mb-2">
-                <input value={d.day || ''} onChange={(e) => setDay(di, { day: e.target.value })} placeholder="Day (e.g. Sunday, June 19)" className="flex-1 font-body text-sm font-bold border-b border-slate-100 pb-1 outline-none" />
-                <button onClick={() => removeDay(di)} className="text-red-400 p-1.5"><Trash2 size={15} /></button>
+                <input value={d.day || ''} onChange={(e) => setDay(di, { day: e.target.value })} placeholder="Day (e.g. Sunday, June 19)" className="flex-1 font-body text-sm font-bold border-b border-[color:var(--border-soft)] pb-1 outline-none" />
+                <button onClick={() => removeDay(di)} className="text-[color:var(--bad-fg)] p-1.5"><Trash2 size={15} /></button>
               </div>
               <div className="space-y-1.5">
                 {(d.rows || []).map((r, ri) => (
                   <div key={ri} className="flex items-center gap-2">
-                    <input value={r.time || ''} onChange={(e) => setRow(di, ri, { time: e.target.value })} placeholder="3:30 – 4 AM" className="w-28 shrink-0 text-[12px] font-body border border-slate-200 rounded-lg px-2 py-1.5 bg-white" />
-                    <input value={r.activity || ''} onChange={(e) => setRow(di, ri, { activity: e.target.value })} placeholder="Activity" className="flex-1 min-w-0 text-[12px] font-body border border-slate-200 rounded-lg px-2 py-1.5 bg-white" />
-                    <button onClick={() => removeRow(di, ri)} className="text-slate-300 hover:text-red-500 p-1 shrink-0"><X size={14} /></button>
+                    <input value={r.time || ''} onChange={(e) => setRow(di, ri, { time: e.target.value })} placeholder="3:30 – 4 AM" className="w-28 shrink-0 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
+                    <input value={r.activity || ''} onChange={(e) => setRow(di, ri, { activity: e.target.value })} placeholder="Activity" className="flex-1 min-w-0 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
+                    <button onClick={() => removeRow(di, ri)} className="text-[color:var(--muted)] hover:text-[color:var(--bad-fg)] p-1 shrink-0"><X size={14} /></button>
                   </div>
                 ))}
-                <button onClick={() => addRow(di)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full" style={{ color: FERN, border: '1px solid #E2E8F0' }}><Plus size={12} className="inline" /> Add time</button>
+                <button onClick={() => addRow(di)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={12} className="inline" /> Add time</button>
               </div>
             </div>
           ))}
@@ -2643,19 +2643,19 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
 
       {/* Auto pages from the roster */}
       <Card>
-        <p className="font-display text-base font-semibold text-slate-900 mb-1">Roster Pages (automatic)</p>
-        <p className="font-body text-xs text-slate-500 mb-3">These pages build themselves from your roster ({people.length} on it now) — no retyping. They appear in Print &amp; PDF; the public phone link leaves them off to keep contact details private.</p>
+        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Roster Pages (automatic)</p>
+        <p className="font-body text-xs text-[color:var(--muted)] mb-3">These pages build themselves from your roster ({people.length} on it now) — no retyping. They appear in Print &amp; PDF; the public phone link leaves them off to keep contact details private.</p>
         <div className="space-y-2">
           {[['thankYou', 'Thank You Volunteers', 'A big name-cloud thank-you page.'], ['directory', 'Volunteer Directory', 'Everyone with their club & email.'], ['yearsOfService', 'Years of Service', 'Anyone with a "years of service" set, ranked.'], ['meetTeam', 'Meet the Team', 'Crew/staff with a headshot, title & phone.']].map(([k, label, desc]) => (
-            <label key={k} className="flex items-start gap-2.5 rounded-xl border border-slate-100 px-3 py-2.5 cursor-pointer">
+            <label key={k} className="flex items-start gap-2.5 rounded-xl border border-[color:var(--border-soft)] px-3 py-2.5 cursor-pointer">
               <input type="checkbox" checked={!!autoPages[k]} onChange={() => toggleAuto(k)} className="mt-0.5" />
-              <span><span className="font-body text-sm font-bold text-slate-900">{label}</span><span className="font-body text-[11px] text-slate-400 block">{desc}</span></span>
+              <span><span className="font-body text-sm font-bold text-[color:var(--text)]">{label}</span><span className="font-body text-[11px] text-[color:var(--muted)] block">{desc}</span></span>
             </label>
           ))}
         </div>
         {autoPages.thankYou && (
           <div className="mt-3">
-            <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Thank-you message</label>
+            <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Thank-you message</label>
             <textarea value={thankYouMessage} onChange={(e) => { setThankYouMessage(e.target.value); setDirty(true) }} rows={2} className={inputCls} style={{ resize: 'vertical' }} placeholder={`From all of us at ${courseInfo.clubName || 'the club'} — thank you for volunteering…`} />
           </div>
         )}
@@ -2663,24 +2663,24 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
 
       {/* Hole-by-hole */}
       <Card>
-        <p className="font-display text-base font-semibold text-slate-900 mb-1">Hole-by-Hole</p>
-        <p className="font-body text-xs text-slate-500 mb-3">A page walking each hole — number, par, yardage, a diagram/photo, and a description. Leave empty to skip.</p>
+        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Hole-by-Hole</p>
+        <p className="font-body text-xs text-[color:var(--muted)] mb-3">A page walking each hole — number, par, yardage, a diagram/photo, and a description. Leave empty to skip.</p>
         <div className="space-y-3">
           {holes.map((h, i) => (
-            <div key={i} className="rounded-xl border border-slate-100 p-3">
+            <div key={i} className="rounded-xl border border-[color:var(--border-soft)] p-3">
               <div className="flex items-center gap-2 mb-2">
-                <input value={h.num || ''} onChange={(e) => setHole(i, { num: e.target.value })} placeholder="#" className="w-14 text-sm font-bold font-body border border-slate-200 rounded-lg px-2 py-1.5 bg-white" />
-                <input value={h.par || ''} onChange={(e) => setHole(i, { par: e.target.value })} placeholder="Par" className="w-16 text-[12px] font-body border border-slate-200 rounded-lg px-2 py-1.5 bg-white" />
-                <input value={h.yards || ''} onChange={(e) => setHole(i, { yards: e.target.value })} placeholder="Yards" className="w-20 text-[12px] font-body border border-slate-200 rounded-lg px-2 py-1.5 bg-white" />
+                <input value={h.num || ''} onChange={(e) => setHole(i, { num: e.target.value })} placeholder="#" className="w-14 text-sm font-bold font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
+                <input value={h.par || ''} onChange={(e) => setHole(i, { par: e.target.value })} placeholder="Par" className="w-16 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
+                <input value={h.yards || ''} onChange={(e) => setHole(i, { yards: e.target.value })} placeholder="Yards" className="w-20 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
                 <span className="flex-1" />
-                <button onClick={() => removeHole(i)} className="text-red-400 p-1.5"><Trash2 size={15} /></button>
+                <button onClick={() => removeHole(i)} className="text-[color:var(--bad-fg)] p-1.5"><Trash2 size={15} /></button>
               </div>
               <div className="flex gap-3 items-start">
                 <div className="shrink-0">
                   {h.img ? (
                     <div className="relative">
-                      <img src={h.img} alt="" className="w-24 h-24 object-cover rounded-lg border border-slate-200" />
-                      <button onClick={() => setHole(i, { img: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 shadow flex items-center justify-center text-red-500" aria-label="Remove"><X size={13} /></button>
+                      <img src={h.img} alt="" className="w-24 h-24 object-cover rounded-lg border border-[color:var(--border)]" />
+                      <button onClick={() => setHole(i, { img: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove"><X size={13} /></button>
                     </div>
                   ) : (
                     <PhotoAdder onAdd={(files) => uploadHoleImg(i, files)} busy={imgBusy} label="Diagram" multiple={false} />
@@ -2695,37 +2695,37 @@ function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo })
       </Card>
 
       {sections.length === 0 ? (
-        <Card><p className="font-body text-sm text-slate-400 text-center py-6">No handbook yet. Start with a template or add your own sections. Volunteers can read it on their phones from the handbook link (in Setup).</p></Card>
+        <Card><p className="font-body text-sm text-[color:var(--muted)] text-center py-6">No handbook yet. Start with a template or add your own sections. Volunteers can read it on their phones from the handbook link (in Setup).</p></Card>
       ) : (
         <div className="space-y-3">
           {sections.map((s, i) => (
             <Card key={i} style={s.fullPage ? { borderColor: GOLD, borderWidth: 1 } : undefined}>
               <div className="flex items-center gap-2 mb-2">
-                <input value={s.title} onChange={(e) => set(i, { title: e.target.value })} className="flex-1 font-display text-base font-semibold text-slate-900 border-b border-slate-100 pb-1 outline-none" />
-                <button onClick={() => toggleFullPage(i)} title="Print this as a full-page photo" className="font-body text-[10px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={s.fullPage ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: '#F1F5F9', color: '#64748B' }}>Full-page photo</button>
+                <input value={s.title} onChange={(e) => set(i, { title: e.target.value })} className="flex-1 font-display text-base font-semibold text-[color:var(--text)] border-b border-[color:var(--border-soft)] pb-1 outline-none" />
+                <button onClick={() => toggleFullPage(i)} title="Print this as a full-page photo" className="font-body text-[10px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={s.fullPage ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'var(--track)', color: 'var(--muted)' }}>Full-page photo</button>
                 <button onClick={() => move(i, -1)} disabled={i === 0} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: FERN }}><ChevronUp size={16} /></button>
                 <button onClick={() => move(i, 1)} disabled={i === sections.length - 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: FERN }}><ChevronDown size={16} /></button>
-                <button onClick={() => remove(i)} className="text-red-400 p-1.5"><Trash2 size={15} /></button>
+                <button onClick={() => remove(i)} className="text-[color:var(--bad-fg)] p-1.5"><Trash2 size={15} /></button>
               </div>
               {s.fullPage
-                ? <p className="font-body text-[11px] text-slate-500 mb-2">This section prints as a <b>full-page photo</b> using the first photo below, with the title (and any text) overlaid at the bottom.</p>
+                ? <p className="font-body text-[11px] text-[color:var(--muted)] mb-2">This section prints as a <b>full-page photo</b> using the first photo below, with the title (and any text) overlaid at the bottom.</p>
                 : <textarea value={s.body} onChange={(e) => set(i, { body: e.target.value })} rows={4} className={inputCls} style={{ resize: 'vertical' }} placeholder="Write this section…" />}
               <div className="mt-3">
-                <label className="font-body text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1.5">Photos</label>
+                <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Photos</label>
                 <div className="flex flex-wrap gap-3 items-start">
                   {(s.images || []).map((im, idx) => (
                     <div key={idx} className="w-28">
                       <div className="relative">
-                        <img src={im.src} alt="" className="w-28 h-20 object-cover rounded-lg border border-slate-200" />
-                        <button onClick={() => removeImage(i, idx)} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 shadow flex items-center justify-center text-red-500" aria-label="Remove photo"><X size={13} /></button>
+                        <img src={im.src} alt="" className="w-28 h-20 object-cover rounded-lg border border-[color:var(--border)]" />
+                        <button onClick={() => removeImage(i, idx)} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove photo"><X size={13} /></button>
                         {idx === 0 && <span className="absolute bottom-1 left-1 font-body text-[9px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: 'rgba(0,0,0,0.55)', color: 'white' }}>Lead</span>}
                       </div>
-                      <input value={im.caption || ''} onChange={(e) => setCaption(i, idx, e.target.value)} placeholder="Caption" className="w-28 mt-1 text-[11px] font-body border border-slate-200 rounded px-1.5 py-1 outline-none" />
+                      <input value={im.caption || ''} onChange={(e) => setCaption(i, idx, e.target.value)} placeholder="Caption" className="w-28 mt-1 text-[11px] font-body border border-[color:var(--border)] rounded px-1.5 py-1 outline-none" />
                     </div>
                   ))}
                   <div className="pt-0.5"><PhotoAdder onAdd={(files) => addImages(i, files)} busy={imgBusy} /></div>
                 </div>
-                {(s.images || []).length > 0 && <p className="font-body text-[10px] text-slate-400 mt-1.5">The first photo prints large under the heading; the rest appear as a gallery.</p>}
+                {(s.images || []).length > 0 && <p className="font-body text-[10px] text-[color:var(--muted)] mt-1.5">The first photo prints large under the heading; the rest appear as a gallery.</p>}
               </div>
             </Card>
           ))}
