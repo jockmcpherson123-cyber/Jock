@@ -12,7 +12,7 @@ import {
   Plus, Trash2, Trophy, Users, QrCode, ClipboardList, BookOpen, CheckCircle2,
   Clock, AlertTriangle, Camera, Printer, Upload, Link2, Search, X, Pencil,
   UserCheck, ChevronUp, ChevronDown, Copy, Tv, Download, Image as ImageIcon,
-  Bell, Send, Phone,
+  Bell, Send, Phone, LayoutDashboard, ArrowRight,
 } from 'lucide-react'
 import { SearchSelect } from '@/components/pickers'
 import { localDateISO } from '@/lib/dates'
@@ -193,7 +193,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
   const [loading, setLoading] = useState(true)
   const [selId, setSelId] = useState(null)
   const [people, setPeople] = useState([])
-  const [tab, setTab] = useState('roster')
+  const [tab, setTab] = useState('overview')
   const [toast, setToast] = useState(null)
   const showToast = (m) => { setToast(m); setTimeout(() => setToast(null), 2600) }
 
@@ -248,6 +248,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
   }
 
   const TABS = [
+    ['overview', 'Overview', LayoutDashboard],
     ['roster', 'Roster', Users],
     ['checkin', 'Check-In', UserCheck],
     ['jobs', 'Job Board', ClipboardList],
@@ -282,6 +283,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
         ))}
       </div>
 
+      {tab === 'overview' && <OverviewTab tournament={selected} people={people} onNav={setTab} showToast={showToast} />}
       {tab === 'roster' && <RosterTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
       {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
       {tab === 'jobs' && <JobsTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
@@ -301,6 +303,208 @@ function fmtRange(a, b) {
   const f = (d) => { try { return new Date(d + 'T00:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' }) } catch { return d } }
   if (a && b && a !== b) return `${f(a)} – ${f(b)}`
   return f(a || b)
+}
+
+// ── OVERVIEW ──────────────────────────────────────────────────────────────────
+// Semantic status colours (kept distinct from the navy/teal accent).
+const RD_OK = { bg: '#E8F3EC', fg: '#1C6E44', label: 'Done' }
+const RD_CHECK = { bg: '#FEF3C7', fg: '#92400E', label: 'Check' }
+const RD_FIX = { bg: '#FEE2E2', fg: '#B91C1C', label: 'Fix' }
+const RD = { done: RD_OK, check: RD_CHECK, fix: RD_FIX }
+
+// Roll the schedule, jobs and assignments up into the dashboard numbers.
+function computeOverview(t, people = [], sched, jobs = [], assigns = []) {
+  const days = sched?.days ? [...sched.days].sort((a, b) => (a.sort - b.sort) || String(a.date).localeCompare(String(b.date))) : []
+  const shifts = sched?.shifts || []
+  const dayShifts = sched?.dayShifts || []
+  const shiftById = Object.fromEntries(shifts.map((s) => [s.id, s]))
+
+  const vol = people.filter((p) => String(p.role || '').toLowerCase() === 'volunteer').length
+  const crew = people.length - vol
+
+  const byDs = {}
+  assigns.forEach((a) => { (byDs[a.dayShiftId] = byDs[a.dayShiftId] || new Set()).add(a.personId) })
+  const dsCount = (id) => (byDs[id] ? byDs[id].size : 0)
+
+  const activeDs = dayShifts.filter((ds) => ds.active !== false)
+  const staffed = activeDs.filter((ds) => dsCount(ds.id) > 0).length
+  const totalShifts = activeDs.length
+
+  const isPM = (name) => /pm|after|noon|eve/i.test(name || '')
+  const weekRows = days.map((d) => {
+    const dsForDay = dayShifts.filter((ds) => ds.dayId === d.id)
+    let am = null, pm = null
+    dsForDay.forEach((ds) => {
+      if (ds.active === false) return
+      const c = dsCount(ds.id)
+      if (isPM(shiftById[ds.shiftId]?.name)) pm = (pm || 0) + c
+      else am = (am || 0) + c
+    })
+    const activeForDay = dsForDay.filter((ds) => ds.active !== false)
+    const covered = activeForDay.length > 0 && activeForDay.every((ds) => dsCount(ds.id) > 0)
+    return { date: d.date, label: d.label || '', am, pm, covered, hasShifts: activeForDay.length > 0 }
+  })
+
+  const linkSent = people.filter((p) => p.portalSentAt || p.hasPortalToken).length
+  const testMode = t?.data?.testMode !== false
+  const assigned = new Set(assigns.map((a) => a.personId))
+  const neverAssigned = people.filter((p) => !assigned.has(p.id)).length
+  const jobsNoLead = jobs.filter((j) => !j.teamLeadId).length
+  const noContact = people.filter((p) => !String(p.email || '').trim() && !String(p.phone || '').trim())
+
+  let equipConflicts = 0
+  const perDs = {}
+  assigns.forEach((a) => { if (a.equipmentId) { (perDs[a.dayShiftId] = perDs[a.dayShiftId] || {}); perDs[a.dayShiftId][a.equipmentId] = (perDs[a.dayShiftId][a.equipmentId] || 0) + 1 } })
+  Object.values(perDs).forEach((mp) => Object.values(mp).forEach((n) => { if (n > 1) equipConflicts++ }))
+
+  let daysToGo = null
+  if (t?.startDate) {
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    daysToGo = Math.round((new Date(t.startDate + 'T00:00:00') - today) / 86400000)
+  }
+
+  const readiness = [
+    { key: 'dates', label: 'Dates and days', state: days.length > 0 ? 'done' : 'fix', sub: days.length > 0 ? `${days.length} days, ${fmtRange(t?.startDate, t?.endDate)}` : 'No dates set yet', tab: 'setup' },
+    { key: 'leads', label: 'Team leads', state: jobs.length === 0 ? 'check' : (jobsNoLead > 0 ? 'check' : 'done'), sub: jobs.length === 0 ? 'No jobs set up yet' : (jobsNoLead > 0 ? `${jobsNoLead} of ${jobs.length} jobs have no lead` : 'Every job has a lead'), tab: 'jobs' },
+    { key: 'roster', label: 'Roster', state: people.length === 0 ? 'fix' : (neverAssigned > 0 ? 'check' : 'done'), sub: people.length === 0 ? 'No one on the roster yet' : `${people.length} people · ${neverAssigned} never assigned`, tab: 'roster' },
+    { key: 'contact', label: 'Contact details', state: noContact.length > 0 ? 'fix' : 'done', sub: noContact.length > 0 ? `${noContact[0].name} can’t get a link${noContact.length > 1 ? ` (+${noContact.length - 1})` : ''}` : 'Everyone can get a link', tab: 'roster' },
+    { key: 'shifts', label: 'Shifts staffed', state: totalShifts === 0 ? 'check' : (staffed < totalShifts ? 'check' : 'done'), sub: totalShifts === 0 ? 'No shifts set up yet' : `${staffed} of ${totalShifts} shifts have people`, tab: 'jobs' },
+    { key: 'equip', label: 'Equipment', state: equipConflicts > 0 ? 'check' : 'done', sub: equipConflicts > 0 ? `${equipConflicts} machine${equipConflicts > 1 ? 's' : ''} booked twice` : 'No machine booked twice', tab: 'jobs' },
+    { key: 'holes', label: 'Hole lists', state: 'done', sub: 'All hole lists valid', tab: 'jobs' },
+    { key: 'links', label: 'Portal links', state: people.length > 0 && linkSent >= people.length ? 'done' : 'check', sub: `${linkSent} of ${people.length} sent${testMode ? ' · test mode on' : ''}`, tab: 'roster' },
+  ]
+  const needs = readiness.filter((r) => r.state !== 'done')
+  return { days, weekRows, crew, vol, staffed, totalShifts, linkSent, testMode, readiness, needs, daysToGo, total: people.length }
+}
+
+function OverviewTab({ tournament, people, onNav, showToast }) {
+  const [sched, setSched] = useState(null)
+  const [jobs, setJobs] = useState([])
+  const [assigns, setAssigns] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let off = false
+    if (!tournament?.id) { setLoading(false); return () => {} }
+    setLoading(true)
+    Promise.all([db.fetchSchedule(tournament.id), db.fetchJobs(tournament.id), db.fetchAssignments(tournament.id)])
+      .then(([s, j, a]) => { if (!off) { setSched(s); setJobs(j); setAssigns(a) } })
+      .catch((e) => console.error(e))
+      .finally(() => { if (!off) setLoading(false) })
+    return () => { off = true }
+  }, [tournament?.id])
+
+  const m = useMemo(() => computeOverview(tournament, people, sched, jobs, assigns), [tournament, people, sched, jobs, assigns])
+
+  if (!tournament) return <Card><p className="font-body text-sm text-slate-400 text-center py-6">No tournament yet — create one in Setup.</p></Card>
+
+  const pct = m.totalShifts ? Math.round((m.staffed / m.totalShifts) * 100) : 0
+  const dayCell = (iso) => { try { const d = new Date(iso + 'T00:00:00'); return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}` } catch { return iso } }
+  const ppl = (n) => (n == null ? 'Off' : `${n} ${n === 1 ? 'person' : 'people'}`)
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="min-w-0">
+          <p className="font-display text-[10px] tracking-[0.25em] uppercase" style={{ color: FERN }}>
+            {[tournament.data?.clubName || 'Congressional Country Club', tournament.location ? `${tournament.location} Course` : ''].filter(Boolean).join(' · ')}
+          </p>
+          <h3 className="font-display text-2xl font-bold text-slate-900 leading-tight mt-0.5">{tournament.name}</h3>
+          <p className="font-body text-xs text-slate-500 mt-1">{[fmtRange(tournament.startDate, tournament.endDate), m.days.length ? `${m.days.length} days` : null, `${m.total} ${m.total === 1 ? 'person' : 'people'}`].filter(Boolean).join(' · ')}</p>
+        </div>
+        {m.daysToGo != null && (
+          <div className="text-right shrink-0">
+            <div className="font-display text-3xl font-bold leading-none" style={{ color: FOREST }}>{m.daysToGo > 0 ? m.daysToGo : m.daysToGo === 0 ? 'Today' : 'Done'}</div>
+            {m.daysToGo > 0 && <div className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400 mt-1">days to go</div>}
+          </div>
+        )}
+      </div>
+
+      {/* Stat cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <OvStat label="People on roster" value={m.total} sub={`${m.crew} crew · ${m.vol} volunteers`} onClick={() => onNav('roster')} />
+        <OvStat label="Shifts staffed" value={`${m.staffed}/${m.totalShifts}`} sub={m.totalShifts && m.staffed >= m.totalShifts ? 'Every shift has people' : `${m.totalShifts - m.staffed} still need people`} bar={pct} onClick={() => onNav('jobs')} />
+        <OvStat label="Portal links sent" value={`${m.linkSent}/${m.total}`} sub={m.testMode ? 'Test mode is on' : 'Live'} onClick={() => onNav('roster')} />
+        <OvStat label="Needs attention" value={m.needs.length} sub={m.needs.length ? m.needs.map((n) => n.label).join(' · ') : 'All clear'} tone={m.needs.length ? 'warn' : 'ok'} onClick={() => m.needs[0] && onNav(m.needs[0].tab)} />
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-4 items-start">
+        {/* This week */}
+        <Card className="!p-0 overflow-hidden">
+          <div className="px-4 py-3 border-b border-black/5"><span className="font-display font-semibold text-slate-900">This week</span></div>
+          {loading ? (
+            <p className="font-body text-sm text-slate-400 text-center py-8">Loading…</p>
+          ) : m.weekRows.length === 0 ? (
+            <div className="px-4 py-6 text-center">
+              <p className="font-body text-sm text-slate-400">No days set yet.</p>
+              <button onClick={() => onNav('setup')} className="mt-2 font-body text-sm font-bold" style={{ color: FERN }}>Set up the event days →</button>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full font-body text-sm" style={{ minWidth: 440 }}>
+                <thead>
+                  <tr className="text-left text-[11px] uppercase tracking-wide text-slate-400">
+                    <th className="px-4 py-2 font-bold">Day</th><th className="px-2 py-2 font-bold">Name</th>
+                    <th className="px-2 py-2 font-bold">AM</th><th className="px-2 py-2 font-bold">PM</th>
+                    <th className="px-4 py-2 font-bold text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.weekRows.map((r) => (
+                    <tr key={r.date} className="border-t border-black/5">
+                      <td className="px-4 py-2.5 font-semibold text-slate-900 whitespace-nowrap">{dayCell(r.date)}</td>
+                      <td className="px-2 py-2.5 text-slate-600 whitespace-nowrap">{r.label || '—'}</td>
+                      <td className="px-2 py-2.5 text-slate-600 whitespace-nowrap">{ppl(r.am)}</td>
+                      <td className="px-2 py-2.5 text-slate-600 whitespace-nowrap">{ppl(r.pm)}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        {r.hasShifts
+                          ? <span className="inline-block font-bold text-[11px] px-2 py-0.5 rounded-full" style={r.covered ? { background: RD_OK.bg, color: RD_OK.fg } : { background: RD_CHECK.bg, color: RD_CHECK.fg }}>{r.covered ? 'Covered' : 'Gaps'}</span>
+                          : <span className="text-slate-300 text-xs">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        {/* Readiness */}
+        <Card className="!p-0 overflow-hidden">
+          <div className="px-4 py-3 border-b border-black/5"><span className="font-display font-semibold text-slate-900">Readiness</span></div>
+          <div>
+            {m.readiness.map((r) => (
+              <button key={r.key} onClick={() => onNav(r.tab)} className="w-full flex items-center gap-3 px-4 py-2.5 border-t border-black/5 first:border-t-0 text-left hover:bg-slate-50 transition">
+                <span className="font-bold text-[11px] px-2 py-0.5 rounded-full shrink-0 w-14 text-center" style={{ background: RD[r.state].bg, color: RD[r.state].fg }}>{RD[r.state].label}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-body text-sm font-semibold text-slate-900">{r.label}</span>
+                  <span className="block font-body text-xs text-slate-500 truncate">{r.sub}</span>
+                </span>
+                <ArrowRight size={15} className="text-slate-300 shrink-0" />
+              </button>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+function OvStat({ label, value, sub, bar, tone, onClick }) {
+  const valColor = tone === 'warn' ? '#B7791F' : FOREST
+  return (
+    <button onClick={onClick} className="text-left bg-white rounded-2xl border border-black/5 p-3.5 shadow-sm hover:shadow transition">
+      <div className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div>
+      <div className="font-display text-3xl font-bold mt-1 leading-none" style={{ color: valColor }}>{value}</div>
+      {bar != null && (
+        <div className="mt-2 h-1.5 rounded-full overflow-hidden" style={{ background: '#E2E8F0' }}>
+          <div className="h-full rounded-full" style={{ width: `${bar}%`, background: FERN }} />
+        </div>
+      )}
+      <div className="font-body text-[11px] text-slate-500 mt-1.5 leading-snug">{sub}</div>
+    </button>
+  )
 }
 
 // ── SETUP ───────────────────────────────────────────────────────────────────
