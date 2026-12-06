@@ -1,9 +1,12 @@
-// Email worker — drained once a minute by a Vercel Cron (see vercel.json), or by
-// a manual POST. It claims a batch of queued outbox rows (urgent first, one
-// worker per row via claim_outbox), resolves each recipient, enforces TEST MODE
-// here (not at the button), sends through Resend, and marks sent / failed with
-// 1/5/15-minute retries. Nothing sends until RESEND_API_KEY is set in Vercel.
+// Email worker — nudged right after an update is posted (fire-and-forget), and
+// drained once a day by a Vercel Cron (see vercel.json) as a backstop. It claims
+// a batch of queued outbox rows (urgent first, one worker per row via
+// claim_outbox), resolves each recipient, enforces TEST MODE here (not at the
+// button), sends through the shared mailer (Gmail when GMAIL_USER +
+// GMAIL_APP_PASSWORD are set, else Resend), and marks sent / failed with
+// 1/5/15-minute retries.
 import { createClient } from '@supabase/supabase-js'
+import { sendEmail, emailConfigured } from '@/lib/email'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -27,11 +30,11 @@ async function handle(request) {
   }
   const supabase = admin()
   if (!supabase) return Response.json({ error: 'Not configured' }, { status: 500 })
-  const RESEND_KEY = process.env.RESEND_API_KEY
-  const FROM = process.env.RESEND_FROM || 'Congressional Grounds <onboarding@resend.dev>'
-  if (!RESEND_KEY) return Response.json({ skipped: 'RESEND_API_KEY not set' })
+  if (!emailConfigured()) return Response.json({ skipped: 'email not configured (set GMAIL_USER + GMAIL_APP_PASSWORD in Vercel)' })
 
-  const { data: rows, error } = await supabase.rpc('claim_outbox', { p_limit: 50 })
+  // Keep the batch modest: Gmail sends are sequential (~1s each) and the function
+  // has a time budget. Leftovers are picked up by the next nudge or the daily cron.
+  const { data: rows, error } = await supabase.rpc('claim_outbox', { p_limit: 20 })
   if (error) return Response.json({ error: error.message }, { status: 500 })
   if (!rows || rows.length === 0) return Response.json({ sent: 0, failed: 0 })
 
@@ -62,17 +65,12 @@ async function handle(request) {
     if (!to) { await fail(supabase, row, 'No email address on file'); failed++; continue }
 
     try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: FROM, to, subject: row.subject || 'Update', html }),
-      })
-      if (res.ok) {
-        const j = await res.json().catch(() => ({}))
-        await supabase.from('outbox').update({ status: 'sent', provider_id: j.id || null, error: null, updated_at: new Date().toISOString() }).eq('id', row.id)
+      const r = await sendEmail({ to, subject: row.subject || 'Update', html, fromName: t.name || 'Congressional Grounds' })
+      if (r.ok) {
+        await supabase.from('outbox').update({ status: 'sent', provider_id: r.id || null, error: null, updated_at: new Date().toISOString() }).eq('id', row.id)
         sent++
       } else {
-        await retry(supabase, row, `Resend ${res.status}: ${(await res.text()).slice(0, 300)}`)
+        await retry(supabase, row, String(r.error || 'send failed').slice(0, 300))
         failed++
       }
     } catch (e) {
