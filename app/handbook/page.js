@@ -67,6 +67,8 @@ function BookReader({ file, title }) {
   const [failed, setFailed] = useState(false)
   const [page, setPage] = useState(0)
   const [count, setCount] = useState(0)
+  const [isPortrait, setIsPortrait] = useState(true)
+  const [showRotate, setShowRotate] = useState(true)
 
   const build = (startPage = 0) => {
     const stage = stageRef.current, holder = holderRef.current, PageFlip = PageFlipRef.current
@@ -76,6 +78,7 @@ function BookReader({ file, title }) {
     const cw = stage.clientWidth - 16, ch = stage.clientHeight - 8
     if (cw <= 0 || ch <= 0) return
     const portrait = cw < 760
+    setIsPortrait(portrait)
     let pageW, pageH
     if (portrait) { pageW = Math.min(cw, ch / ratio); pageH = pageW * ratio }
     else { pageH = Math.min(ch, (cw / 2) * ratio); pageW = pageH / ratio; if (pageW * 2 > cw) { pageW = cw / 2; pageH = pageW * ratio } }
@@ -102,9 +105,9 @@ function BookReader({ file, title }) {
         if (!PageFlip) throw new Error('reader-unavailable')
         PageFlipRef.current = PageFlip
 
-        const portraitGuess = window.innerWidth < 760
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
-        const targetW = Math.round(Math.min(1400, (portraitGuess ? Math.min(window.innerWidth, 560) : 640) * dpr))
+        // Rasterize at true device resolution so pages are crisp, not upscaled.
+        const dpr = Math.min(window.devicePixelRatio || 1, 3)
+        const targetW = Math.round(Math.min(1300, Math.min(window.innerWidth, 520) * dpr))
 
         const pdf = await pdfjsLib.getDocument(file.url).promise
         if (cancelled) return
@@ -181,6 +184,11 @@ function BookReader({ file, title }) {
           </div>
         )}
         <div ref={holderRef} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }} />
+        {ready && isPortrait && showRotate && (
+          <button onClick={() => setShowRotate(false)} aria-label="Dismiss" style={{ position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 7, background: 'rgba(232,238,245,0.95)', color: '#0E1B2E', border: 'none', borderRadius: 999, padding: '6px 13px', fontSize: 12, fontWeight: 600, boxShadow: '0 2px 10px rgba(0,0,0,0.3)', cursor: 'pointer' }}>
+            <span style={{ fontSize: 15 }}>↻</span> Turn your phone sideways to see two pages <span style={{ opacity: 0.5, marginLeft: 2 }}>✕</span>
+          </button>
+        )}
       </div>
 
       {ready && (
