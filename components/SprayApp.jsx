@@ -5729,7 +5729,7 @@ function SprayersSettings({ courseInfo = {}, onSave }) {
 
 // Palette a course can be tagged with — drives the course bar + section colors.
 const COURSE_COLORS = [
-  { hex: '#2563EB', name: 'Blue' }, { hex: '#C9A84C', name: 'Gold' }, { hex: '#3A6B4A', name: 'Green' },
+  { hex: '#2563EB', name: 'Blue' }, { hex: '#D4A017', name: 'Gold' }, { hex: '#3A6B4A', name: 'Green' },
   { hex: '#B23A2E', name: 'Red' }, { hex: '#7C3AED', name: 'Purple' }, { hex: '#0E7490', name: 'Teal' },
   { hex: '#B45309', name: 'Amber' }, { hex: '#1A1A16', name: 'Black' },
 ]
@@ -7767,7 +7767,35 @@ function WhiteboardCrew({ roster = [], operators = [], crewMembers = [], courses
   const [name, setName] = useState('')
   const [importOpen, setImportOpen] = useState(false)
   const [csv, setCsv] = useState('')
+  const [filling, setFilling] = useState(false)
+  const [fillMsg, setFillMsg] = useState('')
   const courseNames = courses.map((c) => c.name)
+
+  // Backfill each person's home course from the course they worked most over the
+  // last 60 days, for anyone who doesn't have one set yet. Lists who it couldn't
+  // work out so they can be set by hand.
+  const fillHomeCourse = async () => {
+    setFilling(true); setFillMsg('')
+    try {
+      const to = localDateISO()
+      const hist = await db.fetchCrewTasks(addDaysISO(to, -60), to)
+      const tally = {}
+      hist.forEach((t) => { if (!t.assignee || !t.course) return; (tally[t.assignee] ||= {}); tally[t.assignee][t.course] = (tally[t.assignee][t.course] || 0) + 1 })
+      const next = { ...crew }
+      const unknown = []
+      let filled = 0
+      roster.forEach((n) => {
+        if (crew[n]?.course) return
+        const counts = tally[n]
+        const best = counts ? Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0] : null
+        if (best && courseNames.includes(best)) { next[n] = { ...(crew[n] || {}), course: best }; filled += 1 }
+        else unknown.push(n)
+      })
+      if (filled) onSaveCrew(next)
+      setFillMsg(`Set home course for ${filled} ${filled === 1 ? 'person' : 'people'}.${unknown.length ? ` Still needs setting: ${unknown.join(', ')}.` : ''}`)
+    } catch (e) { console.error(e); setFillMsg('Could not read the history.') }
+    setFilling(false)
+  }
   const langLabel = (code) => (CREW_LANGS.find(([c]) => c === code) || [])[1] || ''
   const setField = (person, key, value) => onSaveCrew({ ...crew, [person]: { ...(crew[person] || {}), [key]: value } })
   const addMember = () => { const v = name.trim(); if (!v) { return } if (!roster.includes(v)) onSaveMembers([...crewMembers, v]); setName('') }
@@ -7808,6 +7836,12 @@ function WhiteboardCrew({ roster = [], operators = [], crewMembers = [], courses
             <button type="button" onClick={addMember} disabled={!name.trim()} className="font-body text-xs font-bold px-4 rounded-xl text-white disabled:opacity-40 shrink-0" style={{ backgroundColor: FOREST }}>Add</button>
             <button type="button" onClick={() => setImportOpen(true)} className="font-body text-xs font-bold px-3 rounded-xl flex items-center gap-1.5 shrink-0" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title="Import crew from a CSV"><Upload size={13} /> <span className="hidden sm:inline">Import CSV</span></button>
           </div>
+          {courseNames.length >= 2 && (
+            <div className="flex items-center gap-2 mb-2 flex-wrap">
+              <button type="button" onClick={fillHomeCourse} disabled={filling} className="font-body text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 disabled:opacity-50" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title="Set each person's home course from the last 60 days">{filling ? 'Working…' : 'Fill home course from history'}</button>
+              {fillMsg && <span className="font-body text-[11px] text-slate-500">{fillMsg}</span>}
+            </div>
+          )}
         </>
       )}
       {roster.length === 0 ? (
