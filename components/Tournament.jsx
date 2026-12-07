@@ -18,7 +18,7 @@ import { SearchSelect } from '@/components/pickers'
 import { localDateISO } from '@/lib/dates'
 import * as db from '@/lib/db'
 import {
-  PERSON_ROLES, SHIRT_SIZES, SIGNUP_FIELD_TYPES, signupFieldsOf,
+  PERSON_ROLES, SHIRT_SIZES, SIGNUP_FIELD_TYPES, signupFieldsOf, signupIntroOf, signupImageOf,
   uniqueCode, personStatus, rosterStats, byCommittee, shortTime,
   committeesOf, shiftsOf, shiftLabel, qrDataUrl, courseToday, dayCheck,
   MAX_EVENT_DAYS, datesBetween, dayCount, dayShort, dayLong, defaultDayDate,
@@ -1124,9 +1124,19 @@ function SetupDetails({ selected, onSave, showToast }) {
 // name" question is locked because the roster needs a name.
 function SignupFormEditor({ selected, onSave, showToast }) {
   const [fields, setFields] = useState(signupFieldsOf(selected))
+  const [intro, setIntro] = useState(signupIntroOf(selected))
+  const [image, setImage] = useState(signupImageOf(selected))
+  const [imgBusy, setImgBusy] = useState(false)
+  const imgRef = useRef(null)
   const savedJson = JSON.stringify(signupFieldsOf(selected))
-  const dirty = JSON.stringify(fields) !== savedJson
-  useEffect(() => { setFields(signupFieldsOf(selected)) }, [selected.id])
+  const dirty = JSON.stringify(fields) !== savedJson || intro !== signupIntroOf(selected) || image !== signupImageOf(selected)
+  useEffect(() => { setFields(signupFieldsOf(selected)); setIntro(signupIntroOf(selected)); setImage(signupImageOf(selected)) }, [selected.id])
+
+  const pickImage = async (files) => {
+    if (!files?.[0]) return
+    setImgBusy(true)
+    try { setImage(await compressImage(files[0], 1200, 0.82)) } catch (e) { console.error(e) } finally { setImgBusy(false) }
+  }
 
   const setF = (i, patch) => setFields((arr) => arr.map((f, j) => (j === i ? { ...f, ...patch } : f)))
   const addField = () => setFields((arr) => [...arr, { id: `q${Date.now().toString(36)}`, label: 'New question', type: 'text', required: false, map: '' }])
@@ -1143,7 +1153,7 @@ function SignupFormEditor({ selected, onSave, showToast }) {
       ...(f.type === 'select' ? { options: (Array.isArray(f.options) ? f.options : String(f.options || '').split(',')).map((o) => String(o).trim()).filter(Boolean) } : {}),
       ...(f.locked ? { locked: true } : {}),
     }))
-    await onSave({ data: { ...selected.data, signupForm: { fields: clean } } })
+    await onSave({ data: { ...selected.data, signupForm: { fields: clean, intro, image } } })
     showToast('Sign-up form saved')
   }
 
@@ -1151,6 +1161,26 @@ function SignupFormEditor({ selected, onSave, showToast }) {
     <Card>
       <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Sign-Up Form</p>
       <p className="font-body text-xs text-[color:var(--muted)] mb-3">The questions volunteers answer. Drag-free reorder with the arrows. Answers to Name, Email, Phone, Shirt, Shift and “help with” flow onto the roster automatically; your own questions are saved with each person.</p>
+
+      {/* Header image + intro text shown on the public sign-up page */}
+      <div className="rounded-md p-3 mb-3 space-y-3" style={{ border: '1px solid var(--border-soft)' }}>
+        <div>
+          <label className="text-[11px] font-semibold uppercase block mb-1.5" style={{ color: 'var(--muted)' }}>Header image</label>
+          {image
+            ? <div className="rounded-md overflow-hidden mb-2" style={{ border: '1px solid var(--border)' }}><img src={image} alt="" className="w-full block" style={{ maxHeight: 160, objectFit: 'cover' }} /></div>
+            : <p className="text-xs mb-2" style={{ color: 'var(--muted)' }}>No image — the page shows a plain header.</p>}
+          <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => pickImage(e.target.files)} />
+          <div className="flex gap-2">
+            <GhostBtn onClick={() => imgRef.current?.click()} disabled={imgBusy} icon={ImageIcon}>{imgBusy ? 'Adding…' : (image ? 'Replace image' : 'Upload image')}</GhostBtn>
+            {image && <GhostBtn onClick={() => setImage('')} icon={X}>Remove</GhostBtn>}
+          </div>
+        </div>
+        <div>
+          <label className="text-[11px] font-semibold uppercase block mb-1.5" style={{ color: 'var(--muted)' }}>Intro text</label>
+          <textarea value={intro} onChange={(e) => setIntro(e.target.value)} rows={6} className={inputCls} style={{ resize: 'vertical' }} placeholder="Shown above the questions on the public sign-up page." />
+        </div>
+      </div>
+
       <div className="space-y-2">
         {fields.map((f, i) => (
           <div key={f.id} className="rounded-xl border border-[color:var(--border-soft)] p-2.5">

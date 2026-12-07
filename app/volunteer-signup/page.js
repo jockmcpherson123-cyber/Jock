@@ -1,13 +1,13 @@
 'use client'
 
 // Public volunteer sign-up form. No login required — it posts to the
-// /api/tournament-public endpoint, which stages the entry for staff to review.
+// /api/tournament-public endpoint, which adds the volunteer to the roster.
 // Reads the tournament id from the URL query (?t=…) on the client so the page
-// never needs a Suspense boundary at build time.
+// never needs a Suspense boundary at build time. Navy/teal style tokens; the
+// header image and intro text are set by the admin in Setup → Sign-Up Form.
 import { useEffect, useState } from 'react'
 
-import { FOREST, FERN, GOLD } from '@/lib/theme'
-const inputCls = 'w-full border border-slate-300 rounded-xl px-3 py-2.5 text-base bg-white'
+const inputCls = 'w-full rounded-md px-3 py-2.5 text-base border border-[color:var(--border)] bg-[var(--surface)] text-[var(--text)]'
 
 export default function VolunteerSignup() {
   const [tid, setTid] = useState(null)
@@ -33,7 +33,6 @@ export default function VolunteerSignup() {
   const setVal = (id, v) => setValues((prev) => ({ ...prev, [id]: v }))
 
   const submit = async () => {
-    // Required-field check.
     for (const f of fields) {
       if ((f.required || f.map === 'name') && !String(values[f.id] || '').trim()) { setErr(`Please fill in “${f.label}”.`); return }
     }
@@ -57,14 +56,15 @@ export default function VolunteerSignup() {
 
   const renderField = (f) => {
     const v = values[f.id] || ''
-    const label = <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-1">{f.label}{(f.required || f.map === 'name') && <span style={{ color: '#B91C1C' }}> *</span>}</label>
+    const req = f.required || f.map === 'name'
+    const label = <label className="text-[11px] font-semibold uppercase tracking-wide block mb-1" style={{ color: 'var(--muted)' }}>{f.label}{req && <span style={{ color: 'var(--bad-fg)' }}> *</span>}</label>
     if (f.type === 'textarea') return <div key={f.id}>{label}<textarea value={v} onChange={(e) => setVal(f.id, e.target.value)} rows={3} className={inputCls} style={{ resize: 'vertical' }} /></div>
     if (f.type === 'select') return <div key={f.id}>{label}<select value={v} onChange={(e) => setVal(f.id, e.target.value)} className={inputCls}><option value="">Choose…</option>{(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}</select></div>
     if (f.type === 'yesno') return (
       <div key={f.id}>{label}
         <div className="flex gap-2">
           {['Yes', 'No'].map((o) => (
-            <button key={o} type="button" onClick={() => setVal(f.id, o)} className="flex-1 py-2.5 rounded-xl font-semibold border" style={v === o ? { backgroundColor: FERN, color: 'white', borderColor: FERN } : { backgroundColor: 'white', color: '#64748B', borderColor: '#CBD5E1' }}>{o}</button>
+            <button key={o} type="button" onClick={() => setVal(f.id, o)} className="flex-1 py-2.5 rounded-md font-semibold border" style={v === o ? { background: 'var(--accent)', color: 'var(--on-accent)', borderColor: 'var(--accent)' } : { background: 'var(--surface)', color: 'var(--text-2)', borderColor: 'var(--border)' }}>{o}</button>
           ))}
         </div>
       </div>
@@ -73,37 +73,51 @@ export default function VolunteerSignup() {
     return <div key={f.id}>{label}<input type={inputType} value={v} onChange={(e) => setVal(f.id, e.target.value)} className={inputCls} /></div>
   }
 
+  const card = { background: 'var(--surface)', border: '1px solid var(--border)' }
+
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#F1F5F3' }} className="py-8 px-4">
-      <div className="max-w-lg mx-auto">
-        <div className="text-center mb-5">
-          <p className="text-[11px] tracking-[0.25em] uppercase font-bold" style={{ color: GOLD }}>Volunteer Sign-Up</p>
-          <h1 className="text-2xl font-bold mt-1" style={{ color: FOREST }}>{info?.name || 'Tournament'}</h1>
-          {info?.location && <p className="text-sm text-slate-500 mt-0.5">{info.location}</p>}
+    <div className="tp" style={{ minHeight: '100vh', background: 'var(--side)', color: 'var(--text)', fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <div className="max-w-xl mx-auto px-4 py-8">
+        {/* Hero image */}
+        {info?.image && (
+          <div className="rounded-lg overflow-hidden mb-5" style={card}>
+            <img src={info.image} alt="" className="w-full block" style={{ aspectRatio: '1200 / 500', objectFit: 'cover' }} />
+          </div>
+        )}
+
+        <div className="mb-5">
+          <p className="text-[11px] tracking-[0.22em] uppercase font-semibold" style={{ color: 'var(--teal-text)' }}>Volunteer Sign-Up</p>
+          <h1 className="text-2xl font-semibold mt-1" style={{ color: 'var(--text)' }}>{info?.name || 'Tournament'}</h1>
+          {info?.location && <p className="text-sm mt-0.5" style={{ color: 'var(--muted)' }}>{info.location}</p>}
         </div>
 
-        {loadErr && <div className="bg-white rounded-2xl p-6 text-center text-slate-600 shadow-sm">{loadErr}</div>}
+        {/* Intro */}
+        {info?.intro && (
+          <div className="rounded-lg p-5 mb-5 text-[14px] leading-relaxed" style={{ ...card, color: 'var(--text-2)', whiteSpace: 'pre-line' }}>{info.intro}</div>
+        )}
+
+        {loadErr && <div className="rounded-lg p-6 text-center" style={{ ...card, color: 'var(--text-2)' }}>{loadErr}</div>}
 
         {!loadErr && info && !info.signupOpen && (
-          <div className="bg-white rounded-2xl p-6 text-center text-slate-600 shadow-sm">Sign-ups for this tournament are currently closed. Please check back later or contact the grounds team.</div>
+          <div className="rounded-lg p-6 text-center" style={{ ...card, color: 'var(--text-2)' }}>Sign-ups for this tournament are currently closed. Please check back later or contact the grounds team.</div>
         )}
 
         {!loadErr && info && info.signupOpen && !done && (
-          <div className="bg-white rounded-2xl p-5 shadow-sm space-y-3">
-            <p className="text-sm text-slate-500 mb-1">Fill this out and the grounds team will follow up with your assignment and details.</p>
+          <div className="rounded-lg p-5 space-y-3" style={card}>
+            <p className="text-sm mb-1" style={{ color: 'var(--muted)' }}>Fill this out and the grounds team will follow up with your assignment and details.</p>
             {fields.map(renderField)}
-            {err && <p className="text-sm text-red-600">{err}</p>}
-            <button onClick={submit} disabled={submitting} className="w-full py-3 rounded-full text-white font-bold disabled:opacity-50" style={{ backgroundColor: FOREST }}>{submitting ? 'Submitting…' : 'Submit sign-up'}</button>
+            {err && <p className="text-sm" style={{ color: 'var(--bad-fg)' }}>{err}</p>}
+            <button onClick={submit} disabled={submitting} className="w-full h-11 rounded-md font-semibold disabled:opacity-50" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>{submitting ? 'Submitting…' : 'Submit sign-up'}</button>
           </div>
         )}
 
         {done && (
-          <div className="bg-white rounded-2xl p-8 text-center shadow-sm">
-            <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-3" style={{ backgroundColor: '#E8F3EC' }}>
-              <span style={{ color: FERN, fontSize: 30 }}>✓</span>
+          <div className="rounded-lg p-8 text-center" style={card}>
+            <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-3" style={{ background: 'var(--ok-bg)' }}>
+              <span style={{ color: 'var(--ok-fg)', fontSize: 30 }}>✓</span>
             </div>
-            <p className="text-lg font-bold" style={{ color: FOREST }}>Thanks, {doneName}!</p>
-            <p className="text-sm text-slate-500 mt-1">You're signed up. The grounds team will be in touch with your assignment and check-in details.</p>
+            <p className="text-lg font-semibold" style={{ color: 'var(--text)' }}>Thanks, {doneName}!</p>
+            <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>You&apos;re signed up. The grounds team will be in touch with your assignment and check-in details.</p>
           </div>
         )}
       </div>
