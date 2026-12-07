@@ -1819,22 +1819,43 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
   const assignedIds = new Set(dsAssigns.map((a) => a.personId))
   const notAssigned = people.filter((p) => !assignedIds.has(p.id)).sort((a, b) => a.name.localeCompare(b.name))
 
+  // Optimistic updates — change local state instantly and write in the
+  // background, re-syncing from the server only if a write fails. No full
+  // refetch per click, so the board stays snappy even on a slow connection.
+  const patchLocal = (id, patch) => setAssigns((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)))
+
   const assign = async (personId, jobId) => {
     if (!dsId) return
     const pos = dsAssigns.filter((a) => a.jobId === jobId).length
-    try { await db.assignPerson(tournament.id, dsId, jobId, personId, pos); await reloadAssigns() } catch (e) { console.error(e); showToast('Could not assign') }
+    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    setAssigns((prev) => [...prev, { id: tempId, personId, dayShiftId: dsId, jobId, equipmentId: null, holes: [], position: pos }])
+    try {
+      const made = await db.assignPerson(tournament.id, dsId, jobId, personId, pos)
+      setAssigns((prev) => prev.map((a) => (a.id === tempId ? made : a)))
+    } catch (e) { console.error(e); showToast('Could not assign'); setAssigns((prev) => prev.filter((a) => a.id !== tempId)) }
   }
-  const removeAssign = async (id) => { try { await db.unassign(id); await reloadAssigns() } catch (e) { console.error(e) } }
-  const saveHoles = async (a, holes) => { try { await db.updateAssignment(a.id, { holes }); await reloadAssigns() } catch (e) { console.error(e); showToast('Holes must be 1–18') } }
+  const removeAssign = async (id) => {
+    const snapshot = assigns
+    setAssigns((prev) => prev.filter((a) => a.id !== id))
+    try { await db.unassign(id) } catch (e) { console.error(e); setAssigns(snapshot) }
+  }
+  const saveHoles = async (a, holes) => {
+    patchLocal(a.id, { holes: holes || [] })
+    try { await db.updateAssignment(a.id, { holes }) } catch (e) { console.error(e); showToast('Could not save holes'); reloadAssigns() }
+  }
   const pickEquip = async (a, name) => {
-    let equipmentId = null
     const clean = String(name || '').trim()
-    if (clean) {
-      const existing = equip.find((e) => e.name.toLowerCase() === clean.toLowerCase())
-      if (existing) equipmentId = existing.id
-      else { const made = await db.addEquipment(tournament.id, clean); if (made) { equipmentId = made.id; setEquip(await db.fetchEquipment(tournament.id)) } }
-    }
-    try { await db.updateAssignment(a.id, { equipmentId }); await reloadAssigns() } catch (e) { console.error(e) }
+    const existing = clean ? equip.find((e) => e.name.toLowerCase() === clean.toLowerCase()) : null
+    let equipmentId = existing ? existing.id : null
+    if (equipmentId || !clean) patchLocal(a.id, { equipmentId })
+    try {
+      if (clean && !equipmentId) {
+        const made = await db.addEquipment(tournament.id, clean)
+        if (made) { equipmentId = made.id; setEquip((prev) => (prev.some((e) => e.id === made.id) ? prev : [...prev, made])) }
+      }
+      patchLocal(a.id, { equipmentId })
+      await db.updateAssignment(a.id, { equipmentId })
+    } catch (e) { console.error(e); reloadAssigns() }
   }
   const move = async (a, jobAssigns, dir) => {
     const sorted = [...jobAssigns].sort((x, y) => x.position - y.position)
@@ -1842,7 +1863,9 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
     const j = i + dir
     if (j < 0 || j >= sorted.length) return
     const other = sorted[j]
-    try { await db.updateAssignment(a.id, { position: other.position }); await db.updateAssignment(other.id, { position: a.position }); await reloadAssigns() } catch (e) { console.error(e) }
+    patchLocal(a.id, { position: other.position })
+    patchLocal(other.id, { position: a.position })
+    try { await Promise.all([db.updateAssignment(a.id, { position: other.position }), db.updateAssignment(other.id, { position: a.position })]) } catch (e) { console.error(e); reloadAssigns() }
   }
 
   const printBoard = () => {
@@ -1890,14 +1913,17 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
       <p className="text-[12px]" style={{ color: 'var(--muted)' }}>{day?.label} · {shiftName(shiftId)} · {dsAssigns.length} on this shift{!dsActive && <span className="ml-2 font-semibold" style={{ color: 'var(--warn-fg)' }}>(shift off this day)</span>}</p>
 
       {/* Not assigned */}
-      <Card style={{ borderStyle: 'dashed', borderColor: 'var(--border)' }}>
-        <p className="font-display text-sm font-bold text-[color:var(--text)] mb-2">Not assigned · {notAssigned.length}</p>
-        {notAssigned.length === 0 ? <p className="font-body text-xs text-[color:var(--muted)]">Everyone on the roster has a job this shift.</p> : (
-          <div className="space-y-2">
+      <Card>
+        <div className="flex items-baseline justify-between mb-1.5">
+          <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Not assigned</p>
+          <span className="text-xs tabular-nums" style={{ color: 'var(--muted)' }}>{notAssigned.length}</span>
+        </div>
+        {notAssigned.length === 0 ? <p className="text-xs" style={{ color: 'var(--muted)' }}>Everyone on the roster has a job this shift.</p> : (
+          <div>
             {notAssigned.map((p) => (
-              <div key={p.id} className="flex items-center gap-2">
-                <span className="font-body text-sm text-[color:var(--text)] min-w-0 flex-1 truncate">{p.name}{p.role === 'Volunteer' && <span className="text-[color:var(--muted)] text-[11px]"> · volunteer</span>}</span>
-                <div className="w-44 shrink-0"><SearchSelect value="" options={jobs.map((j) => ({ value: j.id, label: j.name }))} onPick={(jid) => assign(p.id, jid)} placeholder="Assign…" sort={false} /></div>
+              <div key={p.id} className="flex items-center gap-2 py-1.5 border-t first:border-t-0" style={{ borderColor: 'var(--border-soft)' }}>
+                <span className="text-sm min-w-0 flex-1 truncate" style={{ color: 'var(--text)' }}>{p.name}{p.role === 'Volunteer' && <span className="text-[11px]" style={{ color: 'var(--muted)' }}> · volunteer</span>}</span>
+                <div className="w-40 shrink-0"><SearchSelect value="" options={jobs.map((j) => ({ value: j.id, label: j.name }))} onPick={(jid) => assign(p.id, jid)} placeholder="Assign…" sort={false} /></div>
               </div>
             ))}
           </div>
@@ -1905,45 +1931,47 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
       </Card>
 
       {/* Jobs */}
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {jobs.map((jb) => {
           const list = dsAssigns.filter((a) => a.jobId === jb.id).sort((x, y) => x.position - y.position)
           const lead = jb.teamLeadId ? peopleById[jb.teamLeadId] : null
+          const meta = [lead ? `Lead: ${lead.name}` : null, jb.meetAt ? `Meet: ${jb.meetAt}` : null].filter(Boolean).join('  ·  ')
           return (
-            <Card key={jb.id}>
-              <div className="pb-2 mb-2 flex items-center justify-between gap-2" style={{ borderBottom: '2px solid var(--teal)' }}>
-                <div className="min-w-0">
-                  <p className="font-display text-sm font-bold text-[color:var(--text)]">{jb.name} <span className="font-body text-xs font-normal text-[color:var(--muted)]">{list.length}</span></p>
-                  <p className="font-body text-[11px] text-[color:var(--muted)] truncate">{[lead ? `Lead: ${lead.name}` : 'No lead', jb.meetAt && `Meet: ${jb.meetAt}`].filter(Boolean).join(' · ')}</p>
+            <div key={jb.id} className="rounded-lg overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+              <div className="flex items-baseline justify-between gap-3 px-3.5 py-2.5" style={{ borderBottom: list.length ? '1px solid var(--border)' : 'none' }}>
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <h3 className="text-[15px] font-semibold truncate" style={{ color: 'var(--text)' }}>{jb.name}</h3>
+                  <span className="text-xs tabular-nums shrink-0" style={{ color: 'var(--muted)' }}>{list.length}</span>
                 </div>
+                {meta && <span className="text-[11px] truncate shrink-0 max-w-[55%] text-right" style={{ color: 'var(--muted)' }}>{meta}</span>}
               </div>
-              {list.length === 0 ? <p className="font-body text-xs text-[color:var(--muted)] py-1">No one assigned</p> : (
-                <div className="space-y-2.5">
-                  {list.map((a, i) => {
-                    const p = peopleById[a.personId] || { name: '—' }
-                    const check = assignmentCheck({ holes: a.holes, equipmentId: a.equipmentId, others: list.filter((o) => o.id !== a.id).map((o) => ({ personName: peopleById[o.personId]?.name || '', equipmentId: o.equipmentId })) })
-                    return (
-                      <div key={a.id} className="rounded-xl border border-[color:var(--border-soft)] p-2.5">
-                        <div className="flex items-center gap-2 mb-1.5">
-                          <span className="font-body text-[11px] font-bold text-[color:var(--muted)] shrink-0 w-10">{i + 1}/{list.length}</span>
-                          <span className="font-body text-sm font-semibold text-[color:var(--text)] min-w-0 flex-1 truncate">{p.name}</span>
-                          <CheckChip check={check} />
-                          <div className="flex items-center shrink-0">
-                            <button onClick={() => move(a, list, -1)} disabled={i === 0} className="p-1 disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronUp size={15} /></button>
-                            <button onClick={() => move(a, list, 1)} disabled={i === list.length - 1} className="p-1 disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronDown size={15} /></button>
-                            <button onClick={() => removeAssign(a.id)} title="Unassign" className="text-[color:var(--muted)] hover:text-[color:var(--bad-fg)] p-1"><X size={15} /></button>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-10">
-                          <div><label className="font-body text-[10px] font-bold uppercase text-[color:var(--muted)] block mb-0.5">Equipment</label><EquipCell value={a.equipmentId ? (equipById[a.equipmentId]?.name || '') : ''} options={equipNames} onSave={(name) => pickEquip(a, name)} /></div>
-                          <div><label className="font-body text-[10px] font-bold uppercase text-[color:var(--muted)] block mb-0.5">Holes</label><HoleCell value={a.holes} onSave={(holes) => saveHoles(a, holes)} /></div>
-                        </div>
+              {list.length === 0 ? (
+                <p className="text-xs px-3.5 py-3" style={{ color: 'var(--muted)' }}>No one assigned</p>
+              ) : list.map((a, i) => {
+                const p = peopleById[a.personId] || { name: '—' }
+                const check = assignmentCheck({ holes: a.holes, equipmentId: a.equipmentId, others: list.filter((o) => o.id !== a.id).map((o) => ({ personName: peopleById[o.personId]?.name || '', equipmentId: o.equipmentId })) })
+                return (
+                  <div key={a.id} className="px-3.5 py-2 border-t first:border-t-0" style={{ borderColor: 'var(--border-soft)' }}>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[11px] tabular-nums w-5 text-right shrink-0" style={{ color: 'var(--muted)' }}>{i + 1}</span>
+                      <span className="text-sm font-medium min-w-0 flex-1 truncate" style={{ color: 'var(--text)' }}>{p.name}</span>
+                      <CheckChip check={check} />
+                      <div className="flex items-center shrink-0" style={{ color: 'var(--muted)' }}>
+                        <button onClick={() => move(a, list, -1)} disabled={i === 0} className="p-1 disabled:opacity-20" aria-label="Move up"><ChevronUp size={15} /></button>
+                        <button onClick={() => move(a, list, 1)} disabled={i === list.length - 1} className="p-1 disabled:opacity-20" aria-label="Move down"><ChevronDown size={15} /></button>
+                        <button onClick={() => removeAssign(a.id)} title="Unassign" className="p-1 hover:text-[color:var(--bad-fg)]" aria-label="Unassign"><X size={15} /></button>
                       </div>
-                    )
-                  })}
-                </div>
-              )}
-            </Card>
+                    </div>
+                    <div className="flex items-center gap-2 mt-1.5" style={{ paddingLeft: 30 }}>
+                      <span className="text-[10px] shrink-0 w-9" style={{ color: 'var(--muted)' }}>Equip</span>
+                      <div className="flex-1 min-w-0"><EquipCell value={a.equipmentId ? (equipById[a.equipmentId]?.name || '') : ''} options={equipNames} onSave={(name) => pickEquip(a, name)} /></div>
+                      <span className="text-[10px] shrink-0" style={{ color: 'var(--muted)' }}>Holes</span>
+                      <div className="w-[42%] min-w-0"><HoleCell value={a.holes} onSave={(holes) => saveHoles(a, holes)} /></div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           )
         })}
       </div>
