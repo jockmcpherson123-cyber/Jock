@@ -1050,6 +1050,26 @@ function SetupDetails({ selected, onSave, showToast }) {
 
   const copy = (txt) => { try { navigator.clipboard.writeText(txt); showToast('Link copied') } catch { showToast('Copy not available — long-press to copy') } }
 
+  // QR code for the sign-up link + a printable poster for the shop/clubhouse.
+  const [signupQr, setSignupQr] = useState('')
+  useEffect(() => {
+    let off = false
+    qrDataUrl(signupLink, { width: 520 }).then((u) => { if (!off) setSignupQr(u) }).catch(() => {})
+    return () => { off = true }
+  }, [signupLink])
+  const printSignupPoster = () => {
+    const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+    const body = `<div style="text-align:center;font-family:Arial,Helvetica,sans-serif;padding:0.6in 0.5in">
+      <div style="font-size:14px;letter-spacing:3px;text-transform:uppercase;color:#0F766E;font-weight:bold">Join the agronomy volunteer team</div>
+      <div style="font-size:34px;font-weight:800;color:#1E3A5F;margin:10px 0 2px">${esc(selected.name)}</div>
+      <div style="font-size:17px;color:#475569;margin-bottom:24px">Scan to sign up as a volunteer</div>
+      ${signupQr ? `<img src="${signupQr}" style="width:3.8in;height:3.8in" />` : '<div style="color:#999">QR is still generating — try again in a moment.</div>'}
+      <div style="font-size:15px;color:#1E3A5F;font-weight:bold;margin-top:20px;word-break:break-all">${esc(signupLink)}</div>
+      <div style="font-size:13px;color:#64748B;margin-top:6px">Point your phone camera at the code, or type the link.</div>
+    </div>`
+    printHTML(body)
+  }
+
   const saveLists = async () => {
     const list = committees.split('\n').map((s) => s.trim()).filter(Boolean)
     const cleanShifts = shifts.map((s) => ({ id: s.id, label: s.label.trim() || s.id, start: s.start || '' })).filter((s) => s.label)
@@ -1088,14 +1108,22 @@ function SetupDetails({ selected, onSave, showToast }) {
 
       <Card>
         <p className="font-display text-base font-semibold text-[color:var(--text)] mb-2">Links & Displays</p>
-        <div className="flex items-center justify-between rounded-xl border border-[color:var(--border-soft)] px-3 py-2.5 mb-2">
-          <div className="min-w-0">
-            <p className="font-body text-sm font-bold text-[color:var(--text)]">Volunteer sign-up form</p>
-            <p className="font-body text-[11px] text-[color:var(--muted)] truncate">{signupOpen ? 'Open — accepting sign-ups' : 'Closed'}</p>
+        <div className="rounded-xl border border-[color:var(--border-soft)] p-3 mb-2 flex gap-3 items-start">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Volunteer sign-up form</p>
+              <button onClick={toggleSignup} className="text-[11px] font-semibold px-2.5 h-6 rounded-full shrink-0 inline-flex items-center" style={signupOpen ? { background: 'var(--ok-bg)', color: 'var(--ok-fg)' } : { background: 'var(--track)', color: 'var(--muted)' }}>{signupOpen ? 'Open' : 'Closed'}</button>
+            </div>
+            <p className="text-[11px] mt-0.5 break-all" style={{ color: 'var(--muted)' }}>{signupLink}</p>
+            <div className="flex flex-wrap gap-2 mt-2">
+              <a href={signupLink} target="_blank" rel="noopener noreferrer" className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 no-underline" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}><Link2 size={15} /> Open</a>
+              <GhostBtn onClick={() => copy(signupLink)} icon={Copy}>Copy link</GhostBtn>
+              <GhostBtn onClick={printSignupPoster} icon={Printer}>Print QR poster</GhostBtn>
+            </div>
+            {!signupOpen && <p className="text-[11px] mt-2" style={{ color: 'var(--warn-fg)' }}>Sign-ups are closed — tap “Closed” to open the form before sharing.</p>}
           </div>
-          <button onClick={toggleSignup} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full shrink-0" style={signupOpen ? { backgroundColor: 'var(--ok-bg)', color: 'var(--ok-fg)' } : { backgroundColor: 'var(--track)', color: 'var(--muted)' }}>{signupOpen ? 'Open' : 'Closed'}</button>
+          {signupQr && <img src={signupQr} alt="Sign-up QR code" onClick={printSignupPoster} title="Print QR poster" className="w-24 h-24 rounded-md shrink-0 cursor-pointer" style={{ border: '1px solid var(--border)' }} />}
         </div>
-        <LinkRow icon={Link2} label="Sign-up form" href={signupLink} onCopy={() => copy(signupLink)} />
         <LinkRow icon={BookOpen} label="Volunteer handbook" href={handbookLink} onCopy={() => copy(handbookLink)} />
         <LinkRow icon={Tv} label="TV board (check-in + jobs)" href={boardLink} onCopy={() => copy(boardLink)} />
       </Card>
