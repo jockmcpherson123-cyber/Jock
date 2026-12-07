@@ -5434,14 +5434,8 @@ function UsersSettings() {
     setBusy(true); setErr(null); setNotice(null)
     try {
       const d = await call('POST', form)
-      if (d.emailed) {
-        setNotice(`Invited ${form.email}. ✓ We emailed them a link to set their own password and sign in.`)
-      } else if (d.inviteLink) {
-        const why = d.emailConfigured ? "Couldn't email it" : "Email isn't set up"
-        setNotice(`Invited ${form.email}. ${why}, so send them this link to set their password:\n${d.inviteLink}`)
-      } else {
-        setNotice(`Invited ${form.email}. Ask them to use "Forgot password" on the sign-in page to set a password.`)
-      }
+      const emailedTxt = d.emailed ? ' ✓ Emailed to them.' : (d.emailConfigured ? " Couldn't email it — share it manually." : " Email isn't set up — share it manually.")
+      setNotice(`Login created for ${form.email}.\nTemporary password: ${d.tempPassword}.${emailedTxt}\nThey sign in with this and can change it.`)
       setForm({ fullName: '', email: '', role: 'operator', notify: true }); setAdding(false)
       await load()
     } catch (e) { setErr(e.message) }
@@ -5483,9 +5477,9 @@ function UsersSettings() {
           </div>
           <label className="flex items-center gap-2 mt-3 cursor-pointer select-none">
             <input type="checkbox" checked={form.notify} onChange={(e) => setForm({ ...form, notify: e.target.checked })} className="w-4 h-4 rounded" style={{ accentColor: FERN }} />
-            <span className="font-body text-xs text-slate-600">Email them a link to set their own password</span>
+            <span className="font-body text-xs text-slate-600">Also email them the temporary password</span>
           </label>
-          <p className="font-body text-[11px] text-slate-400 mt-1">They get a one-time link — they click it, choose their own password, and they're in. No password is ever emailed in the clear. If email isn't set up, you'll see the link here to pass along.</p>
+          <p className="font-body text-[11px] text-slate-400 mt-1">Creating the login makes a temporary password. It shows here so you can hand it over, and is emailed too if email is set up. They sign in with it and can change it on the sign-in page.</p>
           <div className="flex gap-2 mt-3">
             <button onClick={() => setAdding(false)} className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body text-slate-500 border border-slate-200">Cancel</button>
             <button onClick={create} disabled={busy} className="flex-1 py-2.5 rounded-xl text-sm font-bold font-body text-white disabled:opacity-50 flex items-center justify-center gap-2" style={{ backgroundColor: FOREST }}>{busy ? <Loader2 size={15} className="animate-spin" /> : null} Create login</button>

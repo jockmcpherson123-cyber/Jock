@@ -95,35 +95,35 @@ export async function POST(request) {
   const fullName = String(body.fullName || '').trim()
   const role = ROLES.includes(body.role) ? body.role : 'operator'
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return Response.json({ error: 'Enter a valid email.' }, { status: 400 })
-  // Create the account and a one-time link the person uses to set their OWN
-  // password — no password is ever created or emailed in the clear.
-  const { data: gen, error } = await db.auth.admin.generateLink({
-    type: 'invite', email, options: { data: { full_name: fullName || email } },
+  // Create the account with a temporary password the manager can hand over
+  // right away (and we email too, if set up). The person signs in with it and
+  // changes it. email_confirm so they can log in immediately — no extra link.
+  const password = randomPassword()
+  const { data: created, error } = await db.auth.admin.createUser({
+    email, password, email_confirm: true, user_metadata: { full_name: fullName || email },
   })
   if (error) {
     const msg = /already|registered|exists/i.test(error.message || '') ? 'A user with that email already exists.' : 'Could not create the user.'
     return Response.json({ error: msg }, { status: 400 })
   }
-  const id = gen?.user?.id
-  const hash = gen?.properties?.hashed_token
+  const id = created?.user?.id
   if (id) await db.from('profiles').update({ role, full_name: fullName || email }).eq('id', id)
   await addToPeople(db, fullName, role)
 
   const base = siteUrl(request)
-  const inviteLink = hash && base ? `${base}/auth/confirm?token_hash=${encodeURIComponent(hash)}&type=invite&next=/set-password` : null
 
-  // Email the link through the club's own email (Gmail/Resend), if configured.
+  // Email the temporary password through the club's own email, if configured.
   let emailed = false, emailError = null
-  if (body.notify !== false && emailConfigured() && inviteLink) {
+  if (body.notify !== false && emailConfigured()) {
     const who = fullName || 'there'
     const text = `Hi ${who},\n\nYou've been given access to the Congressional Grounds Ops app.\n\n` +
-      `Click this link to set your password and sign in:\n${inviteLink}\n\n` +
-      `The link is one-time and expires. If you weren't expecting this, let your supervisor know.`
-    const r = await sendEmail({ to: email, subject: 'Set up your Congressional Grounds Ops login', text, fromName: 'Congressional Grounds Ops' })
+      `Sign in at: ${base || '(ask your supervisor for the link)'}\nEmail: ${email}\nTemporary password: ${password}\n\n` +
+      `Please sign in and change your password. If you weren't expecting this, let your supervisor know.`
+    const r = await sendEmail({ to: email, subject: 'Your Congressional Grounds Ops login', text, fromName: 'Congressional Grounds Ops' })
     emailed = !!r.ok
     if (!r.ok) emailError = r.error
   }
-  return Response.json({ ok: true, id, email, emailed, emailError, emailConfigured: emailConfigured(), inviteLink })
+  return Response.json({ ok: true, id, email, tempPassword: password, emailed, emailError, emailConfigured: emailConfigured() })
 }
 
 export async function PATCH(request) {
