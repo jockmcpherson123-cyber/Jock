@@ -105,22 +105,35 @@ function BookReader({ file, title }) {
         if (!PageFlip) throw new Error('reader-unavailable')
         PageFlipRef.current = PageFlip
 
-        // Rasterize at true device resolution so pages are crisp, not upscaled.
-        const dpr = Math.min(window.devicePixelRatio || 1, 3)
-        const targetW = Math.round(Math.min(1300, Math.min(window.innerWidth, 520) * dpr))
-
         const pdf = await pdfjsLib.getDocument(file.url).promise
         if (cancelled) return
+
+        // Size the render to how big a page actually gets on THIS screen, in
+        // device pixels, so it's crisp whether it's one page on a phone or a
+        // two-page spread on a laptop (and either way after a rotate). Use the
+        // screen's own dimensions, not just width, so the cap isn't too low on a
+        // wide display.
+        const p1 = await pdf.getPage(1)
+        const r0 = p1.getViewport({ scale: 1 })
+        const ratio = r0.height / r0.width
+        ratioRef.current = ratio
+        const big = Math.max(window.innerWidth, window.innerHeight)
+        const small = Math.min(window.innerWidth, window.innerHeight)
+        const singleW = Math.min(small, big / ratio)           // one page (portrait)
+        const spreadW = Math.min(big / 2, small / ratio)       // one page of a spread (wide)
+        const maxPageCss = Math.max(singleW, spreadW)
+        const dpr = Math.min(window.devicePixelRatio || 1, 3)
+        const targetW = Math.round(Math.min(1700, Math.max(900, maxPageCss * dpr)))
+
         const imgs = []
         for (let i = 1; i <= pdf.numPages; i++) {
-          const pg = await pdf.getPage(i)
+          const pg = i === 1 ? p1 : await pdf.getPage(i)
           const base = pg.getViewport({ scale: 1 })
           const vp = pg.getViewport({ scale: targetW / base.width })
           const canvas = document.createElement('canvas')
           canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height)
           await pg.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise
-          imgs.push(canvas.toDataURL('image/jpeg', 0.85))
-          if (i === 1) ratioRef.current = canvas.height / canvas.width
+          imgs.push(canvas.toDataURL('image/jpeg', 0.9))
           if (cancelled) return
           setStatus(`Preparing your book… ${i} of ${pdf.numPages}`)
         }
