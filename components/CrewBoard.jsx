@@ -6,7 +6,7 @@
 // type, high contrast, and it rolls over to the new day on its own overnight.
 import { useState, useEffect, useCallback, useRef, useLayoutEffect, useMemo } from 'react'
 import * as db from '@/lib/db'
-import { loadTranslations, txGet } from '@/lib/translate'
+import { readTranslations, txGet } from '@/lib/translate'
 import { toEs } from '@/lib/es'
 import { fetchCurrent } from '@/lib/weather'
 import { localDateISO } from '@/lib/dates'
@@ -182,7 +182,7 @@ export default function CrewBoard({ pub = null }) {
   const crewSig = JSON.stringify(effCrew || {})
   useEffect(() => {
     let cancelled = false
-    loadTranslations(tasks, effCrew).then((m) => { if (!cancelled) setTx(m) }).catch(() => {})
+    readTranslations(tasks, effCrew).then((m) => { if (!cancelled) setTx(m) }).catch(() => {})
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks, crewSig])
@@ -404,14 +404,12 @@ export default function CrewBoard({ pub = null }) {
                       const tools = (t.equipment || '').split(',').map((s) => s.trim()).filter(Boolean).map((tool) => loc(tool))
                       const detail = tools.join(' · ')
                       const noteText = loc(t.notes)
-                      // For a non-English person, show their job name right on their
-                      // line, so the whole row reads in their language.
-                      const jobLoc = dispLang !== 'en' ? loc(jk) : ''
+                      // The job's translation shows once in the job header (above),
+                      // not again after each person's name.
                       return (
                         <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.4vw 0.7vw', borderLeft: `5px solid ${FERN}`, borderBottom: '1px solid #EFEEE6' }}>
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <span style={{ fontSize: 'clamp(13px,1.2vw,22px)', fontWeight: 600, color: '#23241E' }}>{t.assignee || T('Unassigned')}</span>
-                            {jobLoc && jobLoc !== jk && <span style={{ fontSize: 'clamp(12px,1.1vw,20px)', color: '#5E7A67', fontWeight: 700, fontStyle: 'italic' }}>{'  ·  ' + jobLoc}</span>}
                             {detail && <span style={{ fontSize: 'clamp(11px,1vw,18px)', color: '#7C8A80' }}>{'  ·  ' + detail}</span>}
                             {noteText && <span style={{ fontSize: 'clamp(11px,1vw,18px)', color: FERN, fontWeight: 600 }}>{'  ·  ' + noteText}</span>}
                           </div>

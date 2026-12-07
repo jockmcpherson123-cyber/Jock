@@ -97,7 +97,7 @@ import MowingDirections from '@/components/MowingDirections'
 import MowPattern from '@/components/MowPattern'
 import { labelledLayout } from '@/lib/mowing'
 import { directionForJob, stepLabel, surfaceKind } from '@/lib/mowdir'
-import { loadTranslations, txGet } from '@/lib/translate'
+import { loadTranslations, readTranslations, txGet } from '@/lib/translate'
 import { logout } from '@/app/actions/auth'
 import AnnualProgram from '@/components/AnnualProgram'
 import WeeklyReport from '@/components/WeeklyReport'
@@ -6669,7 +6669,8 @@ function AddJobRow({ options = [], onAdd, placeholder = 'Add a job…', max = 10
     <div ref={wrapRef} className="relative flex items-center gap-2 px-2 py-1.5" style={{ borderTop: '1px dashed #E1E8E3' }}>
       <span className="shrink-0 inline-flex items-center justify-center rounded" style={{ width: 20, height: 20, backgroundColor: '#EAF2EC', color: FERN }}><Plus size={13} /></span>
       <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(q) } }}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(q) } else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); e.currentTarget.blur() } }}
         placeholder={placeholder} className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2.5 text-base font-body bg-white" />
       {open && (matches.length > 0 || (query && !exact)) && (
         <div className="absolute z-30 left-8 right-2 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-56 overflow-y-auto overscroll-contain">
@@ -7113,7 +7114,11 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
     return () => { cancelled = true }
   }, [date])
 
-  const reload = async () => { try { setTasks(await db.fetchCrewTasks(date, date)) } catch (e) { console.error(e) } }
+  // After any board edit we re-read today's tasks. didEditRef tells the
+  // translation effect this change came from a save, so it may translate new
+  // phrases — a plain page load leaves it false and only reads the cache.
+  const didEditRef = useRef(false)
+  const reload = async () => { didEditRef.current = true; try { setTasks(await db.fetchCrewTasks(date, date)) } catch (e) { console.error(e) } }
 
   // Rotation history — the last ~60 days of jobs, so we can show "last did this:
   // 3 days ago" next to each name when assigning (spreads the work around).
@@ -7195,11 +7200,16 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   }
 
 
-  // Translate each person's jobs into their native language (AI, cached).
+  // Translations for the crew's languages. Viewing the board only READS the
+  // cache (no translator calls on load). After an edit — reload() set
+  // didEditRef — run the full loadTranslations once so any new job/note/
+  // equipment phrase is translated and cached for the TV and phone to read.
   const crewSig = JSON.stringify(crew || {})
   useEffect(() => {
     let cancelled = false
-    loadTranslations(tasks, crew).then((m) => { if (!cancelled) setTx(m) }).catch(() => {})
+    const run = didEditRef.current ? loadTranslations : readTranslations
+    didEditRef.current = false
+    run(tasks, crew).then((m) => { if (!cancelled) setTx(m) }).catch(() => {})
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks, crewSig])
