@@ -1,11 +1,10 @@
 'use client'
 
-// Public volunteer handbook — a phone-friendly read-only view. Volunteers open
-// it from the link/QR in Setup. Reads the tournament id from the URL (?t=…) and
-// pulls the handbook via the public API (no login required).
+// Public volunteer handbook — a phone-friendly view of the document the grounds
+// team uploaded (a PDF or PowerPoint). Volunteers open it from the link/QR in
+// Setup. Reads the tournament id from the URL (?t=…) and pulls the handbook file
+// via the public API (no login required). Navy/teal style tokens.
 import { useEffect, useState } from 'react'
-
-import { FOREST, FERN, GOLD } from '@/lib/theme'
 
 export default function HandbookPage() {
   const [info, setInfo] = useState(null)
@@ -20,115 +19,47 @@ export default function HandbookPage() {
       .catch(() => setErr('Could not load the handbook.'))
   }, [])
 
-  const hb = info?.handbook || {}
-  const sections = hb.sections || []
-  const logo = hb.logo || ''
-  const accent = hb.theme?.color || FOREST
-  const sponsors = (hb.sponsors || []).filter((s) => s && s.src)
-  const schedule = (hb.schedule || []).filter((d) => d && (d.day || (d.rows || []).length))
-  const bc = hb.backCover || {}
-
-  const TIERS = ['Platinum', 'Gold', 'Silver', 'Bronze', 'Industry Partner']
-  const groups = [...TIERS.map((t) => ({ tier: t, list: sponsors.filter((s) => s.tier === t) })), { tier: 'Sponsors', list: sponsors.filter((s) => !TIERS.includes(s.tier)) }].filter((g) => g.list.length)
+  const file = info?.handbook?.file || null
+  const isPdf = file && (file.kind === 'pdf' || /\.pdf$/i.test(file.name || ''))
+  const card = { background: 'var(--surface)', border: '1px solid var(--border)' }
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#F1F5F3' }} className="py-8 px-4">
-      <div className="max-w-2xl mx-auto">
-        <div className="text-center mb-6">
-          {logo && <img src={logo} alt="" className="mx-auto mb-3 max-h-24 object-contain" />}
-          <p className="text-[11px] tracking-[0.25em] uppercase font-bold" style={{ color: GOLD }}>Volunteer Handbook</p>
-          <h1 className="text-2xl font-bold mt-1" style={{ color: accent }}>{info?.name || 'Tournament'}</h1>
+    <div className="tp" style={{ minHeight: '100vh', background: 'var(--side)', color: 'var(--text)', fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <div className="max-w-2xl mx-auto px-4 py-8">
+        <div className="mb-5">
+          <p className="text-[11px] tracking-[0.22em] uppercase font-semibold" style={{ color: 'var(--teal-text)' }}>Volunteer Handbook</p>
+          <h1 className="text-2xl font-semibold mt-1" style={{ color: 'var(--text)' }}>{info?.name || 'Tournament'}</h1>
+          {info?.location && <p className="text-sm mt-0.5" style={{ color: 'var(--muted)' }}>{info.location}</p>}
         </div>
 
-        {err && <div className="bg-white rounded-2xl p-6 text-center text-slate-600 shadow-sm">{err}</div>}
-        {!err && info && sections.length === 0 && <div className="bg-white rounded-2xl p-6 text-center text-slate-500 shadow-sm">The handbook hasn't been published yet. Check back soon.</div>}
+        {err && <div className="rounded-lg p-6 text-center" style={{ ...card, color: 'var(--text-2)' }}>{err}</div>}
 
-        <div className="space-y-4">
-          {sections.map((s, i) => {
-            const imgs = s.images || []
-            if (s.fullPage) {
-              return (
-                <div key={i} className="relative rounded-2xl overflow-hidden shadow-sm" style={{ minHeight: 220, backgroundColor: accent }}>
-                  {imgs[0] && <img src={imgs[0].src} alt="" className="absolute inset-0 w-full h-full object-cover" />}
-                  <div className="relative p-5 pt-24" style={{ background: 'linear-gradient(transparent, rgba(0,0,0,0.6))', color: '#fff' }}>
-                    <h2 className="text-xl font-bold">{s.title}</h2>
-                    {s.body && <p className="text-sm mt-1 opacity-90">{s.body}</p>}
-                  </div>
-                </div>
-              )
-            }
-            return (
-              <div key={i} className="bg-white rounded-2xl p-5 shadow-sm">
-                <h2 className="text-lg font-bold mb-3" style={{ color: accent, borderBottom: `2px solid ${GOLD}`, paddingBottom: 4 }}>{s.title}</h2>
-                {imgs[0] && (
-                  <figure className="mb-3">
-                    <img src={imgs[0].src} alt="" className="w-full rounded-xl" />
-                    {imgs[0].caption && <figcaption className="text-xs italic mt-1" style={{ color: FERN }}>{imgs[0].caption}</figcaption>}
-                  </figure>
-                )}
-                <p className="text-[15px] leading-relaxed text-slate-700 whitespace-pre-wrap">{s.body}</p>
-                {imgs.length > 1 && (
-                  <div className="grid grid-cols-2 gap-2 mt-3">
-                    {imgs.slice(1).map((im, k) => (
-                      <figure key={k}>
-                        <img src={im.src} alt="" className="w-full rounded-lg" />
-                        {im.caption && <figcaption className="text-[11px] italic mt-1" style={{ color: FERN }}>{im.caption}</figcaption>}
-                      </figure>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-
-        {schedule.length > 0 && (
-          <div className="bg-white rounded-2xl p-5 shadow-sm mt-4">
-            <h2 className="text-lg font-bold mb-3 text-center" style={{ color: accent }}>Schedule</h2>
-            {schedule.map((d, di) => (
-              <div key={di} className="mb-4">
-                <p className="font-bold text-center mb-1" style={{ color: accent }}>{d.day}</p>
-                {(d.rows || []).filter((r) => r && (r.time || r.activity)).map((r, ri) => (
-                  <div key={ri} className="flex gap-3 py-1 border-b border-dashed border-slate-200 last:border-0">
-                    <span className="w-28 shrink-0 text-right text-[13px] font-bold text-slate-600">{r.time}</span>
-                    <span className="text-[13px] text-slate-700">{r.activity}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
+        {!err && info && !file && (
+          <div className="rounded-lg p-6 text-center" style={{ ...card, color: 'var(--text-2)' }}>The handbook hasn&apos;t been published yet. Check back soon.</div>
         )}
 
-        {groups.length > 0 && (
-          <div className="bg-white rounded-2xl p-5 shadow-sm mt-4">
-            <h2 className="text-lg font-bold mb-4 text-center" style={{ color: accent }}>With Thanks to Our Sponsors</h2>
-            {groups.map((g, gi) => (
-              <div key={gi} className="mb-4">
-                <p className="text-[11px] font-bold uppercase tracking-[2px] text-center mb-2" style={{ color: accent }}>{g.tier}</p>
-                <div className="grid grid-cols-3 gap-3">
-                  {g.list.map((sp, k) => (
-                    <div key={k} className="text-center">
-                      <div className="rounded-lg border border-slate-200 bg-white p-2 flex items-center justify-center" style={{ height: 72 }}>
-                        <img src={sp.src} alt={sp.name || ''} className="max-h-full max-w-full object-contain" />
-                      </div>
-                      {sp.name && <div className="text-[11px] text-slate-500 mt-1">{sp.name}</div>}
-                    </div>
-                  ))}
-                </div>
+        {!err && file && (
+          <div className="space-y-4">
+            <div className="rounded-lg p-4 flex items-center gap-3" style={card}>
+              <div className="w-10 h-10 rounded-md shrink-0 flex items-center justify-center" style={{ background: 'var(--active)', color: 'var(--accent)', fontWeight: 700, fontSize: 12 }}>
+                {isPdf ? 'PDF' : 'DOC'}
               </div>
-            ))}
-          </div>
-        )}
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{file.name || 'Handbook'}</p>
+                <p className="text-xs" style={{ color: 'var(--muted)' }}>Tap to open or download</p>
+              </div>
+              <a href={file.url} target="_blank" rel="noopener noreferrer" className="h-9 px-4 rounded-md text-sm font-semibold inline-flex items-center no-underline shrink-0" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>Open</a>
+            </div>
 
-        {(bc.message || bc.presentedByLogo || bc.presentedByText) && sections.length > 0 && (
-          <div className="rounded-2xl p-6 mt-4 text-center" style={{ backgroundColor: accent, color: '#fff' }}>
-            <p className="text-lg font-bold">{bc.message || 'Thank you for volunteering.'}</p>
-            {(bc.presentedByLogo || bc.presentedByText) && (
-              <div className="mt-4">
-                <p className="text-[10px] font-bold uppercase tracking-[3px]" style={{ color: GOLD }}>Presented by</p>
-                {bc.presentedByLogo
-                  ? <img src={bc.presentedByLogo} alt="" className="mx-auto mt-2 max-h-14 object-contain bg-white rounded p-1.5" />
-                  : <p className="text-base font-bold mt-1">{bc.presentedByText}</p>}
+            {isPdf && (
+              <div className="rounded-lg overflow-hidden" style={card}>
+                <iframe src={file.url} title="Volunteer handbook" className="w-full" style={{ height: '78vh', border: 0, background: 'var(--surface)' }} />
+              </div>
+            )}
+
+            {!isPdf && (
+              <div className="rounded-lg p-5 text-center text-sm" style={{ ...card, color: 'var(--text-2)' }}>
+                This handbook is a {/(\.pptx?|key)$/i.test(file.name || '') ? 'presentation' : 'document'}. Tap <b>Open</b> above to view or download it.
               </div>
             )}
           </div>

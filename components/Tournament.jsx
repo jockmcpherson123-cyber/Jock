@@ -57,7 +57,6 @@ const FERN = '#0F766E'   // teal — primary accents, active states, "checked in
 const GOLD = '#B7791F'   // warm amber — eyebrow, highlights, "not in yet"
 
 // Sponsor tiers (biggest → smallest), like a championship program.
-const SPONSOR_TIERS = ['Platinum', 'Gold', 'Silver', 'Bronze', 'Industry Partner']
 // Brand-color presets for the handbook (name → hex). First is the app default.
 const BRAND_COLORS = [
   { name: 'Congressional Green', hex: '#16291F' },
@@ -2118,263 +2117,6 @@ function compressImage(file, maxW = 1400, quality = 0.72, mime = 'image/jpeg') {
     reader.readAsDataURL(file)
   })
 }
-// Logos: keep PNG so transparent backgrounds survive; smaller max width.
-const compressLogo = (file) => compressImage(file, 700, 0.9, 'image/png')
-
-function waitImgs(el) {
-  const imgs = Array.from(el.querySelectorAll('img'))
-  return Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.onload = r; im.onerror = r }))))
-}
-
-// Build the magazine handbook as a self-contained HTML string (styles scoped
-// under .mag). Used for both the browser print and the downloadable PDF: a
-// color cover, a Contents page, then each section as a numbered article with a
-// lead photo, drop cap, and a photo gallery.
-function buildHandbookHTML(handbook, tournament, clubNameRaw, people = []) {
-  const sections = handbook.sections || []
-  const logo = handbook.logo || ''
-  const sponsors = (handbook.sponsors || []).filter((s) => s && s.src)
-  const schedule = (handbook.schedule || []).filter((d) => d && (d.day || (d.rows || []).length))
-  const holes = (handbook.holes || []).filter((h) => h && (h.num || h.desc || h.img))
-  const auto = handbook.autoPages || {}
-  const accent = handbook.theme?.color || FOREST   // navy
-  const blue = '#2E6CC8'       // bright accent-blue rule under section headings
-  const tint = '#EAF0F8'       // light-blue placeholder / callout fill
-  const ink = '#1f2a37'        // body text
-  const mut = '#5b6675'        // muted captions
-  const coverPhoto = handbook.coverPhoto || ''
-  const clubName = esc(clubNameRaw || '')
-  const paras = (body) => String(body || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
-    .map((p, idx) => `<p${idx === 0 ? ' class="lead"' : ''}>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')
-  const figs = (images, cls) => (images || []).map((im) => `<figure class="${cls}"><img src="${im.src}">${im.caption ? `<figcaption>${esc(im.caption)}</figcaption>` : ''}</figure>`).join('')
-  const railTab = (label) => `<div class="rail"><span class="rail-label">${esc(label)}</span></div>`
-
-  // ── Cover: logo + title on a light tint, a hero photo, and a navy footer bar ──
-  const heroStyle = coverPhoto
-    ? `background-image:url('${coverPhoto}');background-size:cover;background-position:center;`
-    : `background:${accent};`
-  const locLine = [tournament.location ? `${tournament.location.toUpperCase()} COURSE` : '', clubName ? clubName.toUpperCase() : '', 'BETHESDA, MD'].filter(Boolean).join('  /  ')
-  const cover = `<section class="cover">
-    <div class="cover-top">
-      ${logo ? `<img class="cover-logo" src="${logo}">` : ''}
-      <h1 class="cover-title">${esc(tournament.name)}</h1>
-      <div class="cover-dates">${esc(fmtRange(tournament.startDate, tournament.endDate))}</div>
-      <div class="cover-sub">AGRONOMY VOLUNTEER WEEK</div>
-      <div class="cover-meta">${esc(locLine)}</div>
-    </div>
-    <div class="cover-hero" style="${heroStyle}"></div>
-    <div class="cover-foot">AGRONOMY VOLUNTEERS&nbsp; /&nbsp; ${esc(tournament.name)}</div>
-  </section>`
-
-  // ── Sections: text "articles" (with a side tab) or full-page photos ──
-  let artNo = 0
-  const tocEntries = []
-  const arts = sections.map((s) => {
-    if (s.fullPage) {
-      const img = (s.images || [])[0]
-      tocEntries.push({ label: s.title, num: null })
-      const bg = img ? `background-image:linear-gradient(rgba(15,25,20,0.15),rgba(15,25,20,0.6)), url('${img.src}');` : `background:${accent};`
-      return `<section class="fullpage" style="${bg}"><div class="fp-caption"><div class="fp-title">${esc(s.title)}</div>${s.body ? `<div class="fp-sub">${esc(s.body)}</div>` : ''}</div></section>`
-    }
-    artNo += 1
-    const nn = String(artNo).padStart(2, '0')
-    tocEntries.push({ label: s.title, num: nn })
-    const imgs = s.images || []
-    const lead = imgs[0] ? figs([imgs[0]], 'lead-fig') : ''
-    const gallery = imgs.length > 1 ? `<div class="gallery">${figs(imgs.slice(1), '')}</div>` : ''
-    return `<section class="article">${railTab(s.title)}<div class="article-main">
-      <div class="art-head"><h2 class="art-title">${esc(s.title)}</h2><div class="art-rule"></div></div>
-      ${lead}
-      <div class="art-body">${paras(s.body)}</div>
-      ${gallery}
-      <div class="sec-foot"><span>${clubName} &nbsp;/&nbsp; Agronomy</span><span>Review draft</span></div>
-    </div></section>`
-  }).join('')
-
-  // ── Schedule page ──
-  const schedulePage = schedule.length ? `<section class="sched">${railTab('Schedule')}<div class="article-main">
-    <div class="art-head"><h2 class="art-title">Schedule</h2></div>
-    ${schedule.map((d) => `<div class="sched-day">
-      <div class="sched-day-h">${esc(d.day || '')}</div>
-      ${(d.rows || []).filter((r) => r && (r.time || r.activity)).map((r) => `<div class="sched-row"><div class="sched-time">${esc(r.time || '')}</div><div class="sched-act">${esc(r.activity || '')}</div></div>`).join('')}
-    </div>`).join('')}
-  </div></section>` : ''
-  if (schedule.length) tocEntries.push({ label: 'Schedule', num: null })
-
-  // ── Tiered sponsors ──
-  const tierMeta = { Platinum: { h: '1.5in', cols: 2 }, Gold: { h: '1.25in', cols: 2 }, Silver: { h: '1.05in', cols: 3 }, Bronze: { h: '0.9in', cols: 4 }, 'Industry Partner': { h: '0.78in', cols: 5 } }
-  const groups = [...SPONSOR_TIERS.map((t) => ({ tier: t, list: sponsors.filter((s) => s.tier === t) })), { tier: 'Sponsors', list: sponsors.filter((s) => !SPONSOR_TIERS.includes(s.tier)) }].filter((g) => g.list.length)
-  const sponsorsPage = groups.length ? `<section class="sponsors">${railTab('Sponsorships')}<div class="article-main">
-    <div class="art-head"><h2 class="art-title">With Thanks to Our Sponsors</h2></div>
-    ${groups.map((g) => { const m = tierMeta[g.tier] || { h: '1in', cols: 3 }; return `<div class="tier">
-      <div class="tier-h">${esc(g.tier)}</div>
-      <div class="tier-grid" style="grid-template-columns:repeat(${m.cols},1fr)">${g.list.map((s) => `<div class="sponsor"><div class="sponsor-plate" style="height:${m.h}"><img src="${s.src}"></div>${s.name ? `<div class="sponsor-name">${esc(s.name)}</div>` : ''}</div>`).join('')}</div>
-    </div>` }).join('')}
-  </div></section>` : ''
-  if (groups.length) tocEntries.push({ label: 'Sponsorships', num: null })
-
-  // ── Hole-by-Hole ──
-  const holesPage = holes.length ? `<section class="holes">${railTab('Hole-by-Hole')}<div class="article-main">
-    <div class="art-head"><h2 class="art-title">Hole-by-Hole</h2></div>
-    ${holes.map((h) => `<div class="hole">${h.img ? `<img class="hole-img" src="${h.img}">` : ''}<div class="hole-body"><div class="hole-h">Hole ${esc(String(h.num || ''))}${h.par ? ` — Par ${esc(String(h.par))}` : ''}${h.yards ? ` · ${esc(String(h.yards))} yds` : ''}</div><div class="hole-desc">${esc(h.desc || '').replace(/\n/g, '<br>')}</div></div></div>`).join('')}
-  </div></section>` : ''
-  if (holes.length) tocEntries.push({ label: 'Hole-by-Hole', num: null })
-
-  // ── Meet the Team (crew/staff with a headshot or title) ──
-  const team = people.filter((p) => ['Crew', 'Team Lead', 'Staff'].includes(p.role) && (p.photo || p.title || p.name))
-  const meetTeamPage = (auto.meetTeam && team.length) ? `<section class="team">${railTab('Meet the Team')}<div class="article-main">
-    <div class="art-head"><h2 class="art-title">Meet the Team</h2></div>
-    <div class="team-grid">${team.map((p) => `<div class="team-card">${p.photo ? `<img class="team-photo" src="${p.photo}">` : `<div class="team-photo team-ph"></div>`}<div class="team-name">${esc(p.name)}</div>${p.title ? `<div class="team-title">${esc(p.title)}</div>` : ''}${p.phone ? `<div class="team-phone">${esc(p.phone)}</div>` : ''}</div>`).join('')}</div>
-  </div></section>` : ''
-  if (auto.meetTeam && team.length) tocEntries.push({ label: 'Meet the Team', num: null })
-
-  // ── Volunteer directory (name · club · email) ──
-  const dirPeople = [...people].sort((a, b) => String(a.name).localeCompare(String(b.name)))
-  const directoryPage = (auto.directory && dirPeople.length) ? `<section class="dir">${railTab('Volunteer Directory')}<div class="article-main">
-    <div class="art-head"><h2 class="art-title">Championship Volunteer Directory</h2></div>
-    <div class="dir-grid">${dirPeople.map((p) => `<div class="dir-entry"><div class="dir-name">${esc(p.name)}</div>${p.org ? `<div class="dir-org">${esc(p.org)}</div>` : ''}${p.email ? `<div class="dir-email">${esc(p.email)}</div>` : ''}</div>`).join('')}</div>
-  </div></section>` : ''
-  if (auto.directory && dirPeople.length) tocEntries.push({ label: 'Volunteer Directory', num: null })
-
-  // ── Years of service (people with a years value, most first) ──
-  const yearsPeople = people.filter((p) => Number(p.years) > 0).sort((a, b) => Number(b.years) - Number(a.years))
-  const yearsPage = (auto.yearsOfService && yearsPeople.length) ? `<section class="years">${railTab('Years of Service')}<div class="article-main">
-    <div class="art-head"><h2 class="art-title">Years of Service</h2></div>
-    <div class="years-grid">${yearsPeople.map((p) => `<div class="years-entry"><div class="years-name">${esc(p.name)}</div><div class="years-num">${esc(String(p.years))} year${Number(p.years) === 1 ? '' : 's'}</div></div>`).join('')}</div>
-  </div></section>` : ''
-  if (auto.yearsOfService && yearsPeople.length) tocEntries.push({ label: 'Years of Service', num: null })
-
-  // ── Thank You, volunteers (navy full page) ──
-  const thankYouPage = auto.thankYou ? `<section class="thankyou" style="background:${accent}">
-    <h2 class="ty-h">Thank you,<br>volunteers.</h2>
-    <div class="ty-rule"></div>
-    <div class="ty-msg">${esc(handbook.thankYouMessage || `Thank you for the early starts, the care you bring to every assignment and the pride you put into preparing the course. We’re glad to have you on the ${clubNameRaw || 'Congressional'} team.`)}</div>
-  </section>` : ''
-  if (auto.thankYou) tocEntries.push({ label: 'Thank you, volunteers', num: null })
-
-  // ── Table of contents ──
-  const toc = tocEntries.length >= 3 ? `<section class="toc">${railTab('Contents')}<div class="article-main">
-    <div class="art-head"><h2 class="art-title">Table of contents</h2><div class="art-rule"></div></div>
-    ${tocEntries.map((e) => `<div class="toc-row"><span class="toc-title">${esc(e.label)}</span></div>`).join('')}
-  </div></section>` : ''
-
-  // ── Back cover ──
-  const bc = handbook.backCover || {}
-  const hasBack = bc.photo || bc.message || bc.presentedByLogo || bc.presentedByText || logo
-  const bcStyle = bc.photo ? `background-image:linear-gradient(${hexA(accent, 0.72)},${hexA(accent, 0.9)}), url('${bc.photo}');background-size:cover;background-position:center;` : `background:${accent};`
-  const backCover = hasBack ? `<section class="backcover" style="${bcStyle}"><div class="bc-inner">
-    ${logo ? `<img class="bc-logo" src="${logo}">` : ''}
-    <div class="bc-msg">${esc(bc.message || 'Thank you for volunteering.')}</div>
-    ${(bc.presentedByLogo || bc.presentedByText) ? `<div class="bc-presented"><div class="bc-presented-label">Presented by</div>${bc.presentedByLogo ? `<img class="bc-presented-logo" src="${bc.presentedByLogo}">` : ''}${bc.presentedByText ? `<div class="bc-presented-text">${esc(bc.presentedByText)}</div>` : ''}</div>` : ''}
-    <div class="bc-name">${esc(tournament.name)}</div>
-  </div></section>` : ''
-
-  const style = `<style>
-    @page { margin: 0; }
-    .mag * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; }
-    .mag { font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; color: ${ink}; }
-    /* Cover: light tint top, hero photo, navy footer bar */
-    .mag .cover { min-height: 10.6in; display: flex; flex-direction: column; break-after: page; page-break-after: always; }
-    .mag .cover-top { background: #eef2f8; text-align: center; padding: 0.55in 0.5in 0.4in; }
-    .mag .cover-logo { max-height: 1.2in; max-width: 56%; margin: 0 auto 10px; display: block; object-fit: contain; }
-    .mag .cover-title { font-size: 40px; font-weight: 800; color: ${accent}; margin: 6px 0 2px; line-height: 1.05; }
-    .mag .cover-dates { font-size: 20px; font-weight: 700; color: ${accent}; }
-    .mag .cover-sub { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: ${ink}; margin-top: 8px; }
-    .mag .cover-meta { font-size: 12px; letter-spacing: 1px; color: ${mut}; margin-top: 4px; }
-    .mag .cover-hero { flex: 1 1 auto; min-height: 5.4in; background-size: cover; background-position: center; }
-    .mag .cover-foot { background: ${accent}; color: #fff; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 12px; }
-    /* Section pages: full-height navy sidebar + body */
-    .mag .article, .mag .sched, .mag .sponsors, .mag .toc, .mag .holes, .mag .team, .mag .dir, .mag .years { display: flex; align-items: stretch; min-height: 10in; break-before: page; page-break-before: always; }
-    .mag .rail { flex: 0 0 0.42in; background: ${accent}; display: flex; align-items: center; justify-content: center; }
-    .mag .rail-label { writing-mode: vertical-rl; transform: rotate(180deg); color: #fff; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; font-size: 12px; padding: 14px 0; white-space: nowrap; }
-    .mag .article-main { flex: 1 1 auto; min-width: 0; padding: 0.55in 0.55in 0.3in; display: flex; flex-direction: column; }
-    .mag .art-head { break-after: avoid; page-break-after: avoid; margin-bottom: 14px; }
-    .mag .art-title { font-size: 32px; color: ${accent}; font-weight: 800; margin: 0; }
-    .mag .art-rule { width: 54px; height: 3px; background: ${blue}; margin-top: 10px; border-radius: 2px; }
-    .mag .art-body { font-size: 13.5px; line-height: 1.6; color: ${ink}; }
-    .mag .art-body p { margin: 0 0 11px; }
-    .mag figure { margin: 0 0 12px; break-inside: avoid; page-break-inside: avoid; }
-    .mag figure img { width: 100%; height: auto; display: block; border-radius: 4px; }
-    .mag figcaption { color: ${mut}; font-size: 11px; margin-top: 4px; }
-    .mag .lead-fig { margin-bottom: 14px; }
-    .mag .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
-    .mag .gallery figure { margin: 0; }
-    .mag .sec-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid #e3e8f0; display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: ${mut}; }
-    /* TOC */
-    .mag .toc-row { padding: 11px 0; border-bottom: 1px solid #e3e8f0; }
-    .mag .toc-title { font-size: 15px; font-weight: 700; color: ${accent}; }
-    /* Full-page photo divider */
-    .mag .fullpage { break-before: page; page-break-before: always; break-after: page; page-break-after: always; min-height: 10.6in; background-size: cover; background-position: center; display: flex; align-items: flex-end; }
-    .mag .fp-caption { width: 100%; color: #fff; padding: 0.5in; background: linear-gradient(transparent, rgba(0,0,0,0.6)); }
-    .mag .fp-title { font-size: 30px; font-weight: 800; }
-    .mag .fp-sub { font-size: 14px; margin-top: 4px; opacity: 0.9; }
-    /* Schedule */
-    .mag .sched-day { break-inside: avoid; margin-bottom: 16px; text-align: center; }
-    .mag .sched-day-h { font-size: 19px; font-weight: 800; color: ${accent}; margin: 10px 0 8px; }
-    .mag .sched-row { padding: 6px 0; }
-    .mag .sched-time { font-weight: 700; font-size: 13px; color: ${ink}; }
-    .mag .sched-act { font-size: 13px; color: ${ink}; }
-    /* Sponsors / logo placeholders */
-    .mag .tier { break-inside: avoid; margin-bottom: 18px; }
-    .mag .tier-h { font-size: 15px; font-weight: 800; color: ${accent}; margin-bottom: 8px; }
-    .mag .tier-grid { display: grid; gap: 14px; align-items: stretch; }
-    .mag .sponsor-plate { background: ${tint}; border-radius: 4px; display: flex; align-items: center; justify-content: center; }
-    .mag .sponsor-plate img { max-width: 80%; max-height: 80%; object-fit: contain; }
-    .mag .sponsor-name { font-size: 11px; color: ${mut}; margin-top: 5px; text-align: center; }
-    /* Meet the team */
-    .mag .team-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 14px; }
-    .mag .team-card { break-inside: avoid; }
-    .mag .team-photo { width: 100%; aspect-ratio: 1; object-fit: cover; }
-    .mag .team-ph { background: ${tint}; }
-    .mag .team-name { font-size: 12px; color: ${ink}; margin-top: 7px; }
-    .mag .team-title { font-size: 11px; color: ${mut}; }
-    .mag .team-phone { font-size: 11px; color: ${mut}; }
-    /* Directory */
-    .mag .dir-grid { columns: 2; column-gap: 0.4in; }
-    .mag .dir-entry { break-inside: avoid; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #d9e1ee; }
-    .mag .dir-name { font-size: 13px; font-weight: 700; color: ${ink}; }
-    .mag .dir-org { font-size: 11px; color: ${mut}; }
-    .mag .dir-email { font-size: 10.5px; color: ${mut}; word-break: break-all; }
-    /* Years of service */
-    .mag .years-grid { columns: 1; }
-    .mag .years-entry { break-inside: avoid; display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid #d9e1ee; }
-    .mag .years-name { font-size: 13px; font-weight: 700; color: ${ink}; }
-    .mag .years-num { font-size: 12px; color: ${mut}; }
-    /* Hole-by-hole */
-    .mag .hole { break-inside: avoid; display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #e3e8f0; }
-    .mag .hole-img { width: 2.4in; height: auto; border-radius: 4px; flex: 0 0 auto; }
-    .mag .hole-h { font-size: 16px; font-weight: 800; color: ${accent}; margin-bottom: 4px; }
-    .mag .hole-desc { font-size: 13px; line-height: 1.55; color: ${ink}; }
-    /* Thank you */
-    .mag .thankyou { break-before: page; page-break-before: always; min-height: 10.6in; color: #fff; padding: 1.1in 0.7in; display: flex; flex-direction: column; justify-content: center; }
-    .mag .ty-h { font-size: 64px; font-weight: 800; line-height: 1.02; margin: 0; }
-    .mag .ty-rule { width: 70px; height: 4px; background: ${blue}; margin: 22px 0; border-radius: 2px; }
-    .mag .ty-msg { font-size: 16px; line-height: 1.5; max-width: 6in; }
-    /* Final footer (hidden) + back cover */
-    .mag .foot { display: none; }
-    .mag .backcover { break-before: page; page-break-before: always; min-height: 10.6in; color: #fff; display: flex; flex-direction: column; justify-content: flex-end; padding: 0.7in; }
-    .mag .bc-logo { max-height: 1in; max-width: 50%; margin-bottom: 20px; object-fit: contain; }
-    .mag .bc-msg { font-size: 30px; font-weight: 800; line-height: 1.15; max-width: 7in; }
-    .mag .bc-presented { margin-top: 24px; }
-    .mag .bc-presented-label { color: rgba(255,255,255,0.8); letter-spacing: 3px; text-transform: uppercase; font-size: 11px; font-weight: 700; margin-bottom: 10px; }
-    .mag .bc-presented-logo { max-height: 0.8in; max-width: 50%; display: block; object-fit: contain; background: #fff; padding: 8px 12px; border-radius: 4px; }
-    .mag .bc-presented-text { font-size: 16px; font-weight: 700; }
-    .mag .bc-name { color: rgba(255,255,255,0.7); font-size: 12px; margin-top: 22px; letter-spacing: 2px; text-transform: uppercase; }
-  </style>`
-
-  return `${style}<div class="mag">${cover}${toc}${arts}${schedulePage}${holesPage}${sponsorsPage}${meetTeamPage}${directoryPage}${yearsPage}${thankYouPage}<div class="foot">${clubName} · ${esc(tournament.name)} · Volunteer Handbook</div>${backCover}</div>`
-}
-
-// Hex color → rgba() string with the given alpha (for photo overlays).
-function hexA(hex, a) {
-  const h = String(hex || '#16291F').replace('#', '')
-  const n = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
-  const r = parseInt(n.slice(0, 2), 16) || 0
-  const g = parseInt(n.slice(2, 4), 16) || 0
-  const b = parseInt(n.slice(4, 6), 16) || 0
-  return `rgba(${r},${g},${b},${a})`
-}
-
 // Hidden file-input button for adding photos to a handbook section.
 function PhotoAdder({ onAdd, busy, label = 'Add photo', multiple = true }) {
   const ref = useRef(null)
@@ -2386,422 +2128,93 @@ function PhotoAdder({ onAdd, busy, label = 'Add photo', multiple = true }) {
   )
 }
 
-function HandbookTab({ tournament, people = [], onSave, showToast, courseInfo }) {
-  const [sections, setSections] = useState(tournament.data?.handbook?.sections || [])
-  const [logo, setLogo] = useState(tournament.data?.handbook?.logo || '')
-  const [sponsors, setSponsors] = useState(tournament.data?.handbook?.sponsors || [])
-  const [backCover, setBackCover] = useState(tournament.data?.handbook?.backCover || {})
-  const [schedule, setSchedule] = useState(tournament.data?.handbook?.schedule || [])
-  const [holes, setHoles] = useState(tournament.data?.handbook?.holes || [])
-  const [autoPages, setAutoPages] = useState(tournament.data?.handbook?.autoPages || {})
-  const [thankYouMessage, setThankYouMessage] = useState(tournament.data?.handbook?.thankYouMessage || '')
-  const [themeColor, setThemeColor] = useState(tournament.data?.handbook?.theme?.color || FOREST)
-  const [coverPhoto, setCoverPhoto] = useState(tournament.data?.handbook?.coverPhoto || '')
-  const [showPreview, setShowPreview] = useState(false)
-  const [previewHtml, setPreviewHtml] = useState('')
-  const [dirty, setDirty] = useState(false)
-  const [pdfBusy, setPdfBusy] = useState(false)
-  const [imgBusy, setImgBusy] = useState(false)
+// Volunteer handbook — upload one document (a PDF or PowerPoint) that volunteers
+// open from their phones. No in-app page building: whatever is uploaded here is
+// the handbook, served from the public /handbook link (and QR) in Setup.
+function HandbookTab({ tournament, onSave, showToast }) {
+  const [busy, setBusy] = useState(false)
+  const [drag, setDrag] = useState(false)
+  const inputRef = useRef(null)
+  const file = tournament.data?.handbook?.file || null
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  const handbookLink = `${origin}/handbook?t=${tournament.id}`
 
-  useEffect(() => {
-    const hb = tournament.data?.handbook || {}
-    setSections(hb.sections || []); setLogo(hb.logo || ''); setSponsors(hb.sponsors || []); setBackCover(hb.backCover || {})
-    setSchedule(hb.schedule || []); setHoles(hb.holes || []); setAutoPages(hb.autoPages || {}); setThankYouMessage(hb.thankYouMessage || '')
-    setThemeColor(hb.theme?.color || FOREST); setCoverPhoto(hb.coverPhoto || ''); setDirty(false)
-  }, [tournament.id])
-
-  const STARTERS = [
-    { title: 'Welcome', body: 'Thank you for volunteering. This handbook covers everything you need for the week.' },
-    { title: 'Where to Park & Check In', body: '' },
-    { title: 'Daily Schedule & Shifts', body: '' },
-    { title: 'What to Wear & Bring', body: '' },
-    { title: 'Your Job Explained', body: '' },
-    { title: 'Safety & Weather', body: '' },
-    { title: 'Radios & Communication', body: '' },
-    { title: 'Food & Breaks', body: '' },
-    { title: 'Key Contacts', body: '' },
-  ]
-
-  const set = (i, patch) => { setSections((arr) => arr.map((s, j) => (j === i ? { ...s, ...patch } : s))); setDirty(true) }
-  const add = () => { setSections((arr) => [...arr, { title: 'New section', body: '' }]); setDirty(true) }
-  const addStarters = () => { setSections(STARTERS); setDirty(true) }
-  const remove = (i) => { setSections((arr) => arr.filter((_, j) => j !== i)); setDirty(true) }
-  const move = (i, dir) => {
-    const j = i + dir
-    if (j < 0 || j >= sections.length) return
-    setSections((arr) => { const n = [...arr];[n[i], n[j]] = [n[j], n[i]]; return n }); setDirty(true)
-  }
-
-  const addImages = async (i, files) => {
-    setImgBusy(true)
+  const pick = async (f) => {
+    if (!f) return
+    if (!/\.(pdf|ppt|pptx|key|doc|docx)$/i.test(f.name)) { showToast?.('Please choose a PDF or PowerPoint file.'); return }
+    if (f.size > 40 * 1024 * 1024) { showToast?.('That file is over 40 MB — please upload a smaller PDF.'); return }
+    setBusy(true)
     try {
-      const added = []
-      for (const f of files) { try { added.push({ src: await compressImage(f), caption: '' }) } catch (e) { console.error(e) } }
-      if (added.length) { setSections((arr) => arr.map((s, j) => (j === i ? { ...s, images: [...(s.images || []), ...added] } : s))); setDirty(true) }
-    } finally { setImgBusy(false) }
+      const prev = tournament.data?.handbook?.file
+      const rec = await db.uploadPlaybookFile(f)
+      await onSave({ data: { ...tournament.data, handbook: { file: { ...rec, size: f.size, uploadedAt: new Date().toISOString() } } } })
+      if (prev?.path && prev.path !== rec.path) { try { await db.deletePlaybookFile(prev.path) } catch { /* ignore */ } }
+      showToast?.('Handbook uploaded.')
+    } catch (e) { console.error(e); showToast?.('Upload failed — please try again.') }
+    finally { setBusy(false) }
   }
-  const removeImage = (i, idx) => { setSections((arr) => arr.map((s, j) => (j === i ? { ...s, images: (s.images || []).filter((_, k) => k !== idx) } : s))); setDirty(true) }
-  const setCaption = (i, idx, caption) => { setSections((arr) => arr.map((s, j) => (j === i ? { ...s, images: (s.images || []).map((im, k) => (k === idx ? { ...im, caption } : im)) } : s))); setDirty(true) }
-  const toggleFullPage = (i) => { setSections((arr) => arr.map((s, j) => (j === i ? { ...s, fullPage: !s.fullPage } : s))); setDirty(true) }
 
-  const uploadLogo = async (files) => {
-    setImgBusy(true)
-    try { if (files[0]) { setLogo(await compressLogo(files[0])); setDirty(true) } } catch (e) { console.error(e) } finally { setImgBusy(false) }
-  }
-  const uploadCover = async (files) => { setImgBusy(true); try { if (files[0]) { setCoverPhoto(await compressImage(files[0], 1600, 0.75)); setDirty(true) } } catch (e) { console.error(e) } finally { setImgBusy(false) } }
-  const addSponsors = async (files) => {
-    setImgBusy(true)
+  const remove = async () => {
+    const prev = file
     try {
-      const added = []
-      for (const f of files) { try { added.push({ src: await compressLogo(f), name: '', tier: 'Gold' }) } catch (e) { console.error(e) } }
-      if (added.length) { setSponsors((arr) => [...arr, ...added]); setDirty(true) }
-    } finally { setImgBusy(false) }
-  }
-  const removeSponsor = (idx) => { setSponsors((arr) => arr.filter((_, k) => k !== idx)); setDirty(true) }
-  const setSponsorField = (idx, patch) => { setSponsors((arr) => arr.map((sp, k) => (k === idx ? { ...sp, ...patch } : sp))); setDirty(true) }
-
-  const setBc = (patch) => { setBackCover((b) => ({ ...b, ...patch })); setDirty(true) }
-  const uploadBcPhoto = async (files) => { setImgBusy(true); try { if (files[0]) setBc({ photo: await compressImage(files[0], 1600, 0.75) }) } catch (e) { console.error(e) } finally { setImgBusy(false) } }
-  const uploadBcPresented = async (files) => { setImgBusy(true); try { if (files[0]) setBc({ presentedByLogo: await compressLogo(files[0]) }) } catch (e) { console.error(e) } finally { setImgBusy(false) } }
-
-  // Schedule handlers.
-  const addDay = () => { setSchedule((arr) => [...arr, { day: 'New day', rows: [{ time: '', activity: '' }] }]); setDirty(true) }
-  const setDay = (di, patch) => { setSchedule((arr) => arr.map((d, i) => (i === di ? { ...d, ...patch } : d))); setDirty(true) }
-  const removeDay = (di) => { setSchedule((arr) => arr.filter((_, i) => i !== di)); setDirty(true) }
-  const addRow = (di) => { setSchedule((arr) => arr.map((d, i) => (i === di ? { ...d, rows: [...(d.rows || []), { time: '', activity: '' }] } : d))); setDirty(true) }
-  const setRow = (di, ri, patch) => { setSchedule((arr) => arr.map((d, i) => (i === di ? { ...d, rows: (d.rows || []).map((r, k) => (k === ri ? { ...r, ...patch } : r)) } : d))); setDirty(true) }
-  const removeRow = (di, ri) => { setSchedule((arr) => arr.map((d, i) => (i === di ? { ...d, rows: (d.rows || []).filter((_, k) => k !== ri) } : d))); setDirty(true) }
-
-  // Hole-by-hole handlers.
-  const addHole = () => { setHoles((arr) => [...arr, { num: String(arr.length + 1), par: '', yards: '', img: '', desc: '' }]); setDirty(true) }
-  const setHole = (i, patch) => { setHoles((arr) => arr.map((h, j) => (j === i ? { ...h, ...patch } : h))); setDirty(true) }
-  const removeHole = (i) => { setHoles((arr) => arr.filter((_, j) => j !== i)); setDirty(true) }
-  const uploadHoleImg = async (i, files) => { setImgBusy(true); try { if (files[0]) setHole(i, { img: await compressImage(files[0], 1000, 0.8) }) } catch (e) { console.error(e) } finally { setImgBusy(false) } }
-  const toggleAuto = (k) => { setAutoPages((a) => ({ ...a, [k]: !a[k] })); setDirty(true) }
-
-  const handbookData = () => ({
-    sections: sections.map((s) => ({ title: (s.title || '').trim(), body: s.body || '', images: (s.images || []).filter((im) => im && im.src), ...(s.fullPage ? { fullPage: true } : {}) }))
-      .filter((s) => s.title || s.body || s.images.length),
-    logo: logo || '',
-    coverPhoto: coverPhoto || '',
-    theme: { color: themeColor || FOREST },
-    sponsors: sponsors.filter((sp) => sp && sp.src).map((sp) => ({ src: sp.src, name: (sp.name || '').trim(), tier: sp.tier || 'Gold' })),
-    schedule: schedule.map((d) => ({ day: (d.day || '').trim(), rows: (d.rows || []).map((r) => ({ time: (r.time || '').trim(), activity: (r.activity || '').trim() })).filter((r) => r.time || r.activity) })).filter((d) => d.day || d.rows.length),
-    holes: holes.map((h) => ({ num: (String(h.num || '')).trim(), par: (String(h.par || '')).trim(), yards: (String(h.yards || '')).trim(), img: h.img || '', desc: (h.desc || '').trim() })).filter((h) => h.num || h.desc || h.img),
-    autoPages: { thankYou: !!autoPages.thankYou, directory: !!autoPages.directory, yearsOfService: !!autoPages.yearsOfService, meetTeam: !!autoPages.meetTeam },
-    thankYouMessage: (thankYouMessage || '').trim(),
-    backCover: {
-      photo: backCover.photo || '',
-      message: (backCover.message || '').trim(),
-      presentedByLogo: backCover.presentedByLogo || '',
-      presentedByText: (backCover.presentedByText || '').trim(),
-    },
-  })
-
-  const save = async () => {
-    await onSave({ data: { ...tournament.data, handbook: handbookData() } })
-    setDirty(false); showToast('Handbook saved')
+      await onSave({ data: { ...tournament.data, handbook: {} } })
+      if (prev?.path) { try { await db.deletePlaybookFile(prev.path) } catch { /* ignore */ } }
+      showToast?.('Handbook removed.')
+    } catch (e) { console.error(e); showToast?.('Could not remove — please try again.') }
   }
 
-  const print = () => {
-    printHTML(buildHandbookHTML(handbookData(), tournament, courseInfo.clubName || '', people))
-    showToast('Tip: turn on "Background graphics" in the print dialog for the color cover')
-  }
-
-  // One-tap professional PDF (for emailing volunteers or sending to a print
-  // shop). Renders the same magazine HTML off-screen and saves it as a PDF.
-  const downloadPdf = async () => {
-    setPdfBusy(true); showToast('Building PDF…')
-    let holder
-    try {
-      const html2pdf = (await import('html2pdf.js')).default
-      holder = document.createElement('div')
-      Object.assign(holder.style, { position: 'absolute', left: '-10000px', top: '0', width: '816px', background: '#fff' })
-      holder.innerHTML = buildHandbookHTML(handbookData(), tournament, courseInfo.clubName || '', people)
-      document.body.appendChild(holder)
-      await waitImgs(holder)
-      await html2pdf().set({
-        margin: [0.5, 0.5, 0.5, 0.5],
-        filename: `${(tournament.name || 'tournament').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-handbook.pdf`,
-        image: { type: 'jpeg', quality: 0.95 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'] },
-      }).from(holder).save()
-      showToast('PDF downloaded')
-    } catch (e) { console.error(e); showToast('Could not build the PDF') }
-    finally { if (holder) holder.remove(); setPdfBusy(false) }
-  }
-
-  const hasContent = sections.length || schedule.length || holes.length || sponsors.length || logo || coverPhoto ||
-    autoPages.thankYou || autoPages.directory || autoPages.yearsOfService || autoPages.meetTeam
-
-  // Live preview: rebuild the booklet HTML (debounced) whenever anything changes.
-  useEffect(() => {
-    if (!showPreview) return
-    const id = setTimeout(() => {
-      try { setPreviewHtml(buildHandbookHTML(handbookData(), tournament, courseInfo.clubName || '', people)) } catch (e) { console.error(e) }
-    }, 350)
-    return () => clearTimeout(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showPreview, sections, logo, sponsors, backCover, schedule, holes, autoPages, thankYouMessage, themeColor, coverPhoto, people, tournament])
-
-  const previewDoc = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;background:#e8ece9}.pg{max-width:816px;margin:16px auto;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,0.18)}</style></head><body><div class="pg">${previewHtml}</div></body></html>`
+  const isPdf = file && (file.kind === 'pdf' || /\.pdf$/i.test(file.name || ''))
+  const sizeMb = file?.size ? `${(file.size / 1048576).toFixed(1)} MB` : ''
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {sections.length === 0 && <NavyBtn onClick={addStarters} icon={Plus}>Start with a template</NavyBtn>}
-        {sections.length > 0 && <NavyBtn onClick={add} icon={Plus}>Add section</NavyBtn>}
-        {sections.length === 0 && <GhostBtn onClick={add} icon={Plus}>Add section</GhostBtn>}
-        <GhostBtn onClick={print} disabled={!hasContent} icon={Printer}>Print</GhostBtn>
-        <GhostBtn onClick={downloadPdf} disabled={!hasContent || pdfBusy} icon={Download}>{pdfBusy ? 'Building…' : 'Download PDF'}</GhostBtn>
-        <GhostBtn onClick={() => setShowPreview((v) => !v)} icon={BookOpen}>{showPreview ? 'Hide preview' : 'Live preview'}</GhostBtn>
-        <a href={`${origin}/handbook?t=${tournament.id}`} target="_blank" rel="noopener noreferrer" className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 no-underline" style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}><Link2 size={15} /> Phone view</a>
+      <div>
+        <h2 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>Volunteer handbook</h2>
+        <p className="text-sm mt-0.5" style={{ color: 'var(--muted)' }}>Upload your handbook as a PDF or PowerPoint. Whatever you upload here is what volunteers see when they open the handbook link.</p>
       </div>
 
-      {showPreview && (
-        <div className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)', background: 'var(--surface-2)' }}>
-          <div className="flex items-center justify-between px-3 py-2" style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border-soft)' }}>
-            <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>Live preview — how it prints</p>
-            <span className="text-[10px]" style={{ color: 'var(--muted)' }}>Updates as you edit</span>
-          </div>
-          <iframe title="Handbook preview" srcDoc={previewDoc} className="w-full block" style={{ height: '75vh', border: 0, backgroundColor: '#e8ece9' }} />
-        </div>
-      )}
+      <input ref={inputRef} type="file" accept=".pdf,.ppt,.pptx,.key,.doc,.docx,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f) }} />
 
-      {/* Branding & sponsors */}
-      <Card>
-        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Branding & Sponsors</p>
-        <p className="font-body text-xs text-[color:var(--muted)] mb-3">Set the booklet's brand color, cover, club logo and sponsors. Transparent PNG logos look best.</p>
-
-        {/* Brand color */}
-        <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Brand color</label>
-        <div className="flex flex-wrap items-center gap-2 mb-4">
-          {BRAND_COLORS.map((c) => (
-            <button key={c.hex} onClick={() => { setThemeColor(c.hex); setDirty(true) }} title={c.name} className="w-8 h-8 rounded-full border-2 transition" style={{ backgroundColor: c.hex, borderColor: themeColor === c.hex ? GOLD : 'transparent', boxShadow: themeColor === c.hex ? '0 0 0 2px white inset' : 'none' }} aria-label={c.name} />
-          ))}
-          <label className="flex items-center gap-1.5 ml-1 font-body text-[11px] text-[color:var(--muted)]">
-            Custom
-            <input type="color" value={themeColor} onChange={(e) => { setThemeColor(e.target.value); setDirty(true) }} className="w-8 h-8 rounded border border-[color:var(--border)] bg-[var(--surface)] p-0.5" />
-          </label>
-        </div>
-
-        <div className="flex flex-wrap gap-8">
-          <div>
-            <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Club logo (cover)</label>
-            {logo ? (
-              <div className="relative w-40">
-                <div className="rounded-lg border border-[color:var(--border)] p-2 flex items-center justify-center" style={{ backgroundColor: themeColor, height: 88 }}>
-                  <img src={logo} alt="Club logo" className="max-h-full max-w-full object-contain" />
-                </div>
-                <button onClick={() => { setLogo(''); setDirty(true) }} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove logo"><X size={13} /></button>
-              </div>
-            ) : (
-              <PhotoAdder onAdd={uploadLogo} busy={imgBusy} label="Add logo" multiple={false} />
-            )}
-            {logo && <p className="font-body text-[10px] text-[color:var(--muted)] mt-1 w-40">Use a white or light logo so it stands out on the cover.</p>}
-          </div>
-
-          <div>
-            <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Cover photo (optional)</label>
-            {coverPhoto ? (
-              <div className="relative w-40">
-                <img src={coverPhoto} alt="Cover" className="w-40 h-24 object-cover rounded-lg border border-[color:var(--border)]" />
-                <button onClick={() => { setCoverPhoto(''); setDirty(true) }} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove cover photo"><X size={13} /></button>
-              </div>
-            ) : (
-              <PhotoAdder onAdd={uploadCover} busy={imgBusy} label="Add cover photo" multiple={false} />
-            )}
-            <p className="font-body text-[10px] text-[color:var(--muted)] mt-1 w-40">A course or trophy shot behind the title, tinted in your brand color.</p>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Sponsor logos</label>
-          <div className="flex flex-wrap gap-3 items-start">
-            {sponsors.map((sp, idx) => (
-              <div key={idx} className="w-32">
-                <div className="relative">
-                  <div className="rounded-lg border border-[color:var(--border)] bg-[var(--surface)] p-2 flex items-center justify-center" style={{ height: 64 }}>
-                    <img src={sp.src} alt="" className="max-h-full max-w-full object-contain" />
-                  </div>
-                  <button onClick={() => removeSponsor(idx)} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove sponsor"><X size={13} /></button>
-                </div>
-                <input value={sp.name || ''} onChange={(e) => setSponsorField(idx, { name: e.target.value })} placeholder="Sponsor name" className="w-32 mt-1 text-[11px] font-body border border-[color:var(--border)] rounded px-1.5 py-1 outline-none" />
-                <select value={sp.tier || 'Gold'} onChange={(e) => setSponsorField(idx, { tier: e.target.value })} className="w-32 mt-1 text-[11px] font-body border border-[color:var(--border)] rounded px-1 py-1 bg-[var(--surface)]">
-                  {SPONSOR_TIERS.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </div>
-            ))}
-            <div className="pt-0.5"><PhotoAdder onAdd={addSponsors} busy={imgBusy} label="Add sponsor" /></div>
-          </div>
-        </div>
-      </Card>
-
-      {/* Back cover */}
-      <Card>
-        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Back Cover</p>
-        <p className="font-body text-xs text-[color:var(--muted)] mb-3">The last page — a closing thank-you, an optional background photo, and a headline “Presented by” sponsor.</p>
-        <div className="space-y-3">
-          <div>
-            <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Closing message</label>
-            <textarea value={backCover.message || ''} onChange={(e) => setBc({ message: e.target.value })} rows={2} className={inputCls} style={{ resize: 'vertical' }} placeholder="Thank you for volunteering!" />
-          </div>
-          <div className="flex flex-wrap gap-8">
-            <div>
-              <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Background photo</label>
-              {backCover.photo ? (
-                <div className="relative w-40">
-                  <img src={backCover.photo} alt="" className="w-40 h-24 object-cover rounded-lg border border-[color:var(--border)]" />
-                  <button onClick={() => setBc({ photo: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove photo"><X size={13} /></button>
-                </div>
-              ) : (
-                <PhotoAdder onAdd={uploadBcPhoto} busy={imgBusy} label="Add photo" multiple={false} />
-              )}
+      {file ? (
+        <Card>
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-md shrink-0 flex items-center justify-center" style={{ background: 'var(--active)', color: 'var(--accent)', fontWeight: 700, fontSize: 12 }}>{isPdf ? 'PDF' : 'DOC'}</div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{file.name || 'Handbook'}</p>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>{[sizeMb, file.uploadedAt ? `uploaded ${new Date(file.uploadedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''].filter(Boolean).join(' · ')}</p>
             </div>
-            <div>
-              <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">“Presented by” sponsor</label>
-              {backCover.presentedByLogo ? (
-                <div className="relative w-40">
-                  <div className="rounded-lg border border-[color:var(--border)] bg-[var(--surface)] p-2 flex items-center justify-center" style={{ height: 68 }}>
-                    <img src={backCover.presentedByLogo} alt="" className="max-h-full max-w-full object-contain" />
-                  </div>
-                  <button onClick={() => setBc({ presentedByLogo: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove logo"><X size={13} /></button>
-                </div>
-              ) : (
-                <PhotoAdder onAdd={uploadBcPresented} busy={imgBusy} label="Add logo" multiple={false} />
-              )}
-              <input value={backCover.presentedByText || ''} onChange={(e) => setBc({ presentedByText: e.target.value })} placeholder="…or type a sponsor name" className="w-40 mt-2 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2.5 py-2 outline-none" />
-            </div>
+            <a href={file.url} target="_blank" rel="noopener noreferrer" className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 no-underline shrink-0" style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}><Download size={15} /> Open</a>
           </div>
-        </div>
-      </Card>
-
-      {/* Schedule */}
-      <Card>
-        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Schedule</p>
-        <p className="font-body text-xs text-[color:var(--muted)] mb-3">A day-by-day timeline (times + activities) that prints on its own page. Leave empty to skip it.</p>
-        <div className="space-y-3">
-          {schedule.map((d, di) => (
-            <div key={di} className="rounded-xl border border-[color:var(--border-soft)] p-3">
-              <div className="flex items-center gap-2 mb-2">
-                <input value={d.day || ''} onChange={(e) => setDay(di, { day: e.target.value })} placeholder="Day (e.g. Sunday, June 19)" className="flex-1 font-body text-sm font-bold border-b border-[color:var(--border-soft)] pb-1 outline-none" />
-                <button onClick={() => removeDay(di)} className="text-[color:var(--bad-fg)] p-1.5"><Trash2 size={15} /></button>
-              </div>
-              <div className="space-y-1.5">
-                {(d.rows || []).map((r, ri) => (
-                  <div key={ri} className="flex items-center gap-2">
-                    <input value={r.time || ''} onChange={(e) => setRow(di, ri, { time: e.target.value })} placeholder="3:30 – 4 AM" className="w-28 shrink-0 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
-                    <input value={r.activity || ''} onChange={(e) => setRow(di, ri, { activity: e.target.value })} placeholder="Activity" className="flex-1 min-w-0 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
-                    <button onClick={() => removeRow(di, ri)} className="text-[color:var(--muted)] hover:text-[color:var(--bad-fg)] p-1 shrink-0"><X size={14} /></button>
-                  </div>
-                ))}
-                <button onClick={() => addRow(di)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={12} className="inline" /> Add time</button>
-              </div>
-            </div>
-          ))}
-          <button onClick={addDay} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={14} /> Add day</button>
-        </div>
-      </Card>
-
-      {/* Auto pages from the roster */}
-      <Card>
-        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Roster Pages (automatic)</p>
-        <p className="font-body text-xs text-[color:var(--muted)] mb-3">These pages build themselves from your roster ({people.length} on it now) — no retyping. They appear in Print &amp; PDF; the public phone link leaves them off to keep contact details private.</p>
-        <div className="space-y-2">
-          {[['thankYou', 'Thank You Volunteers', 'A big name-cloud thank-you page.'], ['directory', 'Volunteer Directory', 'Everyone with their club & email.'], ['yearsOfService', 'Years of Service', 'Anyone with a "years of service" set, ranked.'], ['meetTeam', 'Meet the Team', 'Crew/staff with a headshot, title & phone.']].map(([k, label, desc]) => (
-            <label key={k} className="flex items-start gap-2.5 rounded-xl border border-[color:var(--border-soft)] px-3 py-2.5 cursor-pointer">
-              <input type="checkbox" checked={!!autoPages[k]} onChange={() => toggleAuto(k)} className="mt-0.5" />
-              <span><span className="font-body text-sm font-bold text-[color:var(--text)]">{label}</span><span className="font-body text-[11px] text-[color:var(--muted)] block">{desc}</span></span>
-            </label>
-          ))}
-        </div>
-        {autoPages.thankYou && (
-          <div className="mt-3">
-            <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Thank-you message</label>
-            <textarea value={thankYouMessage} onChange={(e) => { setThankYouMessage(e.target.value); setDirty(true) }} rows={2} className={inputCls} style={{ resize: 'vertical' }} placeholder={`From all of us at ${courseInfo.clubName || 'the club'} — thank you for volunteering…`} />
+          <div className="flex items-center gap-2 mt-3">
+            <NavyBtn onClick={() => inputRef.current?.click()} disabled={busy} icon={Upload}>{busy ? 'Uploading…' : 'Replace file'}</NavyBtn>
+            <GhostBtn onClick={remove} disabled={busy} icon={Trash2}>Remove</GhostBtn>
           </div>
-        )}
-      </Card>
-
-      {/* Hole-by-hole */}
-      <Card>
-        <p className="font-display text-base font-semibold text-[color:var(--text)] mb-1">Hole-by-Hole</p>
-        <p className="font-body text-xs text-[color:var(--muted)] mb-3">A page walking each hole — number, par, yardage, a diagram/photo, and a description. Leave empty to skip.</p>
-        <div className="space-y-3">
-          {holes.map((h, i) => (
-            <div key={i} className="rounded-xl border border-[color:var(--border-soft)] p-3">
-              <div className="flex items-center gap-2 mb-2">
-                <input value={h.num || ''} onChange={(e) => setHole(i, { num: e.target.value })} placeholder="#" className="w-14 text-sm font-bold font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
-                <input value={h.par || ''} onChange={(e) => setHole(i, { par: e.target.value })} placeholder="Par" className="w-16 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
-                <input value={h.yards || ''} onChange={(e) => setHole(i, { yards: e.target.value })} placeholder="Yards" className="w-20 text-[12px] font-body border border-[color:var(--border)] rounded-lg px-2 py-1.5 bg-[var(--surface)]" />
-                <span className="flex-1" />
-                <button onClick={() => removeHole(i)} className="text-[color:var(--bad-fg)] p-1.5"><Trash2 size={15} /></button>
-              </div>
-              <div className="flex gap-3 items-start">
-                <div className="shrink-0">
-                  {h.img ? (
-                    <div className="relative">
-                      <img src={h.img} alt="" className="w-24 h-24 object-cover rounded-lg border border-[color:var(--border)]" />
-                      <button onClick={() => setHole(i, { img: '' })} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove"><X size={13} /></button>
-                    </div>
-                  ) : (
-                    <PhotoAdder onAdd={(files) => uploadHoleImg(i, files)} busy={imgBusy} label="Diagram" multiple={false} />
-                  )}
-                </div>
-                <textarea value={h.desc || ''} onChange={(e) => setHole(i, { desc: e.target.value })} rows={3} className={`${inputCls} flex-1`} style={{ resize: 'vertical' }} placeholder="How this hole plays…" />
-              </div>
-            </div>
-          ))}
-          <button onClick={addHole} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: 'var(--accent)', border: '1px solid var(--border)', background: 'var(--surface)' }}><Plus size={14} /> Add hole</button>
-        </div>
-      </Card>
-
-      {sections.length === 0 ? (
-        <Card><p className="font-body text-sm text-[color:var(--muted)] text-center py-6">No handbook yet. Start with a template or add your own sections. Volunteers can read it on their phones from the handbook link (in Setup).</p></Card>
+        </Card>
       ) : (
-        <div className="space-y-3">
-          {sections.map((s, i) => (
-            <Card key={i} style={s.fullPage ? { borderColor: GOLD, borderWidth: 1 } : undefined}>
-              <div className="flex items-center gap-2 mb-2">
-                <input value={s.title} onChange={(e) => set(i, { title: e.target.value })} className="flex-1 font-display text-base font-semibold text-[color:var(--text)] border-b border-[color:var(--border-soft)] pb-1 outline-none" />
-                <button onClick={() => toggleFullPage(i)} title="Print this as a full-page photo" className="font-body text-[10px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={s.fullPage ? { backgroundColor: 'var(--accent)', color: 'var(--on-accent)' } : { backgroundColor: 'var(--track)', color: 'var(--muted)' }}>Full-page photo</button>
-                <button onClick={() => move(i, -1)} disabled={i === 0} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronUp size={16} /></button>
-                <button onClick={() => move(i, 1)} disabled={i === sections.length - 1} className="p-1.5 rounded-lg disabled:opacity-25" style={{ color: 'var(--teal-text)' }}><ChevronDown size={16} /></button>
-                <button onClick={() => remove(i)} className="text-[color:var(--bad-fg)] p-1.5"><Trash2 size={15} /></button>
-              </div>
-              {s.fullPage
-                ? <p className="font-body text-[11px] text-[color:var(--muted)] mb-2">This section prints as a <b>full-page photo</b> using the first photo below, with the title (and any text) overlaid at the bottom.</p>
-                : <textarea value={s.body} onChange={(e) => set(i, { body: e.target.value })} rows={4} className={inputCls} style={{ resize: 'vertical' }} placeholder="Write this section…" />}
-              <div className="mt-3">
-                <label className="font-body text-[11px] font-bold text-[color:var(--muted)] uppercase tracking-wide block mb-1.5">Photos</label>
-                <div className="flex flex-wrap gap-3 items-start">
-                  {(s.images || []).map((im, idx) => (
-                    <div key={idx} className="w-28">
-                      <div className="relative">
-                        <img src={im.src} alt="" className="w-28 h-20 object-cover rounded-lg border border-[color:var(--border)]" />
-                        <button onClick={() => removeImage(i, idx)} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[var(--surface)] border border-[color:var(--border)] shadow flex items-center justify-center text-[color:var(--bad-fg)]" aria-label="Remove photo"><X size={13} /></button>
-                        {idx === 0 && <span className="absolute bottom-1 left-1 font-body text-[9px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: 'rgba(0,0,0,0.55)', color: 'white' }}>Lead</span>}
-                      </div>
-                      <input value={im.caption || ''} onChange={(e) => setCaption(i, idx, e.target.value)} placeholder="Caption" className="w-28 mt-1 text-[11px] font-body border border-[color:var(--border)] rounded px-1.5 py-1 outline-none" />
-                    </div>
-                  ))}
-                  <div className="pt-0.5"><PhotoAdder onAdd={(files) => addImages(i, files)} busy={imgBusy} /></div>
-                </div>
-                {(s.images || []).length > 0 && <p className="font-body text-[10px] text-[color:var(--muted)] mt-1.5">The first photo prints large under the heading; the rest appear as a gallery.</p>}
-              </div>
-            </Card>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files?.[0]; if (f) pick(f) }}
+          disabled={busy}
+          className="w-full rounded-lg p-10 flex flex-col items-center justify-center text-center disabled:opacity-60"
+          style={{ background: drag ? 'var(--active)' : 'var(--surface)', border: `2px dashed ${drag ? 'var(--accent)' : 'var(--border)'}` }}
+        >
+          <Upload size={28} style={{ color: 'var(--accent)' }} />
+          <p className="text-sm font-semibold mt-3" style={{ color: 'var(--text)' }}>{busy ? 'Uploading…' : 'Upload handbook'}</p>
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Tap to choose a file, or drag one here · PDF or PowerPoint · up to 40 MB</p>
+        </button>
       )}
 
-      {dirty && (
-        <div className="sticky bottom-4 flex justify-center">
-          <button onClick={save} className="font-body text-sm font-bold px-6 py-3 rounded-full text-white shadow-lg" style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}>Save handbook</button>
+      <Card>
+        <p className="text-sm font-semibold mb-1" style={{ color: 'var(--text)' }}>Volunteer link</p>
+        <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>Volunteers open the handbook here (same link and QR code in Setup → Links).</p>
+        <div className="flex items-center gap-2">
+          <a href={handbookLink} target="_blank" rel="noopener noreferrer" className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 no-underline" style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}><Link2 size={15} /> Open volunteer view</a>
+          <GhostBtn onClick={() => { try { navigator.clipboard.writeText(handbookLink); showToast?.('Link copied.') } catch { /* ignore */ } }} icon={Copy}>Copy link</GhostBtn>
         </div>
-      )}
+      </Card>
     </div>
   )
 }

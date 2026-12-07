@@ -39,7 +39,8 @@ export async function GET(request) {
   }
   if (searchParams.get('handbook')) {
     const hb = data.data?.handbook || {}
-    out.handbook = { sections: hb.sections || [], logo: hb.logo || '', coverPhoto: hb.coverPhoto || '', theme: hb.theme || {}, sponsors: hb.sponsors || [], schedule: hb.schedule || [], backCover: hb.backCover || {} }
+    // The handbook is now a single uploaded document (PDF or PowerPoint).
+    out.handbook = { file: hb.file || null }
   }
   return Response.json(out)
 }
