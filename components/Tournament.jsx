@@ -13,7 +13,11 @@ import {
   Clock, AlertTriangle, Camera, Printer, Upload, Link2, Search, X, Pencil,
   UserCheck, ChevronUp, ChevronDown, Copy, Tv, Download, Image as ImageIcon,
   Bell, Send, Phone, LayoutDashboard, ArrowRight, Menu, Moon, Sun,
+  GripVertical, CheckSquare, Square,
 } from 'lucide-react'
+import { DndContext, closestCorners, PointerSensor, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { SearchSelect } from '@/components/pickers'
 import { localDateISO } from '@/lib/dates'
 import * as db from '@/lib/db'
@@ -1781,6 +1785,37 @@ function CheckChip({ check }) {
   return <span className="font-body text-[10px] font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap" style={style}>{check.text}</span>
 }
 
+// A job container that can receive a dragged person (so empty jobs accept drops).
+function JobDrop({ id, children }) {
+  const { setNodeRef, isOver } = useDroppable({ id })
+  return <div ref={setNodeRef} style={isOver ? { background: 'var(--hover)' } : undefined}>{children}</div>
+}
+
+// One assignment row on the board — draggable by its grip handle (works with
+// mouse and touch), with inline equipment/holes. Kept as its own component so
+// the drag hook (useSortable) has a stable home.
+function AssignRow({ a, index, person, check, equipValue, equipNames, onEquip, onHoles, onRemove }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: a.id })
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1, position: 'relative', zIndex: isDragging ? 20 : 'auto', background: 'var(--surface)' }
+  return (
+    <div ref={setNodeRef} style={{ ...style, borderColor: 'var(--border-soft)' }} className="px-3 py-2 border-t first:border-t-0">
+      <div className="flex items-center gap-1.5">
+        <button type="button" {...attributes} {...listeners} aria-label="Drag to reorder or move" className="p-1 -ml-1 cursor-grab active:cursor-grabbing shrink-0" style={{ color: 'var(--muted)', touchAction: 'none' }}><GripVertical size={16} /></button>
+        <span className="text-[11px] tabular-nums w-4 text-right shrink-0" style={{ color: 'var(--muted)' }}>{index + 1}</span>
+        <span className="text-sm font-medium min-w-0 flex-1 truncate" style={{ color: 'var(--text)' }}>{person.name}</span>
+        <CheckChip check={check} />
+        <button onClick={onRemove} title="Unassign" className="p-1 shrink-0 hover:text-[color:var(--bad-fg)]" style={{ color: 'var(--muted)' }} aria-label="Unassign"><X size={15} /></button>
+      </div>
+      <div className="flex items-center gap-2 mt-1.5" style={{ paddingLeft: 28 }}>
+        <span className="text-[10px] shrink-0 w-9" style={{ color: 'var(--muted)' }}>Equip</span>
+        <div className="flex-1 min-w-0"><EquipCell value={equipValue} options={equipNames} onSave={onEquip} /></div>
+        <span className="text-[10px] shrink-0" style={{ color: 'var(--muted)' }}>Holes</span>
+        <div className="w-[42%] min-w-0"><HoleCell value={a.holes} onSave={onHoles} /></div>
+      </div>
+    </div>
+  )
+}
+
 function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
   const [sched, setSched] = useState({ days: [], shifts: [], dayShifts: [] })
@@ -1790,6 +1825,10 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
   const [date, setDate] = useState('')
   const [shiftId, setShiftId] = useState('')
   const [loading, setLoading] = useState(true)
+  const [selected, setSelected] = useState(() => new Set())
+  const [selectMode, setSelectMode] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1818,6 +1857,9 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
   const dsAssigns = assigns.filter((a) => a.dayShiftId === dsId)
   const assignedIds = new Set(dsAssigns.map((a) => a.personId))
   const notAssigned = people.filter((p) => !assignedIds.has(p.id)).sort((a, b) => a.name.localeCompare(b.name))
+
+  // Reset multi-select / copy UI when the day or shift changes.
+  useEffect(() => { setSelected(new Set()); setSelectMode(false); setCopyOpen(false) }, [dsId])
 
   // Optimistic updates — change local state instantly and write in the
   // background, re-syncing from the server only if a write fails. No full
@@ -1857,15 +1899,63 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
       await db.updateAssignment(a.id, { equipmentId })
     } catch (e) { console.error(e); reloadAssigns() }
   }
-  const move = async (a, jobAssigns, dir) => {
-    const sorted = [...jobAssigns].sort((x, y) => x.position - y.position)
-    const i = sorted.findIndex((x) => x.id === a.id)
-    const j = i + dir
-    if (j < 0 || j >= sorted.length) return
-    const other = sorted[j]
-    patchLocal(a.id, { position: other.position })
-    patchLocal(other.id, { position: a.position })
-    try { await Promise.all([db.updateAssignment(a.id, { position: other.position }), db.updateAssignment(other.id, { position: a.position })]) } catch (e) { console.error(e); reloadAssigns() }
+  // Drag-and-drop: reorder within a job, or drop onto another job to reassign.
+  const onDragEnd = (event) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const a = assigns.find((x) => x.id === active.id)
+    if (!a) return
+    const overAssign = assigns.find((x) => x.id === over.id)
+    let targetJobId = overAssign ? overAssign.jobId : (typeof over.id === 'string' && over.id.startsWith('job-') ? over.id.slice(4) : null)
+    if (!targetJobId) return
+    const sourceJobId = a.jobId
+    const targetList = dsAssigns.filter((x) => x.jobId === targetJobId && x.id !== a.id).sort((x, y) => x.position - y.position)
+    let insertAt = targetList.length
+    if (overAssign && overAssign.jobId === targetJobId) {
+      const k = targetList.findIndex((x) => x.id === overAssign.id)
+      if (k >= 0) insertAt = k
+    }
+    if (sourceJobId === targetJobId && insertAt === dsAssigns.filter((x) => x.jobId === targetJobId).sort((x, y) => x.position - y.position).findIndex((x) => x.id === a.id)) return
+    const newList = [...targetList]
+    newList.splice(insertAt, 0, a)
+    const changes = []
+    newList.forEach((x, idx) => {
+      const jobChanged = x.id === a.id && sourceJobId !== targetJobId
+      if (x.position !== idx || jobChanged) changes.push({ id: x.id, patch: jobChanged ? { position: idx, jobId: targetJobId } : { position: idx } })
+    })
+    if (sourceJobId !== targetJobId) {
+      dsAssigns.filter((x) => x.jobId === sourceJobId && x.id !== a.id).sort((x, y) => x.position - y.position)
+        .forEach((x, idx) => { if (x.position !== idx) changes.push({ id: x.id, patch: { position: idx } }) })
+    }
+    if (!changes.length) return
+    setAssigns((prev) => prev.map((x) => { const c = changes.find((ch) => ch.id === x.id); return c ? { ...x, ...c.patch } : x }))
+    Promise.all(changes.map((c) => db.updateAssignment(c.id, c.patch))).catch((e) => { console.error(e); reloadAssigns() })
+  }
+
+  // Assign everyone currently selected to one job, in a single insert.
+  const assignManyTo = async (jobId) => {
+    if (!dsId || !selected.size || !jobId) return
+    const ids = [...selected]
+    const startPos = dsAssigns.filter((a) => a.jobId === jobId).length
+    const temps = ids.map((pid, i) => ({ id: `tmp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`, personId: pid, dayShiftId: dsId, jobId, equipmentId: null, holes: [], position: startPos + i }))
+    setAssigns((prev) => [...prev, ...temps])
+    setSelected(new Set()); setSelectMode(false)
+    try {
+      const made = await db.assignMany(tournament.id, dsId, jobId, ids, startPos)
+      setAssigns((prev) => [...prev.filter((a) => !temps.some((t) => t.id === a.id)), ...made])
+    } catch (e) { console.error(e); showToast('Could not assign'); setAssigns((prev) => prev.filter((a) => !temps.some((t) => t.id === a.id))) }
+  }
+  const toggleSelected = (pid) => setSelected((prev) => { const n = new Set(prev); n.has(pid) ? n.delete(pid) : n.add(pid); return n })
+
+  // Copy another day/shift's assignments onto this one (fills the gaps).
+  const copyFrom = async (sourceDsId) => {
+    if (!dsId) return
+    setCopyOpen(false)
+    try {
+      const made = await db.copyDayShiftAssignments(tournament.id, sourceDsId, dsId)
+      if (made.length) setAssigns((prev) => [...prev, ...made])
+      showToast(made.length ? `Copied ${made.length} ${made.length === 1 ? 'person' : 'people'}` : 'Nothing to copy — everyone here already has a job')
+    } catch (e) { console.error(e); showToast('Could not copy') }
   }
 
   const printBoard = () => {
@@ -1899,10 +1989,32 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
   if (!jobs.length) return <Card><p className="font-body text-sm text-[color:var(--muted)] text-center py-6">Add your jobs in <b>Setup → Jobs</b> first (you can import your committees there), then assign people here.</p></Card>
 
   const shiftName = (id) => sched.shifts.find((s) => s.id === id)?.name || 'Shift'
+  const copySources = sched.dayShifts
+    .map((ds) => {
+      const d = sched.days.find((x) => x.id === ds.dayId)
+      const sh = sched.shifts.find((x) => x.id === ds.shiftId)
+      return { id: ds.id, label: `${d?.label || dayShort(d?.date)} · ${sh?.name || 'Shift'}`, count: assigns.filter((a) => a.dayShiftId === ds.id).length }
+    })
+    .filter((s) => s.id !== dsId && s.count > 0)
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
+        {dsId && copySources.length > 0 && (
+          <div className="relative">
+            <GhostBtn onClick={() => setCopyOpen((v) => !v)} icon={Copy}>Copy a day</GhostBtn>
+            {copyOpen && (
+              <div className="absolute z-30 mt-1 w-56 rounded-lg py-1 shadow-lg" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+                <p className="px-3 py-1.5 text-[11px]" style={{ color: 'var(--muted)' }}>Copy people from…</p>
+                {copySources.map((s) => (
+                  <button key={s.id} onClick={() => copyFrom(s.id)} className="w-full text-left px-3 py-2 text-sm flex items-center justify-between gap-2 hover:bg-[color:var(--hover)]" style={{ color: 'var(--text)' }}>
+                    <span className="truncate">{s.label}</span><span className="text-xs tabular-nums shrink-0" style={{ color: 'var(--muted)' }}>{s.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <GhostBtn onClick={printBoard} icon={Printer}>Print for tables</GhostBtn>
         <a href={`${origin}/tournament-board`} target="_blank" rel="noopener noreferrer" className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 no-underline" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}><Tv size={15} /> Open TV board</a>
       </div>
@@ -1914,67 +2026,78 @@ function JobsTab({ tournament, people, onReload, showToast, courseInfo }) {
 
       {/* Not assigned */}
       <Card>
-        <div className="flex items-baseline justify-between mb-1.5">
-          <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Not assigned</p>
-          <span className="text-xs tabular-nums" style={{ color: 'var(--muted)' }}>{notAssigned.length}</span>
+        <div className="flex items-center justify-between mb-1.5 gap-2">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Not assigned</p>
+            <span className="text-xs tabular-nums" style={{ color: 'var(--muted)' }}>{notAssigned.length}</span>
+          </div>
+          {notAssigned.length > 0 && (
+            <button onClick={() => { setSelectMode((v) => !v); setSelected(new Set()) }} className="text-xs font-semibold shrink-0" style={{ color: selectMode ? 'var(--muted)' : 'var(--teal-text)' }}>
+              {selectMode ? 'Cancel' : 'Select multiple'}
+            </button>
+          )}
         </div>
         {notAssigned.length === 0 ? <p className="text-xs" style={{ color: 'var(--muted)' }}>Everyone on the roster has a job this shift.</p> : (
           <div>
             {notAssigned.map((p) => (
               <div key={p.id} className="flex items-center gap-2 py-1.5 border-t first:border-t-0" style={{ borderColor: 'var(--border-soft)' }}>
+                {selectMode && (
+                  <button onClick={() => toggleSelected(p.id)} className="shrink-0 p-0.5" style={{ color: selected.has(p.id) ? 'var(--accent)' : 'var(--muted)' }} aria-label="Select">
+                    {selected.has(p.id) ? <CheckSquare size={18} /> : <Square size={18} />}
+                  </button>
+                )}
                 <span className="text-sm min-w-0 flex-1 truncate" style={{ color: 'var(--text)' }}>{p.name}{p.role === 'Volunteer' && <span className="text-[11px]" style={{ color: 'var(--muted)' }}> · volunteer</span>}</span>
-                <div className="w-40 shrink-0"><SearchSelect value="" options={jobs.map((j) => ({ value: j.id, label: j.name }))} onPick={(jid) => assign(p.id, jid)} placeholder="Assign…" sort={false} /></div>
+                {!selectMode && <div className="w-40 shrink-0"><SearchSelect value="" options={jobs.map((j) => ({ value: j.id, label: j.name }))} onPick={(jid) => assign(p.id, jid)} placeholder="Assign…" sort={false} /></div>}
               </div>
             ))}
           </div>
         )}
+        {selectMode && selected.size > 0 && (
+          <div className="flex items-center gap-2 mt-3 pt-3" style={{ borderTop: '1px solid var(--border-soft)' }}>
+            <span className="text-xs font-semibold shrink-0" style={{ color: 'var(--text)' }}>{selected.size} selected</span>
+            <div className="flex-1 min-w-0"><SearchSelect value="" options={jobs.map((j) => ({ value: j.id, label: j.name }))} onPick={(jid) => assignManyTo(jid)} placeholder="Assign all to…" sort={false} /></div>
+          </div>
+        )}
       </Card>
 
+      <p className="text-[11px]" style={{ color: 'var(--muted)' }}>Drag the <GripVertical size={12} className="inline align-text-bottom" /> handle to reorder, or onto another job to move someone.</p>
+
       {/* Jobs */}
-      <div className="space-y-2.5">
-        {jobs.map((jb) => {
-          const list = dsAssigns.filter((a) => a.jobId === jb.id).sort((x, y) => x.position - y.position)
-          const lead = jb.teamLeadId ? peopleById[jb.teamLeadId] : null
-          const meta = [lead ? `Lead: ${lead.name}` : null, jb.meetAt ? `Meet: ${jb.meetAt}` : null].filter(Boolean).join('  ·  ')
-          return (
-            <div key={jb.id} className="rounded-lg overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-              <div className="flex items-baseline justify-between gap-3 px-3.5 py-2.5" style={{ borderBottom: list.length ? '1px solid var(--border)' : 'none' }}>
-                <div className="flex items-baseline gap-2 min-w-0">
-                  <h3 className="text-[15px] font-semibold truncate" style={{ color: 'var(--text)' }}>{jb.name}</h3>
-                  <span className="text-xs tabular-nums shrink-0" style={{ color: 'var(--muted)' }}>{list.length}</span>
-                </div>
-                {meta && <span className="text-[11px] truncate shrink-0 max-w-[55%] text-right" style={{ color: 'var(--muted)' }}>{meta}</span>}
-              </div>
-              {list.length === 0 ? (
-                <p className="text-xs px-3.5 py-3" style={{ color: 'var(--muted)' }}>No one assigned</p>
-              ) : list.map((a, i) => {
-                const p = peopleById[a.personId] || { name: '—' }
-                const check = assignmentCheck({ holes: a.holes, equipmentId: a.equipmentId, others: list.filter((o) => o.id !== a.id).map((o) => ({ personName: peopleById[o.personId]?.name || '', equipmentId: o.equipmentId })) })
-                return (
-                  <div key={a.id} className="px-3.5 py-2 border-t first:border-t-0" style={{ borderColor: 'var(--border-soft)' }}>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-[11px] tabular-nums w-5 text-right shrink-0" style={{ color: 'var(--muted)' }}>{i + 1}</span>
-                      <span className="text-sm font-medium min-w-0 flex-1 truncate" style={{ color: 'var(--text)' }}>{p.name}</span>
-                      <CheckChip check={check} />
-                      <div className="flex items-center shrink-0" style={{ color: 'var(--muted)' }}>
-                        <button onClick={() => move(a, list, -1)} disabled={i === 0} className="p-1 disabled:opacity-20" aria-label="Move up"><ChevronUp size={15} /></button>
-                        <button onClick={() => move(a, list, 1)} disabled={i === list.length - 1} className="p-1 disabled:opacity-20" aria-label="Move down"><ChevronDown size={15} /></button>
-                        <button onClick={() => removeAssign(a.id)} title="Unassign" className="p-1 hover:text-[color:var(--bad-fg)]" aria-label="Unassign"><X size={15} /></button>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 mt-1.5" style={{ paddingLeft: 30 }}>
-                      <span className="text-[10px] shrink-0 w-9" style={{ color: 'var(--muted)' }}>Equip</span>
-                      <div className="flex-1 min-w-0"><EquipCell value={a.equipmentId ? (equipById[a.equipmentId]?.name || '') : ''} options={equipNames} onSave={(name) => pickEquip(a, name)} /></div>
-                      <span className="text-[10px] shrink-0" style={{ color: 'var(--muted)' }}>Holes</span>
-                      <div className="w-[42%] min-w-0"><HoleCell value={a.holes} onSave={(holes) => saveHoles(a, holes)} /></div>
-                    </div>
+      <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={onDragEnd}>
+        <div className="space-y-2.5">
+          {jobs.map((jb) => {
+            const list = dsAssigns.filter((a) => a.jobId === jb.id).sort((x, y) => x.position - y.position)
+            const lead = jb.teamLeadId ? peopleById[jb.teamLeadId] : null
+            const meta = [lead ? `Lead: ${lead.name}` : null, jb.meetAt ? `Meet: ${jb.meetAt}` : null].filter(Boolean).join('  ·  ')
+            return (
+              <div key={jb.id} className="rounded-lg overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+                <div className="flex items-baseline justify-between gap-3 px-3.5 py-2.5" style={{ borderBottom: list.length ? '1px solid var(--border)' : 'none' }}>
+                  <div className="flex items-baseline gap-2 min-w-0">
+                    <h3 className="text-[15px] font-semibold truncate" style={{ color: 'var(--text)' }}>{jb.name}</h3>
+                    <span className="text-xs tabular-nums shrink-0" style={{ color: 'var(--muted)' }}>{list.length}</span>
                   </div>
-                )
-              })}
-            </div>
-          )
-        })}
-      </div>
+                  {meta && <span className="text-[11px] truncate shrink-0 max-w-[55%] text-right" style={{ color: 'var(--muted)' }}>{meta}</span>}
+                </div>
+                <SortableContext items={list.map((a) => a.id)} strategy={verticalListSortingStrategy}>
+                  <JobDrop id={`job-${jb.id}`}>
+                    {list.length === 0 ? (
+                      <p className="text-xs px-3.5 py-4" style={{ color: 'var(--muted)' }}>No one assigned — drop someone here</p>
+                    ) : list.map((a, i) => {
+                      const p = peopleById[a.personId] || { name: '—' }
+                      const check = assignmentCheck({ holes: a.holes, equipmentId: a.equipmentId, others: list.filter((o) => o.id !== a.id).map((o) => ({ personName: peopleById[o.personId]?.name || '', equipmentId: o.equipmentId })) })
+                      return (
+                        <AssignRow key={a.id} a={a} index={i} person={p} check={check}
+                          equipValue={a.equipmentId ? (equipById[a.equipmentId]?.name || '') : ''} equipNames={equipNames}
+                          onEquip={(name) => pickEquip(a, name)} onHoles={(holes) => saveHoles(a, holes)} onRemove={() => removeAssign(a.id)} />
+                      )
+                    })}
+                  </JobDrop>
+                </SortableContext>
+              </div>
+            )
+          })}
+        </div>
+      </DndContext>
     </div>
   )
 }
