@@ -2137,7 +2137,11 @@ function buildHandbookHTML(handbook, tournament, clubNameRaw, people = []) {
   const schedule = (handbook.schedule || []).filter((d) => d && (d.day || (d.rows || []).length))
   const holes = (handbook.holes || []).filter((h) => h && (h.num || h.desc || h.img))
   const auto = handbook.autoPages || {}
-  const accent = handbook.theme?.color || FOREST
+  const accent = handbook.theme?.color || FOREST   // navy
+  const blue = '#2E6CC8'       // bright accent-blue rule under section headings
+  const tint = '#EAF0F8'       // light-blue placeholder / callout fill
+  const ink = '#1f2a37'        // body text
+  const mut = '#5b6675'        // muted captions
   const coverPhoto = handbook.coverPhoto || ''
   const clubName = esc(clubNameRaw || '')
   const paras = (body) => String(body || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
@@ -2145,18 +2149,22 @@ function buildHandbookHTML(handbook, tournament, clubNameRaw, people = []) {
   const figs = (images, cls) => (images || []).map((im) => `<figure class="${cls}"><img src="${im.src}">${im.caption ? `<figcaption>${esc(im.caption)}</figcaption>` : ''}</figure>`).join('')
   const railTab = (label) => `<div class="rail"><span class="rail-label">${esc(label)}</span></div>`
 
-  // ── Cover (optional full-bleed photo behind an accent tint) ──
-  const coverBg = coverPhoto
-    ? `background-image:linear-gradient(${hexA(accent, 0.78)},${hexA(accent, 0.92)}), url('${coverPhoto}');background-size:cover;background-position:center;`
+  // ── Cover: logo + title on a light tint, a hero photo, and a navy footer bar ──
+  const heroStyle = coverPhoto
+    ? `background-image:url('${coverPhoto}');background-size:cover;background-position:center;`
     : `background:${accent};`
-  const cover = `<section class="cover" style="${coverBg}"><div class="cover-inner">
-    ${logo ? `<img class="cover-logo" src="${logo}">` : ''}
-    <div class="eyebrow">${clubName}</div>
-    <div class="cover-rule"></div>
-    <h1 class="cover-title">${esc(tournament.name)}</h1>
-    <div class="cover-sub">Volunteer Handbook</div>
-    <div class="cover-meta">${esc([fmtRange(tournament.startDate, tournament.endDate), tournament.location].filter(Boolean).join('   ·   '))}</div>
-  </div></section>`
+  const locLine = [tournament.location ? `${tournament.location.toUpperCase()} COURSE` : '', clubName ? clubName.toUpperCase() : '', 'BETHESDA, MD'].filter(Boolean).join('  /  ')
+  const cover = `<section class="cover">
+    <div class="cover-top">
+      ${logo ? `<img class="cover-logo" src="${logo}">` : ''}
+      <h1 class="cover-title">${esc(tournament.name)}</h1>
+      <div class="cover-dates">${esc(fmtRange(tournament.startDate, tournament.endDate))}</div>
+      <div class="cover-sub">AGRONOMY VOLUNTEER WEEK</div>
+      <div class="cover-meta">${esc(locLine)}</div>
+    </div>
+    <div class="cover-hero" style="${heroStyle}"></div>
+    <div class="cover-foot">AGRONOMY VOLUNTEERS&nbsp; /&nbsp; ${esc(tournament.name)}</div>
+  </section>`
 
   // ── Sections: text "articles" (with a side tab) or full-page photos ──
   let artNo = 0
@@ -2175,10 +2183,11 @@ function buildHandbookHTML(handbook, tournament, clubNameRaw, people = []) {
     const lead = imgs[0] ? figs([imgs[0]], 'lead-fig') : ''
     const gallery = imgs.length > 1 ? `<div class="gallery">${figs(imgs.slice(1), '')}</div>` : ''
     return `<section class="article">${railTab(s.title)}<div class="article-main">
-      <div class="art-head"><span class="art-num">${nn}</span><h2 class="art-title">${esc(s.title)}</h2></div>
+      <div class="art-head"><h2 class="art-title">${esc(s.title)}</h2><div class="art-rule"></div></div>
       ${lead}
       <div class="art-body">${paras(s.body)}</div>
       ${gallery}
+      <div class="sec-foot"><span>${clubName} &nbsp;/&nbsp; Agronomy</span><span>Review draft</span></div>
     </div></section>`
   }).join('')
 
@@ -2235,17 +2244,19 @@ function buildHandbookHTML(handbook, tournament, clubNameRaw, people = []) {
   </div></section>` : ''
   if (auto.yearsOfService && yearsPeople.length) tocEntries.push({ label: 'Years of Service', num: null })
 
-  // ── Thank You Volunteers (name cloud) ──
-  const names = people.map((p) => p.name).filter(Boolean)
-  const thankYouPage = (auto.thankYou && names.length) ? `<section class="thankyou" style="background:${accent}">
-    <div class="ty-cloud">${names.map((n, i) => `<span class="ty-name" style="opacity:${0.5 + ((i * 37) % 50) / 100}">${esc(n)}</span>`).join(' ')}</div>
-    <h2 class="ty-h">THANK YOU VOLUNTEERS!</h2>
-    <div class="ty-msg">${esc(handbook.thankYouMessage || `From all of us at ${clubNameRaw || 'the club'} — thank you for volunteering. Your efforts and attention to detail are crucial to our success.`)}</div>
+  // ── Thank You, volunteers (navy full page) ──
+  const thankYouPage = auto.thankYou ? `<section class="thankyou" style="background:${accent}">
+    <h2 class="ty-h">Thank you,<br>volunteers.</h2>
+    <div class="ty-rule"></div>
+    <div class="ty-msg">${esc(handbook.thankYouMessage || `Thank you for the early starts, the care you bring to every assignment and the pride you put into preparing the course. We’re glad to have you on the ${clubNameRaw || 'Congressional'} team.`)}</div>
   </section>` : ''
-  if (auto.thankYou && names.length) tocEntries.push({ label: 'Thank You', num: null })
+  if (auto.thankYou) tocEntries.push({ label: 'Thank you, volunteers', num: null })
 
   // ── Table of contents ──
-  const toc = tocEntries.length >= 3 ? `<section class="toc">${railTab('Contents')}<div class="article-main"><h2 class="toc-h">Contents</h2>${tocEntries.map((e) => `<div class="toc-row"><span class="toc-num">${e.num || '•'}</span><span class="toc-title">${esc(e.label)}</span></div>`).join('')}</div></section>` : ''
+  const toc = tocEntries.length >= 3 ? `<section class="toc">${railTab('Contents')}<div class="article-main">
+    <div class="art-head"><h2 class="art-title">Table of contents</h2><div class="art-rule"></div></div>
+    ${tocEntries.map((e) => `<div class="toc-row"><span class="toc-title">${esc(e.label)}</span></div>`).join('')}
+  </div></section>` : ''
 
   // ── Back cover ──
   const bc = handbook.backCover || {}
@@ -2259,100 +2270,96 @@ function buildHandbookHTML(handbook, tournament, clubNameRaw, people = []) {
   </div></section>` : ''
 
   const style = `<style>
-    @page { margin: 0.5in; }
+    @page { margin: 0; }
     .mag * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; }
-    .mag { font-family: Georgia, 'Times New Roman', serif; color: #1a2420; }
-    .mag .cover { min-height: 9.6in; color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0.7in; break-after: page; page-break-after: always; }
-    .mag .cover-inner { border: 2px solid ${GOLD}; padding: 0.7in 0.5in; width: 100%; background: ${coverPhoto ? 'rgba(0,0,0,0.12)' : 'transparent'}; }
-    .mag .cover-logo { max-height: 1.3in; max-width: 60%; margin: 0 auto 16px; display: block; object-fit: contain; }
-    .mag .eyebrow { color: ${GOLD}; letter-spacing: 5px; text-transform: uppercase; font-size: 12px; font-weight: bold; }
-    .mag .cover-rule { width: 64px; height: 3px; background: ${GOLD}; margin: 18px auto; }
-    .mag .cover-title { font-size: 42px; line-height: 1.08; margin: 8px 0; font-weight: bold; }
-    .mag .cover-sub { color: ${GOLD}; letter-spacing: 4px; text-transform: uppercase; font-size: 14px; margin-top: 12px; }
-    .mag .cover-meta { color: rgba(255,255,255,0.85); font-size: 13px; margin-top: 24px; }
-    /* Side-tab layout shared by articles, schedule, sponsors, TOC */
-    .mag .article, .mag .sched, .mag .sponsors, .mag .toc { display: flex; gap: 0; margin-bottom: 26px; page-break-inside: auto; }
-    .mag .toc, .mag .sched, .mag .sponsors, .mag .holes, .mag .team, .mag .dir, .mag .years { break-before: page; page-break-before: always; }
-    .mag .toc { break-after: page; page-break-after: always; }
-    .mag .holes, .mag .team, .mag .dir, .mag .years { display: flex; gap: 0; margin-bottom: 26px; }
-    .mag .rail { flex: 0 0 0.5in; background: ${accent}; border-radius: 5px 0 0 5px; display: flex; align-items: center; justify-content: center; }
-    .mag .rail-label { writing-mode: vertical-rl; transform: rotate(180deg); color: #fff; font-weight: bold; text-transform: uppercase; letter-spacing: 2px; font-size: 12px; padding: 12px 0; white-space: nowrap; }
-    .mag .article-main { flex: 1 1 auto; min-width: 0; padding: 2px 0 8px 16px; }
-    .mag .toc-h { font-size: 26px; color: ${accent}; border-bottom: 3px solid ${GOLD}; padding-bottom: 8px; }
-    .mag .toc-row { display: flex; align-items: baseline; gap: 14px; padding: 9px 0; border-bottom: 1px dotted #c3d0c8; }
-    .mag .toc-num { color: ${GOLD}; font-weight: bold; font-size: 15px; width: 30px; }
-    .mag .toc-title { font-size: 16px; color: #1a2420; }
-    .mag .art-head { break-after: avoid; page-break-after: avoid; border-bottom: 2px solid ${GOLD}; margin-bottom: 12px; padding-bottom: 5px; display: flex; align-items: baseline; gap: 12px; }
-    .mag .art-num { font-size: 30px; font-weight: bold; color: ${GOLD}; line-height: 1; }
-    .mag .art-title { font-size: 22px; color: ${accent}; font-weight: bold; margin: 0; }
-    .mag .art-body { font-size: 13px; line-height: 1.6; text-align: justify; }
-    .mag .art-body p { margin: 0 0 9px; }
-    .mag .art-body p.lead::first-letter { font-size: 46px; font-weight: bold; color: ${accent}; float: left; line-height: 0.82; padding: 5px 8px 0 0; }
+    .mag { font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; color: ${ink}; }
+    /* Cover: light tint top, hero photo, navy footer bar */
+    .mag .cover { min-height: 10.6in; display: flex; flex-direction: column; break-after: page; page-break-after: always; }
+    .mag .cover-top { background: #eef2f8; text-align: center; padding: 0.55in 0.5in 0.4in; }
+    .mag .cover-logo { max-height: 1.2in; max-width: 56%; margin: 0 auto 10px; display: block; object-fit: contain; }
+    .mag .cover-title { font-size: 40px; font-weight: 800; color: ${accent}; margin: 6px 0 2px; line-height: 1.05; }
+    .mag .cover-dates { font-size: 20px; font-weight: 700; color: ${accent}; }
+    .mag .cover-sub { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: ${ink}; margin-top: 8px; }
+    .mag .cover-meta { font-size: 12px; letter-spacing: 1px; color: ${mut}; margin-top: 4px; }
+    .mag .cover-hero { flex: 1 1 auto; min-height: 5.4in; background-size: cover; background-position: center; }
+    .mag .cover-foot { background: ${accent}; color: #fff; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 12px; }
+    /* Section pages: full-height navy sidebar + body */
+    .mag .article, .mag .sched, .mag .sponsors, .mag .toc, .mag .holes, .mag .team, .mag .dir, .mag .years { display: flex; align-items: stretch; min-height: 10in; break-before: page; page-break-before: always; }
+    .mag .rail { flex: 0 0 0.42in; background: ${accent}; display: flex; align-items: center; justify-content: center; }
+    .mag .rail-label { writing-mode: vertical-rl; transform: rotate(180deg); color: #fff; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; font-size: 12px; padding: 14px 0; white-space: nowrap; }
+    .mag .article-main { flex: 1 1 auto; min-width: 0; padding: 0.55in 0.55in 0.3in; display: flex; flex-direction: column; }
+    .mag .art-head { break-after: avoid; page-break-after: avoid; margin-bottom: 14px; }
+    .mag .art-title { font-size: 32px; color: ${accent}; font-weight: 800; margin: 0; }
+    .mag .art-rule { width: 54px; height: 3px; background: ${blue}; margin-top: 10px; border-radius: 2px; }
+    .mag .art-body { font-size: 13.5px; line-height: 1.6; color: ${ink}; }
+    .mag .art-body p { margin: 0 0 11px; }
     .mag figure { margin: 0 0 12px; break-inside: avoid; page-break-inside: avoid; }
     .mag figure img { width: 100%; height: auto; display: block; border-radius: 4px; }
-    .mag figcaption { font-style: italic; color: ${FERN}; font-size: 11px; margin-top: 4px; }
+    .mag figcaption { color: ${mut}; font-size: 11px; margin-top: 4px; }
     .mag .lead-fig { margin-bottom: 14px; }
     .mag .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
     .mag .gallery figure { margin: 0; }
-    /* Full-page photo section */
-    .mag .fullpage { break-before: page; page-break-before: always; break-after: page; page-break-after: always; height: 9.6in; background-size: cover; background-position: center; border-radius: 6px; overflow: hidden; display: flex; align-items: flex-end; }
-    .mag .fp-caption { width: 100%; color: #fff; padding: 0.5in 0.4in 0.4in; background: linear-gradient(transparent, rgba(0,0,0,0.55)); }
-    .mag .fp-title { font-size: 30px; font-weight: bold; }
+    .mag .sec-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid #e3e8f0; display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: ${mut}; }
+    /* TOC */
+    .mag .toc-row { padding: 11px 0; border-bottom: 1px solid #e3e8f0; }
+    .mag .toc-title { font-size: 15px; font-weight: 700; color: ${accent}; }
+    /* Full-page photo divider */
+    .mag .fullpage { break-before: page; page-break-before: always; break-after: page; page-break-after: always; min-height: 10.6in; background-size: cover; background-position: center; display: flex; align-items: flex-end; }
+    .mag .fp-caption { width: 100%; color: #fff; padding: 0.5in; background: linear-gradient(transparent, rgba(0,0,0,0.6)); }
+    .mag .fp-title { font-size: 30px; font-weight: 800; }
     .mag .fp-sub { font-size: 14px; margin-top: 4px; opacity: 0.9; }
     /* Schedule */
-    .mag .sched-day { break-inside: avoid; margin-bottom: 14px; }
-    .mag .sched-day-h { font-size: 16px; font-weight: bold; color: ${accent}; text-align: center; margin: 6px 0 8px; }
-    .mag .sched-row { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px dotted #d5ddd8; }
-    .mag .sched-time { flex: 0 0 1.4in; text-align: right; font-weight: bold; font-size: 12px; color: #334; }
-    .mag .sched-act { flex: 1; font-size: 12.5px; }
-    /* Sponsors (tiered) */
-    .mag .tier { break-inside: avoid; margin-bottom: 16px; text-align: center; }
-    .mag .tier-h { font-size: 13px; font-weight: bold; letter-spacing: 3px; text-transform: uppercase; color: ${accent}; margin-bottom: 8px; }
-    .mag .tier-grid { display: grid; gap: 14px; align-items: center; }
-    .mag .sponsor { break-inside: avoid; page-break-inside: avoid; }
-    .mag .sponsor-plate { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; display: flex; align-items: center; justify-content: center; }
-    .mag .sponsor-plate img { max-width: 100%; max-height: 100%; object-fit: contain; }
-    .mag .sponsor-name { font-size: 11px; color: #555; margin-top: 5px; }
-    /* Hole-by-hole */
-    .mag .hole { break-inside: avoid; page-break-inside: avoid; display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #eef2f0; }
-    .mag .hole-img { width: 2.4in; height: auto; border-radius: 6px; flex: 0 0 auto; }
-    .mag .hole-body { flex: 1; min-width: 0; }
-    .mag .hole-h { font-size: 16px; font-weight: bold; color: ${accent}; margin-bottom: 4px; }
-    .mag .hole-desc { font-size: 12.5px; line-height: 1.55; text-align: justify; }
+    .mag .sched-day { break-inside: avoid; margin-bottom: 16px; text-align: center; }
+    .mag .sched-day-h { font-size: 19px; font-weight: 800; color: ${accent}; margin: 10px 0 8px; }
+    .mag .sched-row { padding: 6px 0; }
+    .mag .sched-time { font-weight: 700; font-size: 13px; color: ${ink}; }
+    .mag .sched-act { font-size: 13px; color: ${ink}; }
+    /* Sponsors / logo placeholders */
+    .mag .tier { break-inside: avoid; margin-bottom: 18px; }
+    .mag .tier-h { font-size: 15px; font-weight: 800; color: ${accent}; margin-bottom: 8px; }
+    .mag .tier-grid { display: grid; gap: 14px; align-items: stretch; }
+    .mag .sponsor-plate { background: ${tint}; border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+    .mag .sponsor-plate img { max-width: 80%; max-height: 80%; object-fit: contain; }
+    .mag .sponsor-name { font-size: 11px; color: ${mut}; margin-top: 5px; text-align: center; }
     /* Meet the team */
-    .mag .team-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-    .mag .team-card { break-inside: avoid; text-align: center; }
-    .mag .team-photo { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb; }
-    .mag .team-ph { background: #e8edea; }
-    .mag .team-name { font-size: 12px; font-weight: bold; color: ${accent}; margin-top: 5px; }
-    .mag .team-title { font-size: 10.5px; font-style: italic; color: #556; }
-    .mag .team-phone { font-size: 10.5px; color: #778; }
+    .mag .team-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 14px; }
+    .mag .team-card { break-inside: avoid; }
+    .mag .team-photo { width: 100%; aspect-ratio: 1; object-fit: cover; }
+    .mag .team-ph { background: ${tint}; }
+    .mag .team-name { font-size: 12px; color: ${ink}; margin-top: 7px; }
+    .mag .team-title { font-size: 11px; color: ${mut}; }
+    .mag .team-phone { font-size: 11px; color: ${mut}; }
     /* Directory */
-    .mag .dir-grid { columns: 3; column-gap: 0.3in; }
-    .mag .dir-entry { break-inside: avoid; margin-bottom: 10px; }
-    .mag .dir-name { font-size: 12.5px; font-weight: bold; color: #1a2420; }
-    .mag .dir-org { font-size: 11px; font-style: italic; color: #667; }
-    .mag .dir-email { font-size: 10.5px; color: #778; word-break: break-all; }
+    .mag .dir-grid { columns: 2; column-gap: 0.4in; }
+    .mag .dir-entry { break-inside: avoid; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #d9e1ee; }
+    .mag .dir-name { font-size: 13px; font-weight: 700; color: ${ink}; }
+    .mag .dir-org { font-size: 11px; color: ${mut}; }
+    .mag .dir-email { font-size: 10.5px; color: ${mut}; word-break: break-all; }
     /* Years of service */
-    .mag .years-grid { columns: 2; column-gap: 0.4in; }
-    .mag .years-entry { break-inside: avoid; margin-bottom: 9px; }
-    .mag .years-name { font-size: 13px; font-weight: bold; color: #1a2420; }
-    .mag .years-num { font-size: 11px; color: #778; }
-    /* Thank you cloud */
-    .mag .thankyou { break-before: page; page-break-before: always; min-height: 9.6in; color: #fff; padding: 0.7in; display: flex; flex-direction: column; justify-content: center; }
-    .mag .ty-h { font-size: 54px; font-weight: bold; line-height: 1; margin: 18px 0; letter-spacing: -1px; }
-    .mag .ty-msg { font-size: 15px; line-height: 1.5; max-width: 6in; opacity: 0.95; }
-    .mag .ty-cloud { line-height: 1.7; }
-    .mag .ty-name { font-size: 15px; color: #fff; margin-right: 8px; white-space: nowrap; }
-    .mag .foot { text-align: center; color: #94a3a0; font-size: 10px; margin-top: 22px; }
-    .mag .backcover { break-before: page; page-break-before: always; min-height: 9.6in; color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0.8in; }
-    .mag .bc-logo { max-height: 1.1in; max-width: 55%; margin: 0 auto 22px; display: block; object-fit: contain; }
-    .mag .bc-msg { font-size: 26px; line-height: 1.35; max-width: 6in; margin: 0 auto; }
-    .mag .bc-presented { margin-top: 36px; }
-    .mag .bc-presented-label { color: ${GOLD}; letter-spacing: 3px; text-transform: uppercase; font-size: 11px; font-weight: bold; margin-bottom: 12px; }
-    .mag .bc-presented-logo { max-height: 0.9in; max-width: 55%; margin: 0 auto; display: block; object-fit: contain; background: #fff; padding: 8px 12px; border-radius: 6px; }
-    .mag .bc-presented-text { font-size: 18px; font-weight: bold; }
-    .mag .bc-name { color: rgba(255,255,255,0.7); font-size: 12px; margin-top: 34px; letter-spacing: 2px; text-transform: uppercase; }
+    .mag .years-grid { columns: 1; }
+    .mag .years-entry { break-inside: avoid; display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid #d9e1ee; }
+    .mag .years-name { font-size: 13px; font-weight: 700; color: ${ink}; }
+    .mag .years-num { font-size: 12px; color: ${mut}; }
+    /* Hole-by-hole */
+    .mag .hole { break-inside: avoid; display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #e3e8f0; }
+    .mag .hole-img { width: 2.4in; height: auto; border-radius: 4px; flex: 0 0 auto; }
+    .mag .hole-h { font-size: 16px; font-weight: 800; color: ${accent}; margin-bottom: 4px; }
+    .mag .hole-desc { font-size: 13px; line-height: 1.55; color: ${ink}; }
+    /* Thank you */
+    .mag .thankyou { break-before: page; page-break-before: always; min-height: 10.6in; color: #fff; padding: 1.1in 0.7in; display: flex; flex-direction: column; justify-content: center; }
+    .mag .ty-h { font-size: 64px; font-weight: 800; line-height: 1.02; margin: 0; }
+    .mag .ty-rule { width: 70px; height: 4px; background: ${blue}; margin: 22px 0; border-radius: 2px; }
+    .mag .ty-msg { font-size: 16px; line-height: 1.5; max-width: 6in; }
+    /* Final footer (hidden) + back cover */
+    .mag .foot { display: none; }
+    .mag .backcover { break-before: page; page-break-before: always; min-height: 10.6in; color: #fff; display: flex; flex-direction: column; justify-content: flex-end; padding: 0.7in; }
+    .mag .bc-logo { max-height: 1in; max-width: 50%; margin-bottom: 20px; object-fit: contain; }
+    .mag .bc-msg { font-size: 30px; font-weight: 800; line-height: 1.15; max-width: 7in; }
+    .mag .bc-presented { margin-top: 24px; }
+    .mag .bc-presented-label { color: rgba(255,255,255,0.8); letter-spacing: 3px; text-transform: uppercase; font-size: 11px; font-weight: 700; margin-bottom: 10px; }
+    .mag .bc-presented-logo { max-height: 0.8in; max-width: 50%; display: block; object-fit: contain; background: #fff; padding: 8px 12px; border-radius: 4px; }
+    .mag .bc-presented-text { font-size: 16px; font-weight: 700; }
+    .mag .bc-name { color: rgba(255,255,255,0.7); font-size: 12px; margin-top: 22px; letter-spacing: 2px; text-transform: uppercase; }
   </style>`
 
   return `${style}<div class="mag">${cover}${toc}${arts}${schedulePage}${holesPage}${sponsorsPage}${meetTeamPage}${directoryPage}${yearsPage}${thankYouPage}<div class="foot">${clubName} · ${esc(tournament.name)} · Volunteer Handbook</div>${backCover}</div>`
