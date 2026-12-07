@@ -85,6 +85,18 @@ export async function proxy(request) {
     return NextResponse.redirect(url)
   }
 
+  // First-time logins (and anyone whose password was just reset) get a
+  // temporary password and MUST choose their own before using the app. Until
+  // they do, send every request to the Set-password page. /auth stays open so
+  // the session can refresh.
+  const mustChange = !!user?.user_metadata?.must_change_password
+  if (user && mustChange && !pathname.startsWith('/set-password') && !pathname.startsWith('/auth')) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/set-password'
+    url.search = ''
+    return NextResponse.redirect(url)
+  }
+
   // If a logged-in user lands on the login page, send them home.
   if (user && pathname.startsWith('/login')) {
     const url = request.nextUrl.clone()

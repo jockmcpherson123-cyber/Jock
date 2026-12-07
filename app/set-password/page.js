@@ -35,7 +35,8 @@ export default function SetPasswordPage() {
     if (pw.length < 8) { setErr('Use at least 8 characters.'); return }
     if (pw !== pw2) { setErr('The two passwords don’t match.'); return }
     setBusy(true)
-    const { error } = await getSupabase().auth.updateUser({ password: pw })
+    // Clear the "must change password" flag so they're let into the app.
+    const { error } = await getSupabase().auth.updateUser({ password: pw, data: { must_change_password: false } })
     setBusy(false)
     if (error) { setErr('Could not set the password — the link may have expired. Ask for a new one.'); return }
     setDone(true)

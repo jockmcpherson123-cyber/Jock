@@ -100,7 +100,7 @@ export async function POST(request) {
   // changes it. email_confirm so they can log in immediately — no extra link.
   const password = randomPassword()
   const { data: created, error } = await db.auth.admin.createUser({
-    email, password, email_confirm: true, user_metadata: { full_name: fullName || email },
+    email, password, email_confirm: true, user_metadata: { full_name: fullName || email, must_change_password: true },
   })
   if (error) {
     const msg = /already|registered|exists/i.test(error.message || '') ? 'A user with that email already exists.' : 'Could not create the user.'
@@ -150,12 +150,15 @@ export async function PATCH(request) {
   }
   if (body.password !== undefined) {
     const pw = String(body.password || '').trim() || randomPassword()
-    const { error } = await db.auth.admin.updateUserById(id, { password: pw })
+    // Force a fresh password choice on their next sign-in (temporary password).
+    // Merge the flag into their existing metadata so we don't drop full_name.
+    const { data: existing } = await db.auth.admin.getUserById(id)
+    const meta = { ...(existing?.user?.user_metadata || {}), must_change_password: true }
+    const { error } = await db.auth.admin.updateUserById(id, { password: pw, user_metadata: meta })
     if (error) return Response.json({ error: 'Could not reset the password.' }, { status: 502 })
     let emailed = false
     if (body.notify !== false && emailConfigured()) {
-      const { data: u } = await db.auth.admin.getUserById(id)
-      const addr = u?.user?.email
+      const addr = existing?.user?.email
       if (addr) {
         const link = siteUrl(request)
         const text = `Your password for the Congressional Grounds Ops app was reset.\n\n` +
