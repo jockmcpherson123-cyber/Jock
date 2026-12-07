@@ -44,21 +44,21 @@ const cbPersonColor = (crew, name) => { const c = (crew && crew[name]) || {}; if
 
 // `pub` (a club key) turns this into the no-login phone view: it reads today's
 // board from the public /api/crew endpoint and polls instead of using Realtime.
-export default function CrewBoard({ pub = null }) {
-  const [date, setDate] = useState(todayStr())
+export default function CrewBoard({ pub = null, initial = null }) {
+  const [date, setDate] = useState(initial?.date || todayStr())
   // Optional ?course=Blue in the URL sets the starting course; the on-screen
   // All / Blue / Gold toggle can switch it live on the screen too.
   const [course, setCourse] = useState(() => (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('course') || '') : ''))
-  const [tasks, setTasks] = useState([])
-  const [club, setClub] = useState('')
-  const [crew, setCrew] = useState({})
+  const [tasks, setTasks] = useState(initial?.tasks || [])
+  const [club, setClub] = useState(initial?.clubName || '')
+  const [crew, setCrew] = useState(initial?.crew || {})
   const [tx, setTx] = useState({})
-  const [location, setLocation] = useState(null)
+  const [location, setLocation] = useState(initial?.location || null)
   const [weather, setWeather] = useState(null)
-  const [boardMessage, setBoardMessage] = useState('')
-  const [courseInfo, setCourseInfo] = useState({})
+  const [boardMessage, setBoardMessage] = useState(initial?.boardMessage || '')
+  const [courseInfo, setCourseInfo] = useState(initial?.courseInfo || {})
   const [clock, setClock] = useState('')
-  const [status, setStatus] = useState('loading') // loading | ok | error
+  const [status, setStatus] = useState(initial?.tasks ? 'ok' : 'loading') // loading | ok | error
   const [live, setLive] = useState(false)
   // Whole-board language toggle (independent of each person's own language).
   const [lang] = useState('en')
@@ -203,9 +203,21 @@ export default function CrewBoard({ pub = null }) {
       unsub = db.subscribeCrewTasks(() => load(dateRef.current))
       setLive(true)
     } catch (e) { console.error(e); setLive(false) }
-    return () => { try { unsub() } catch (e) { /* noop */ } }
+    // Fallback: re-fetch every 60s in case a Realtime event is missed.
+    const id = setInterval(() => load(dateRef.current), 60000)
+    return () => { clearInterval(id); try { unsub() } catch (e) { /* noop */ } }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pub])
+
+  // Reload the whole page at 03:00 each night so a TV left on for weeks stays
+  // fresh (new day, any deploy, cleared memory).
+  useEffect(() => {
+    const id = setInterval(() => {
+      const now = new Date()
+      if (now.getHours() === 3 && now.getMinutes() === 0) { try { window.location.reload() } catch (e) { /* noop */ } }
+    }, 60000)
+    return () => clearInterval(id)
+  }, [])
 
   // Tick the clock and roll the day over at midnight.
   useEffect(() => {
