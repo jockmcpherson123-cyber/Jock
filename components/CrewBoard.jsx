@@ -304,6 +304,19 @@ export default function CrewBoard({ pub = null, initial = null }) {
                               {esName && <span style={{ fontSize: 'clamp(11px,0.95vw,17px)', color: '#0F766E', fontStyle: 'italic', whiteSpace: 'nowrap' }}>· {esName}</span>}
                               <span style={{ marginLeft: 'auto', fontSize: 'clamp(11px,0.95vw,17px)', fontWeight: 800, color: '#687385' }}>{list.length}</span>
                             </div>
+                            {(() => {
+                              const dir = directionForJob(courseInfo, list[0]?.course || course || '', jk, date)
+                              if (!dir) return null
+                              return (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.3vw 0.6vw', background: '#F1F7F2', borderBottom: '1px solid #E3E8EE' }}>
+                                  <MowFlat step={dir.step} size={46} />
+                                  <div>
+                                    <div style={{ fontSize: 'clamp(9px,0.72vw,13px)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700, color: '#2E7D4F' }}>Direction of cut</div>
+                                    <div style={{ fontSize: 'clamp(12px,1vw,18px)', fontWeight: 800, color: '#1A1F36' }}>{stepLabel(dir.step)}</div>
+                                  </div>
+                                </div>
+                              )
+                            })()}
                             {groupNoteVal && (
                               <div style={{ padding: '0.3vw 0.7vw', background: '#F7F9FB', borderBottom: '1px solid #EEF1F5' }}>
                                 <div style={{ fontSize: 'clamp(11px,0.9vw,16px)', color: '#44506A', fontStyle: 'italic' }}>{groupNoteVal}</div>
@@ -312,9 +325,9 @@ export default function CrewBoard({ pub = null, initial = null }) {
                             )}
                             <div style={{ display: 'grid', gridTemplateColumns: list.length > 1 ? '1fr 1fr' : '1fr' }}>
                               {list.map((t, i) => (
-                                <div key={t.id} style={{ padding: '0.26vw 0.6vw 0.26vw 0.5vw', borderLeft: '4px solid ' + crewEdge(t.assignee), borderBottom: '1px solid #F1F3F6', borderRight: (list.length > 1 && i % 2 === 0) ? '1px solid #F1F3F6' : 'none', display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
-                                  <span style={{ fontSize: 'clamp(12px,1.1vw,20px)', fontWeight: 600, color: '#1A1F36', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.assignee || T('Unassigned')}</span>
-                                  {t.notes && <span style={{ fontSize: 'clamp(11px,0.9vw,16px)', fontWeight: 600, color: '#687385', whiteSpace: 'nowrap' }}>{t.notes}</span>}
+                                <div key={t.id} style={{ padding: '0.26vw 0.6vw 0.26vw 0.5vw', borderLeft: '4px solid ' + crewEdge(t.assignee), borderBottom: '1px solid #F1F3F6', borderRight: (list.length > 1 && i % 2 === 0) ? '1px solid #F1F3F6' : 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '1px 6px', minWidth: 0 }}>
+                                  <span style={{ fontSize: 'clamp(12px,1.1vw,20px)', fontWeight: 600, color: '#1A1F36' }}>{t.assignee || T('Unassigned')}</span>
+                                  {t.notes && <span style={{ fontSize: 'clamp(11px,0.9vw,16px)', fontWeight: 600, color: '#687385' }}>{t.notes}</span>}
                                   {borrowTag(t.assignee) && <span style={{ fontSize: 'clamp(10px,0.85vw,15px)', fontWeight: 700, color: '#B5830F' }}>· {borrowTag(t.assignee)}</span>}
                                 </div>
                               ))}
