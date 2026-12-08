@@ -337,9 +337,9 @@ export default function CrewBoard({ pub = null, initial = null }) {
             <div style={{ fontSize: 'clamp(22px,2vw,34px)', fontWeight: 800, marginTop: 2, color: '#1A1F36' }}>{course || 'All courses'}</div>
             <div style={{ fontSize: 'clamp(13px,1.1vw,20px)', color: '#687385', textTransform: 'capitalize' }}>{prettyDay(date, lang)}</div>
           </div>
-          <div>
-            <div style={{ fontSize: 'clamp(40px,4.6vw,76px)', fontWeight: 800, fontVariantNumeric: 'tabular-nums', lineHeight: 1, color: '#1A1F36' }}>{clock}</div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 'clamp(11px,0.95vw,16px)', color: live ? '#16A34A' : '#8A94A6', fontWeight: 700 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ fontSize: 'clamp(34px,3.8vw,58px)', fontWeight: 800, fontVariantNumeric: 'tabular-nums', lineHeight: 1, color: '#1A1F36', whiteSpace: 'nowrap' }}>{clock}</div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: '0.5vw', fontSize: 'clamp(11px,0.95vw,16px)', color: live ? '#16A34A' : '#8A94A6', fontWeight: 700 }}>
               <span style={{ width: 10, height: 10, borderRadius: '50%', background: live ? '#16A34A' : '#CBD2DC', animation: live ? 'pulse 2s infinite' : 'none', display: 'inline-block' }} />
               {live ? 'Live' : 'Connecting…'}
             </div>
@@ -373,8 +373,10 @@ export default function CrewBoard({ pub = null, initial = null }) {
               </div>
             </div>
           )}
-          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-            <HoleMap courseInfo={courseInfo} courseName={course} orientation="vertical" />
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: '0.3vw' }}>
+            <div style={{ width: '100%', maxWidth: 150 }}>
+              <HoleMap courseInfo={courseInfo} courseName={course} orientation="vertical" />
+            </div>
           </div>
           {courseNames.length >= 2 && (
             <div style={{ display: 'flex', gap: 6 }}>
