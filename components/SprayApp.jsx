@@ -7119,6 +7119,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   const [copyPrompt, setCopyPrompt] = useState(null) // { src } awaiting Replace/Add/Cancel
   const [renaming, setRenaming] = useState(null) // gk of the job whose name is being changed
   const [borrow, setBorrow] = useState(false) // §4b: temporarily show the other course's crew in the pickers
+  const [quickTarget, setQuickTarget] = useState(null) // §4 gk of the job being quick-filled from the Not-assigned tray
   // Accordion: opening a job closes any other that's open, so the board stays tidy.
   const toggleJob = (jk) => { setCrewAddJob(null); setOpenJobs((p) => (p[jk] ? {} : { [jk]: true })) }
 
@@ -7131,7 +7132,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   // §4b Blue/Gold crews. Pickers show only this course's home crew unless
   // "Borrow" is on, which adds the other course's crew (tagged). Borrow is off
   // every time the board opens or the course changes, and isn't saved.
-  useEffect(() => { setBorrow(false) }, [activeCourse, date])
+  useEffect(() => { setBorrow(false); setQuickTarget(null) }, [activeCourse, date])
   const otherCourse = activeCourse ? courseNames.find((c) => c && c !== activeCourse) : ''
   const isHomeCrew = (n) => !activeCourse || !crew[n]?.course || crew[n].course === activeCourse
   const isBorrowedCrew = (n) => !!(activeCourse && crew[n]?.course && crew[n].course !== activeCourse)
@@ -7643,21 +7644,25 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
             </div>
           )}
 
-          {/* Not assigned yet — roster people with nothing today */}
+          {/* Not assigned yet — roster people with nothing today. Quick assign:
+              tap a job's target button, then tap people here to add them to it. */}
           {idleNames.length > 0 && (
-            <div className="bg-white rounded-2xl border border-black/5 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-2xl border border-black/5 shadow-sm overflow-hidden" style={quickTarget ? { boxShadow: `0 0 0 2px ${FOREST}` } : undefined}>
               <button onClick={() => setIdleOpen((o) => !o)} className="w-full flex items-center gap-2 px-3 py-2.5 text-left">
                 <User size={14} className="text-slate-400" />
                 <span className="font-body text-[12px] font-bold text-slate-500">Not assigned yet · {idleNames.length}</span>
+                {quickTarget && <span className="font-body text-[11px] font-bold ml-2 truncate" style={{ color: FOREST }}>Tap a person → {quickTarget.split('::').slice(1).join('::')}</span>}
                 <ChevronRight size={16} className="text-slate-400 ml-auto transition-transform" style={{ transform: idleOpen ? 'rotate(90deg)' : 'none' }} />
               </button>
               {idleOpen && (
                 <div className="px-3 pb-3 flex flex-wrap gap-1.5">
+                  {quickTarget && <span className="w-full font-body text-[11px] text-slate-400 -mt-1 mb-0.5">Tap a name to add them to the highlighted job. Tap the target button again to stop.</span>}
                   {idleNames.map((n) => {
-                    const isDrop = manage && !!picked
+                    const active = manage && (!!picked || !!quickTarget)
+                    const addToTarget = () => { const parts = quickTarget.split('::'); addPersonToJob(parts.slice(1).join('::'), n, parts[0]) }
                     return (
-                      <button key={n} onDragOver={(e) => { if (manage) e.preventDefault() }} onDrop={(e) => { if (!manage) return; e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || picked; if (id) assignTaskTo(id, n) }} onClick={() => { if (manage && picked) assignTaskTo(picked, n) }}
-                        disabled={!isDrop} className="font-body text-[12px] font-semibold px-2.5 py-1.5 rounded-full transition" style={isDrop ? { backgroundColor: '#EAF2EC', color: FOREST, border: `1px dashed ${FERN}`, cursor: 'pointer' } : { backgroundColor: '#F6F7F6', color: '#64748B' }}>
+                      <button key={n} draggable={manage} onDragStart={(e) => { if (manage) e.dataTransfer.setData('person', n) }} onDragOver={(e) => { if (manage) e.preventDefault() }} onDrop={(e) => { if (!manage) return; e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || picked; if (id) assignTaskTo(id, n) }} onClick={() => { if (!manage) return; if (quickTarget) addToTarget(); else if (picked) assignTaskTo(picked, n) }}
+                        disabled={!active} className="font-body text-[12px] font-semibold px-2.5 py-1.5 rounded-full transition" style={active ? { backgroundColor: '#EAF2EC', color: FOREST, border: `1px dashed ${FERN}`, cursor: 'pointer' } : { backgroundColor: '#F6F7F6', color: '#64748B' }}>
                         <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: courseColorFor(n) }} />{n}{isBorrowedCrew(n) && <span className="text-[9px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: '#FBF3DD', color: '#8A5A12' }}>{crew[n].course}</span>}</span>
                       </button>
                     )
@@ -7720,7 +7725,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
             const groupNoteVal = (list.find((t) => (t.groupNote || '').trim()) || {}).groupNote || ''
             const anyPersonNote = list.some((t) => t.assignee && (t.notes || '').trim())
             return (
-              <div key={gk} style={{ borderTop: jobIdx > 0 ? '1px solid #EDF1EE' : 'none' }}>
+              <div key={gk} style={{ borderTop: jobIdx > 0 ? '1px solid #EDF1EE' : 'none', boxShadow: quickTarget === gk ? `inset 0 0 0 2px ${FOREST}` : 'none', borderRadius: quickTarget === gk ? 10 : 0 }}>
                 {/* Job drop-down header — tap to open the box and edit it */}
                 <div className="flex items-start gap-2 pl-2 pr-1 py-2" style={{ backgroundColor: open ? '#EAF2EC' : '#F6FAF7' }}>
                   <span className="shrink-0 mt-0.5 inline-flex items-center justify-center font-body text-[11px] font-extrabold rounded" style={{ width: 20, height: 20, backgroundColor: '#E4EEE7', color: FOREST }}>{jobIdx + 1}</span>
@@ -7740,6 +7745,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                   {groupWarn(list) && renaming !== gk && <span title={groupWarn(list)} className="shrink-0 mt-1.5" aria-label={groupWarn(list)}><AlertTriangle size={15} style={{ color: '#D97706' }} /></span>}
                   {manage && renaming === gk && <button onClick={() => setRenaming(null)} className="w-9 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-400" aria-label="Cancel change"><X size={16} /></button>}
                   {manage && renaming !== gk && <button onClick={() => setRenaming(gk)} className="w-9 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-300 hover:text-slate-600 transition" aria-label="Change job" title="Change this job (keeps the crew)"><Pencil size={15} /></button>}
+                  {manage && renaming !== gk && <button onClick={() => { setQuickTarget((cur) => (cur === gk ? null : gk)); setIdleOpen(true) }} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition" style={quickTarget === gk ? { backgroundColor: FOREST, color: 'white' } : { color: '#64748B' }} aria-label="Quick assign — tap people from the Not-assigned list" title="Quick assign — then tap people in Not assigned to add them here"><Target size={17} /></button>}
                   {manage && renaming !== gk && <button onClick={() => { setOpenJobs({ [gk]: true }); setCrewAddJob(gk) }} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition" style={{ color: FERN }} aria-label="Add crew to this job"><UserPlus size={18} /></button>}
                   {manage && <button onClick={() => removeJobGroup(jk, s)} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-300 hover:text-red-500 transition" aria-label="Remove job"><Trash2 size={16} /></button>}
                   <button onClick={() => toggleJob(gk)} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" aria-label={open ? 'Collapse' : 'Expand'}><ChevronRight size={18} className="text-slate-400 transition-transform" style={{ transform: open ? 'rotate(90deg)' : 'none' }} /></button>
