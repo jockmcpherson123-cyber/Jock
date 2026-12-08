@@ -7390,6 +7390,25 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   // Anyone with time off on this date can't be picked for the board.
   const offSet = new Set(roster.filter((n) => isOffOn(timeoff, n, date)))
   const operators = roster.filter((n) => !offSet.has(n))
+
+  // §6 warnings — flag a crew row (amber triangle, never blocks): on time off,
+  // the same person on two jobs in a slot, or the same tool on two jobs in a slot.
+  const slotToolMap = {}
+  view.forEach((t) => { const s = t.slot || '1'; (t.equipment || '').split(',').map((x) => x.trim()).filter(Boolean).forEach((tool) => { const k = `${s}::${tool.toLowerCase()}`; (slotToolMap[k] = slotToolMap[k] || []).push({ name: t.assignee || '', job: t.job || '' }) }) })
+  const slotShort = (s) => (slotLabel(s) || '').replace(' Jobs', '')
+  const warnFor = (t) => {
+    if (!t || !t.assignee) return ''
+    if (isOffOn(timeoff, t.assignee, date)) return 'On time off today'
+    const s = t.slot || '1'
+    const dupe = view.find((x) => x.id !== t.id && x.assignee === t.assignee && (x.slot || '1') === s && (x.job || '') !== (t.job || ''))
+    if (dupe) return `Also on ${dupe.job} (${slotShort(s)})`
+    for (const tool of (t.equipment || '').split(',').map((x) => x.trim()).filter(Boolean)) {
+      const other = (slotToolMap[`${s}::${tool.toLowerCase()}`] || []).find((e) => e.name && e.name !== t.assignee && e.job !== (t.job || ''))
+      if (other) return `${tool} is also with ${other.name}`
+    }
+    return ''
+  }
+  const groupWarn = (arr) => { for (const t of arr) { const w = warnFor(t); if (w) return w } return '' }
   // Staff for the assignee picker: everyone's available on both courses, but the
   // selected course's home crew is listed first. (People off today are left out.)
   const orderedOps = activeCourse
@@ -7703,6 +7722,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                       {!open && <span className="block font-body text-[12px] text-slate-500 mt-0.5 leading-snug">{crewSummary}</span>}
                     </button>
                   )}
+                  {groupWarn(list) && renaming !== gk && <span title={groupWarn(list)} className="shrink-0 mt-1.5" aria-label={groupWarn(list)}><AlertTriangle size={15} style={{ color: '#D97706' }} /></span>}
                   {manage && renaming === gk && <button onClick={() => setRenaming(null)} className="w-9 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-400" aria-label="Cancel change"><X size={16} /></button>}
                   {manage && renaming !== gk && <button onClick={() => setRenaming(gk)} className="w-9 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-300 hover:text-slate-600 transition" aria-label="Change job" title="Change this job (keeps the crew)"><Pencil size={15} /></button>}
                   {manage && renaming !== gk && <button onClick={() => { setOpenJobs({ [gk]: true }); setCrewAddJob(gk) }} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition" style={{ color: FERN }} aria-label="Add crew to this job"><UserPlus size={18} /></button>}
@@ -7747,6 +7767,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                       <div className="space-y-1.5">
                         {list.filter((t) => t.assignee).map((t) => (
                           <div key={t.id} className="flex items-center gap-2">
+                            {warnFor(t) && <span title={warnFor(t)} className="shrink-0" aria-label={warnFor(t)}><AlertTriangle size={13} style={{ color: '#D97706' }} /></span>}
                             <span className="font-body text-[12px] font-semibold text-slate-600 shrink-0 truncate" style={{ width: 92 }}>{t.assignee}</span>
                             <input key={`${t.id}:in:${t.notes}`} defaultValue={t.notes} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (t.notes || '')) savePersonNote(t.id, v) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} placeholder={`Note for ${(t.assignee || '').split(' ')[0]}…`} className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2 text-base font-body" />
                           </div>
