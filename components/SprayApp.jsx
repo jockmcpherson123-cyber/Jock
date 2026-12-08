@@ -8093,7 +8093,8 @@ function WhiteboardCrew({ roster = [], operators = [], crewMembers = [], courses
               <div className="flex flex-wrap items-center gap-2 mt-2.5 pl-11">
                 {courseNames.length >= 2 && (
                   <div className="shrink-0" style={{ width: 150 }}>
-                    <SearchSelect value={c.course || ''} options={[{ value: '', label: 'No home course' }, ...courseNames]} onPick={(v) => setField(person, 'course', v)} sort={false} />
+                    {/* Picking the home course auto-fills their board colour to that course's colour. */}
+                    <SearchSelect value={c.course || ''} options={[{ value: '', label: 'No home course' }, ...courseNames]} onPick={(v) => { const cc = (courses.find((x) => x && x.name === v) || {}).color; onSaveCrew({ ...crew, [person]: { ...(crew[person] || {}), course: v, ...(isHex(cc) ? { color: cc } : {}) } }) }} sort={false} />
                   </div>
                 )}
                 <div className="shrink-0" style={{ width: 140 }}>
