@@ -253,209 +253,130 @@ export default function CrewBoard({ pub = null, initial = null }) {
   Object.values(cbByPerson).forEach((l) => l.sort((a, b) => slotRank(a.slot) - slotRank(b.slot) || (a.sort || 0) - (b.sort || 0)))
   const cbNames = Object.keys(cbByPerson).sort((a, b) => a.localeCompare(b))
 
+  // §7 right-panel mow clocks: one per surface that has a direction today.
+  const mowAreas = []
+  { const seen = new Set(); slotsPresent.forEach((sk) => Object.keys(bySlot[sk]).forEach((jk) => { const cn = bySlot[sk][jk][0]?.course || course || ''; const dir = directionForJob(courseInfo, cn, jk, date); if (dir && dir.surface && !seen.has(dir.surface)) { seen.add(dir.surface); mowAreas.push({ surface: dir.surface, step: dir.step }) } })) }
+  const ZONE = { '1': '1st jobs', '2': '2nd jobs', '3': '3rd jobs', '4': '4th jobs' }
+  const TIMEL = { '1': 'Morning', '2': 'Afternoon', '3': 'Later', '4': 'Later' }
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
+
   return (
-    <div style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: `radial-gradient(1200px 600px at 50% -10%, #1d3527 0%, ${FOREST} 60%)`, color: '#F3F0E6', fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
-      <div style={{ maxWidth: 'none', margin: '0 auto', padding: '2vw 2.4vw', width: '100%', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {/* Header */}
-        <div style={{ flexShrink: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, borderBottom: `2px solid ${GOLD}`, paddingBottom: '1.4vw', marginBottom: '1.8vw' }}>
-          <div>
-            {club && <div style={{ fontSize: 'clamp(12px,1.1vw,20px)', letterSpacing: '0.28em', textTransform: 'uppercase', color: GOLD, fontWeight: 600 }}>{club}</div>}
-            <div style={{ fontFamily: 'ui-serif, Georgia, serif', fontSize: 'clamp(30px,3.6vw,64px)', fontWeight: 700, lineHeight: 1.05 }}>{course ? `${course} · ${T('Crew Board')}` : T('Crew Board')}</div>
-            <div style={{ fontSize: 'clamp(14px,1.4vw,26px)', color: '#C7CFC2', marginTop: 4, textTransform: 'capitalize' }}>{prettyDay(date, lang)}</div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-              {courseNames.length >= 2 && ['', ...courseNames].map((c) => {
-                const on = course === c
+    <div style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: '#1B2A21', color: '#EEF3EE', fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        {/* MAIN — zones, 1st on top then 2nd under, each in up to 3 columns */}
+        <div ref={fitWrapRef} style={{ flex: 1, minWidth: 0, overflow: 'hidden', padding: '1.4vw 1.6vw' }}>
+          {status === 'loading' ? (
+            <div style={{ textAlign: 'center', padding: '12vh 0', color: '#A9BDB0', fontSize: '1.8vw' }}>{T('Loading the board…')}</div>
+          ) : status === 'denied' ? (
+            <div style={{ textAlign: 'center', padding: '12vh 0', color: '#E7C9C9', fontSize: '1.6vw' }}>This board link is invalid or expired.<br />Ask for a fresh QR code.</div>
+          ) : status === 'error' ? (
+            <div style={{ textAlign: 'center', padding: '10vh 0', color: '#E7C9C9', fontSize: '1.6vw' }}>Couldn&apos;t load the board.</div>
+          ) : shown.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '14vh 0', color: '#A9BDB0', fontSize: '2vw' }}>{T('No jobs posted yet today.')}</div>
+          ) : (
+            <div ref={fitContentRef} style={{ transformOrigin: 'top left' }}>
+              {slotsPresent.map((sk, zi) => {
+                const groups = bySlot[sk]
+                const jkeys = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length || a.localeCompare(b))
+                const onN = Object.values(groups).reduce((n, g) => n + g.filter((t) => t.assignee).length, 0)
+                const cols = Math.min(3, Math.max(1, jkeys.length))
                 return (
-                  <button key={c || 'all'} onClick={() => setCourse(c)} style={{
-                    fontSize: 'clamp(12px,1.2vw,20px)', fontWeight: 700, padding: '0.35em 1.1em', borderRadius: 999,
-                    border: on ? 'none' : '1px solid rgba(255,255,255,0.25)',
-                    background: on ? GOLD : 'rgba(255,255,255,0.08)', color: on ? FOREST : '#E8EDE7', cursor: 'pointer',
-                  }}>{c || 'All'}</button>
+                  <div key={sk} style={{ marginTop: zi > 0 ? '1.2vw' : 0, paddingTop: zi > 0 ? '1.2vw' : 0, borderTop: zi > 0 ? '3px solid #4A6655' : 'none' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 8, borderBottom: '2px solid #4A6655', marginBottom: '0.9vw' }}>
+                      <span style={{ width: '2vw', height: '2vw', minWidth: 30, minHeight: 30, borderRadius: '50%', background: '#E6EDE6', color: '#1B2A21', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1vw' }}>{sk}</span>
+                      <span style={{ fontSize: 'clamp(16px,1.5vw,26px)', fontWeight: 700 }}>{ZONE[sk]}</span>
+                      <span style={{ fontSize: 'clamp(12px,1vw,18px)', color: '#A9BDB0' }}>{TIMEL[sk]}</span>
+                      <div style={{ flex: 1 }} />
+                      <span style={{ fontSize: 'clamp(12px,1vw,18px)', color: '#A9BDB0', fontWeight: 700 }}>{jkeys.length} jobs · {onN} on</span>
+                    </div>
+                    <div style={{ columnCount: cols, columnGap: '1vw' }}>
+                      {jkeys.map((jk) => {
+                        const list = groups[jk]
+                        const esName = txGet(tx, 'es', jk)
+                        const groupNoteVal = (list.find((t) => (t.groupNote || '').trim()) || {}).groupNote || ''
+                        const esNote = groupNoteVal ? txGet(tx, 'es', groupNoteVal) : ''
+                        return (
+                          <div key={jk} style={{ breakInside: 'avoid', marginBottom: '1vw', background: '#FAF9F4', borderRadius: 10, overflow: 'hidden' }}>
+                            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '0.35vw 0.7vw', background: '#E6EDE6', borderBottom: '1px solid #D3DDD3' }}>
+                              <span style={{ fontSize: 'clamp(14px,1.25vw,22px)', fontWeight: 700, color: '#1E2A22', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jk}</span>
+                              {esName && <span style={{ fontSize: 'clamp(11px,0.95vw,17px)', color: '#557563', whiteSpace: 'nowrap' }}>· {esName}</span>}
+                              <span style={{ marginLeft: 'auto', fontSize: 'clamp(11px,0.95vw,17px)', fontWeight: 700, color: '#6F8476' }}>{list.length}</span>
+                            </div>
+                            {groupNoteVal && (
+                              <div style={{ padding: '0.3vw 0.7vw', background: '#F0F4EE' }}>
+                                <div style={{ fontSize: 'clamp(11px,0.9vw,16px)', color: '#2C3A30' }}>{groupNoteVal}</div>
+                                {esNote && <div style={{ fontSize: 'clamp(10px,0.85vw,15px)', color: '#4F7A5E', fontStyle: 'italic' }}>{esNote}</div>}
+                              </div>
+                            )}
+                            <div style={{ display: 'grid', gridTemplateColumns: list.length > 1 ? '1fr 1fr' : '1fr', borderLeft: '4px solid #3F6B4E' }}>
+                              {list.map((t, i) => (
+                                <div key={t.id} style={{ padding: '0.28vw 0.6vw', borderBottom: '1px solid #ECE8DF', borderRight: (list.length > 1 && i % 2 === 0) ? '1px solid #ECE8DF' : 'none', display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
+                                  <span style={{ fontSize: 'clamp(12px,1.1vw,20px)', fontWeight: 600, color: '#1E2A22', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.assignee || T('Unassigned')}</span>
+                                  {t.notes && <span style={{ fontSize: 'clamp(11px,0.95vw,17px)', fontWeight: 600, color: '#3F7A55', whiteSpace: 'nowrap' }}>{t.notes}</span>}
+                                  {borrowTag(t.assignee) && <span style={{ fontSize: 'clamp(10px,0.85vw,15px)', fontWeight: 700, color: '#8A5A12' }}>· {borrowTag(t.assignee)}</span>}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
                 )
               })}
             </div>
-          </div>
-          {weather && weather.temp && (
-            <div style={{ textAlign: 'center', color: '#C7CFC2' }}>
-              <div style={{ fontFamily: 'ui-serif, Georgia, serif', fontSize: 'clamp(24px,2.6vw,46px)', fontWeight: 700, color: '#F3F0E6', lineHeight: 1 }}>{weather.temp}°<span style={{ fontSize: '0.5em', color: GOLD }}>F</span></div>
-              <div style={{ fontSize: 'clamp(10px,0.95vw,17px)', marginTop: 4 }}>{weather.humidity && `${weather.humidity}% hum`}{weather.wind && ` · ${weather.wind} mph ${weather.windDir || ''}`}</div>
-            </div>
           )}
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontFamily: 'ui-serif, Georgia, serif', fontSize: 'clamp(26px,3vw,52px)', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{clock}</div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 6, fontSize: 'clamp(11px,1vw,18px)', color: live ? '#9FE3B0' : '#C7CFC2' }}>
-              <span style={{ width: 10, height: 10, borderRadius: '50%', background: live ? '#57D07A' : '#8AA394', boxShadow: live ? '0 0 0 0 rgba(87,208,122,0.7)' : 'none', animation: live ? 'pulse 2s infinite' : 'none', display: 'inline-block' }} />
-              {live ? 'LIVE' : 'Connecting…'}
-            </div>
-          </div>
         </div>
 
-
-        {/* Board */}
-        {status === 'loading' ? (
-          <div style={{ textAlign: 'center', padding: '10vh 0', color: '#8AA394', fontSize: 'clamp(16px,1.6vw,28px)' }}>{T('Loading the board…')}</div>
-        ) : status === 'denied' ? (
-          <div style={{ textAlign: 'center', padding: '10vh 0', color: '#E7C9C9', fontSize: 'clamp(15px,1.5vw,26px)' }}>This board link is invalid or expired.<br />Ask for a fresh QR code.</div>
-        ) : status === 'error' ? (
-          <div style={{ textAlign: 'center', padding: '8vh 0', color: '#E7C9C9', fontSize: 'clamp(15px,1.5vw,26px)' }}>
-            Couldn't load the board.<br />
-            <span style={{ fontSize: 'clamp(12px,1.1vw,18px)', color: '#B8C2B0' }}>If this is the first run, a manager needs to sign in on this screen and set up the Whiteboard (run phase13.sql in Supabase).</span>
+        {/* RIGHT panel — identity, clock, weather, mow patterns, hole */}
+        <div style={{ flex: '0 0 22vw', minWidth: 300, maxWidth: 460, background: '#22362A', borderLeft: '1px solid #33493B', padding: '1.6vw', display: 'flex', flexDirection: 'column', gap: '1vw', overflow: 'hidden' }}>
+          <div>
+            <div style={{ fontSize: 'clamp(10px,0.8vw,14px)', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#A9BDB0', fontWeight: 700 }}>{club ? `${club} · Crew board` : 'Crew board'}</div>
+            <div style={{ fontSize: 'clamp(22px,2vw,34px)', fontWeight: 700, marginTop: 2 }}>{course || 'All courses'}</div>
+            <div style={{ fontSize: 'clamp(13px,1.1vw,20px)', color: '#A9BDB0', textTransform: 'capitalize' }}>{prettyDay(date, lang)}</div>
           </div>
-        ) : shown.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '12vh 0', color: '#8AA394', fontSize: 'clamp(18px,2vw,34px)', fontFamily: 'ui-serif, Georgia, serif' }}>{T('No jobs posted yet today.')}</div>
-        ) : (
-          <div ref={fitWrapRef} style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <div ref={fitContentRef} style={{ transformOrigin: 'top left' }}>
-          <div style={{ display: 'flex', gap: '1.4vw', alignItems: 'flex-start' }}>
-            {/* Crew layout — one card per person */}
-            {view === 'crew' && (
-            <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.1vw', alignItems: 'start' }}>
-                {cbNames.map((name) => {
-                  const list = cbByPerson[name]
-                  const color = cbPersonColor(effCrew, name)
-                  // Each person's card is in THEIR language automatically — the
-                  // global toggle only overrides when flipped to Spanish.
-                  const dispLang = lang === 'es' ? 'es' : (crew[name]?.lang || 'en')
-                  const loc = (x) => (x ? (txGet(tx, dispLang, x) || (dispLang === 'es' ? toEs(x) : x)) : '')
-                  const jobsWord = list.length !== 1 ? (dispLang === 'es' ? 'trabajos' : 'jobs') : (dispLang === 'es' ? 'trabajo' : 'job')
-                  return (
-                    <div key={name} style={{ background: '#FBFAF6', borderRadius: 14, overflow: 'hidden', boxShadow: '0 2px 10px rgba(0,0,0,0.28)', borderLeft: `8px solid ${color}` }}>
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '0.55vw 0.8vw', background: '#E6EDE4', borderBottom: '1px solid #D3DCD2' }}>
-                        <span style={{ fontSize: 'clamp(16px,1.5vw,28px)', fontWeight: 800, color: '#1A2A1F' }}>{name}</span>
-                        {borrowTag(name) && <span style={{ fontSize: 'clamp(10px,0.9vw,16px)', fontWeight: 700, color: '#8A5A12' }}>· {borrowTag(name)}</span>}
-                        <span style={{ fontSize: 'clamp(11px,1vw,17px)', fontWeight: 700, color: '#8A9A8E', marginLeft: 'auto' }}>{list.length} {jobsWord}</span>
-                      </div>
-                      <div>
-                        {list.map((t) => {
-                          const tools = (t.equipment || '').split(',').map((s) => s.trim()).filter(Boolean).map((tool) => loc(tool))
-                          const detail = tools.join(' · ')
-                          const noteText = loc(t.notes)
-                          const jobText = loc(t.job)
-                          return (
-                            <div key={t.id} style={{ padding: '0.4vw 0.7vw', borderBottom: '1px solid #EFEEE6' }}>
-                              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                                {slotsPresent.length > 1 && <span style={{ fontSize: 'clamp(9px,0.8vw,14px)', fontWeight: 800, textTransform: 'uppercase', color: GOLD, background: 'rgba(201,168,76,0.14)', padding: '1px 6px', borderRadius: 6, whiteSpace: 'nowrap' }}>{SLOT_SHORT[t.slot || '1']}</span>}
-                                <span style={{ fontSize: 'clamp(14px,1.3vw,24px)', fontWeight: 700, color: '#23241E' }}>{jobText}</span>
-                                {!course && t.course && <span style={{ fontSize: 'clamp(9px,0.8vw,14px)', fontWeight: 700, color: '#3B5BA5', background: '#E7ECF8', padding: '1px 7px', borderRadius: 999, whiteSpace: 'nowrap', marginLeft: 'auto' }}>{t.course}</span>}
-                              </div>
-                              {noteText && <div style={{ fontSize: 'clamp(11px,1vw,18px)', color: FERN, fontWeight: 600 }}>{noteText}</div>}
-                              {detail && <div style={{ fontSize: 'clamp(11px,1vw,18px)', color: '#7C8A80' }}>{detail}</div>}
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )
-                })}
+          <div>
+            <div style={{ fontSize: 'clamp(40px,4.6vw,76px)', fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{clock}</div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 'clamp(11px,0.95vw,16px)', color: live ? '#9FE3B0' : '#A9BDB0' }}>
+              <span style={{ width: 10, height: 10, borderRadius: '50%', background: live ? '#57D07A' : '#8AA394', animation: live ? 'pulse 2s infinite' : 'none', display: 'inline-block' }} />
+              {live ? 'Live' : 'Connecting…'}
+            </div>
+          </div>
+          {weather && weather.temp != null && (
+            <div style={{ background: '#1B2A21', borderRadius: 8, padding: '0.6vw 0.8vw' }}>
+              <div style={{ fontSize: 'clamp(9px,0.75vw,13px)', color: '#A9BDB0', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Now</div>
+              <div style={{ fontSize: 'clamp(18px,1.6vw,28px)', fontWeight: 700 }}>{weather.temp}°</div>
+              <div style={{ fontSize: 'clamp(10px,0.85vw,15px)', color: '#A9BDB0' }}>{[weather.humidity && `${weather.humidity}% hum`, weather.wind && `wind ${weather.wind} mph ${weather.windDir || ''}`].filter(Boolean).join(' · ')}</div>
+            </div>
+          )}
+          {mowAreas.length > 0 && (
+            <div style={{ borderTop: '1px solid #33493B', paddingTop: '0.8vw' }}>
+              <div style={{ fontSize: 'clamp(10px,0.8vw,14px)', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#A9BDB0', fontWeight: 700, marginBottom: '0.5vw' }}>Mow patterns</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6vw' }}>
+                {mowAreas.map((m) => (
+                  <div key={m.surface} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <MowFlat step={m.step} size={64} />
+                    <div><div style={{ fontSize: 'clamp(11px,0.95vw,16px)', color: '#A9BDB0' }}>{cap(m.surface)}</div><div style={{ fontSize: 'clamp(15px,1.3vw,24px)', fontWeight: 700 }}>{stepLabel(m.step)}</div></div>
+                  </div>
+                ))}
               </div>
             </div>
-            )}
-            {/* Jobs — grouped into rounds, in readable columns */}
-            {view === 'jobs' && (
-            <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-              {slotsPresent.map((slotKey) => {
-              const sGroups = bySlot[slotKey]
-              const sKeys = Object.keys(sGroups).sort((a, b) => sGroups[b].length - sGroups[a].length || a.localeCompare(b))
-              return (
-              <div key={slotKey} style={{ marginBottom: '1.4vw', marginTop: slotsPresent.indexOf(slotKey) > 0 ? '2.4vw' : 0 }}>
-                {slotsPresent.length > 1 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '0 0 1vw', padding: '0.6vw 1.1vw', background: 'linear-gradient(90deg, rgba(201,168,76,0.26), rgba(201,168,76,0.03))', borderLeft: `7px solid ${GOLD}`, borderRadius: 12 }}>
-                    <span style={{ fontSize: 'clamp(16px,1.6vw,32px)', fontWeight: 900, letterSpacing: '0.14em', textTransform: 'uppercase', color: GOLD }}>{lang === 'es' ? SLOT_ES[slotKey] : SLOT_LABELS[slotKey]}</span>
-                    <span style={{ fontSize: 'clamp(11px,1vw,18px)', fontWeight: 600, color: '#B7C4B4' }}>{Object.keys(sGroups).length} {Object.keys(sGroups).length !== 1 ? T('jobs') : T('job')}</span>
-                    <div style={{ flex: 1 }} />
-                    {slotKey !== '1' && <span style={{ fontSize: 'clamp(11px,1vw,18px)', fontWeight: 700, color: '#B7C4B4' }}>{slotKey === '2' ? T('Afternoon') : T('Later')}</span>}
-                  </div>
-                )}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.1vw', alignItems: 'start' }}>
-                {sKeys.map((jk) => {
-              const list = sGroups[jk]
-              const langs = [...new Set(list.map((t) => crew[t.assignee]?.lang).filter((l) => l && l !== 'en'))]
-              const variants = langs.map((l) => txGet(tx, l, jk)).filter(Boolean)
-              // Whole-crew note (group_note) shows once up top; each person's own
-              // note (their `notes`, e.g. their greens) shows under their name.
-              const groupNoteVal = (list.find((t) => (t.groupNote || '').trim()) || {}).groupNote || ''
-              return (
-                <div key={jk} style={{ maxWidth: 560, background: '#FBFAF6', borderRadius: 14, overflow: 'hidden', boxShadow: '0 2px 10px rgba(0,0,0,0.28)' }}>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '0.55vw 0.8vw', background: '#E6EDE4', borderBottom: '1px solid #D3DCD2' }}>
-                    <div style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>
-                      <span style={{ fontSize: 'clamp(15px,1.4vw,26px)', fontWeight: 800, color: '#1A2A1F' }}>{D(jk)}</span>
-                      {lang !== 'es' && variants.length > 0 && <span style={{ fontSize: 'clamp(12px,1.15vw,21px)', fontWeight: 600, color: '#5E7A67' }}> · {variants.join(' · ')}</span>}
-                    </div>
-                    <span style={{ fontSize: 'clamp(11px,1vw,17px)', fontWeight: 700, color: '#8A9A8E', fontVariantNumeric: 'tabular-nums' }}>{list.length}</span>
-                  </div>
-                  {(() => {
-                    // Today's mow direction for this surface (auto for greens, "next"
-                    // for fairways) — shown with a clock so the crew sees it at a glance.
-                    const cn = list[0]?.course || course || ''
-                    const dir = directionForJob(courseInfo, cn, jk, date)
-                    if (!dir) return null
-                    return (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0.45vw 0.8vw', background: '#EAF2EC', borderBottom: '1px solid #D3DCD2' }}>
-                        <MowFlat step={dir.step} size={88} />
-                        <div style={{ lineHeight: 1.1 }}>
-                          <div style={{ fontSize: 'clamp(10px,0.85vw,15px)', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: FERN }}>Direction of cut</div>
-                          <div style={{ fontSize: 'clamp(15px,1.35vw,26px)', fontWeight: 800, color: '#1A2A1F' }}>{stepLabel(dir.step)}</div>
-                        </div>
-                      </div>
-                    )
-                  })()}
-                  {(() => {
-                    if (!groupNoteVal) return null
-                    const noteVariants = langs.map((l) => txGet(tx, l, groupNoteVal)).filter((v) => v && v !== groupNoteVal)
-                    return (
-                      <div style={{ padding: '0.35vw 0.8vw', background: '#FFF7E6', borderBottom: '1px solid #F0E4C8' }}>
-                        <div style={{ fontSize: 'clamp(11px,1vw,18px)', color: '#8A5A12', fontWeight: 600 }}>{D(groupNoteVal)}</div>
-                        {noteVariants.map((v, i) => <div key={i} style={{ fontSize: 'clamp(11px,1vw,18px)', color: '#A98547', fontStyle: 'italic' }}>{v}</div>)}
-                      </div>
-                    )
-                  })()}
-                  <div>
-                    {list.map((t) => {
-                      // Each person's line is in THEIR language automatically; the
-                      // global board toggle only overrides when flipped to Spanish.
-                      const dispLang = lang === 'es' ? 'es' : (crew[t.assignee]?.lang || 'en')
-                      const loc = (x) => (x ? (txGet(tx, dispLang, x) || (dispLang === 'es' ? toEs(x) : x)) : '')
-                      const tools = (t.equipment || '').split(',').map((s) => s.trim()).filter(Boolean).map((tool) => loc(tool))
-                      const detail = tools.join(' · ')
-                      const noteText = loc(t.notes)
-                      // The job's translation shows once in the job header (above),
-                      // not again after each person's name.
-                      return (
-                        <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.4vw 0.7vw', borderLeft: `5px solid ${FERN}`, borderBottom: '1px solid #EFEEE6' }}>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <span style={{ fontSize: 'clamp(13px,1.2vw,22px)', fontWeight: 600, color: '#23241E' }}>{t.assignee || T('Unassigned')}</span>
-                            {borrowTag(t.assignee) && <span style={{ fontSize: 'clamp(10px,0.9vw,16px)', fontWeight: 700, color: '#8A5A12' }}>{'  ·  ' + borrowTag(t.assignee)}</span>}
-                            {detail && <span style={{ fontSize: 'clamp(11px,1vw,18px)', color: '#7C8A80' }}>{'  ·  ' + detail}</span>}
-                            {noteText && <span style={{ fontSize: 'clamp(11px,1vw,18px)', color: FERN, fontWeight: 600 }}>{'  ·  ' + noteText}</span>}
-                          </div>
-                          {!course && t.course && <span style={{ fontSize: 'clamp(9px,0.8vw,14px)', fontWeight: 700, color: '#3B5BA5', background: '#E7ECF8', padding: '1px 7px', borderRadius: 999, whiteSpace: 'nowrap' }}>{t.course}</span>}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
-                </div>
-              </div>
-              )
-              })}
+          )}
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+            <HoleMap courseInfo={courseInfo} courseName={course} orientation="vertical" />
+          </div>
+          {courseNames.length >= 2 && (
+            <div style={{ display: 'flex', gap: 6 }}>
+              {['', ...courseNames].map((c) => (
+                <button key={c || 'all'} onClick={() => setCourse(c)} style={{ fontSize: 'clamp(10px,0.85vw,14px)', fontWeight: 700, padding: '4px 10px', borderRadius: 999, border: course === c ? 'none' : '1px solid #33493B', background: course === c ? '#E6EDE6' : 'transparent', color: course === c ? '#1B2A21' : '#A9BDB0', cursor: 'pointer' }}>{c || 'All'}</button>
+              ))}
             </div>
-            )}
-            {/* Vertical hole — a tight column running up the right side */}
-            <div style={{ flex: '0 0 clamp(130px, 11vw, 190px)', alignSelf: 'flex-start' }}>
-              <div style={{ fontSize: 'clamp(11px,1vw,18px)', letterSpacing: '0.2em', textTransform: 'uppercase', color: GOLD, fontWeight: 700, marginBottom: 8, textAlign: 'center' }}>{T("Today's Cut")}</div>
-              <HoleMap courseInfo={courseInfo} courseName={course} orientation="vertical" />
-            </div>
-          </div>
-          </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       {boardMessage && (
-        <div style={{ flexShrink: 0, background: '#B4232A', color: '#FFF', padding: '0.7vw 2.5vw', fontSize: 'clamp(15px,1.6vw,30px)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 -4px 20px rgba(0,0,0,0.3)' }}>
-          <span style={{ fontSize: '1.1em' }}>🔔</span>
+        <div style={{ flexShrink: 0, background: '#B42318', color: '#fff', padding: '0.7vw 2vw', fontSize: 'clamp(15px,1.5vw,30px)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 14 }}>
+          <span>🔔</span>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{D(boardMessage)}</span>
         </div>
       )}
