@@ -7117,6 +7117,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   const [tx, setTx] = useState({})
   const [copyMenu, setCopyMenu] = useState(false)
   const [copyPrompt, setCopyPrompt] = useState(null) // { src } awaiting Replace/Add/Cancel
+  const [renaming, setRenaming] = useState(null) // gk of the job whose name is being changed
   // Accordion: opening a job closes any other that's open, so the board stays tidy.
   const toggleJob = (jk) => { setCrewAddJob(null); setOpenJobs((p) => (p[jk] ? {} : { [jk]: true })) }
 
@@ -7368,6 +7369,19 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
     const ids = tasks.filter((t) => (t.job || '—') === jk && (t.slot || '1') === s && (!activeCourse || t.course === activeCourse || !t.course)).map((t) => t.id)
     setTasks((prev) => prev.filter((t) => !ids.includes(t.id)))
     try { await Promise.all(ids.map((id) => db.deleteCrewTask(id))) } catch (e) { console.error(e); reload() }
+  }
+  // §3 Change a job in place: rename every row of a job group, keeping the same
+  // crew, equipment and notes. (New name → didEditRef so it gets translated.)
+  const renameJobGroup = async (jk, s, newName) => {
+    const name = (newName || '').trim()
+    setRenaming(null)
+    if (!name || name === jk) return
+    const inGroup = tasks.filter((t) => (t.job || '—') === jk && (t.slot || '1') === s && (!activeCourse || t.course === activeCourse || !t.course))
+    if (!inGroup.length) return
+    didEditRef.current = true
+    const ids = new Set(inGroup.map((t) => t.id))
+    setTasks((prev) => prev.map((t) => (ids.has(t.id) ? { ...t, job: name } : t)))
+    try { await Promise.all(inGroup.map((t) => db.updateCrewTask({ ...t, job: name }))); didEditRef.current = true; reload() } catch (e) { console.error(e); reload() }
   }
 
   // Course-scoped view: a course tab shows that course's jobs plus property-wide
@@ -7676,14 +7690,22 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                 {/* Job drop-down header — tap to open the box and edit it */}
                 <div className="flex items-start gap-2 pl-2 pr-1 py-2" style={{ backgroundColor: open ? '#EAF2EC' : '#F6FAF7' }}>
                   <span className="shrink-0 mt-0.5 inline-flex items-center justify-center font-body text-[11px] font-extrabold rounded" style={{ width: 20, height: 20, backgroundColor: '#E4EEE7', color: FOREST }}>{jobIdx + 1}</span>
-                  <button onClick={() => toggleJob(gk)} className="flex-1 min-w-0 text-left">
-                    <span className="flex items-center gap-2">
-                      <span className="font-body font-bold text-sm text-slate-900">{jk}</span>
-                      <span className="font-body text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ backgroundColor: '#EEF4FF', color: '#3B5BA5' }}>{alreadyOn.length}</span>
-                    </span>
-                    {!open && <span className="block font-body text-[12px] text-slate-500 mt-0.5 leading-snug">{crewSummary}</span>}
-                  </button>
-                  {manage && <button onClick={() => { setOpenJobs({ [gk]: true }); setCrewAddJob(gk) }} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition" style={{ color: FERN }} aria-label="Add crew to this job"><UserPlus size={18} /></button>}
+                  {renaming === gk ? (
+                    <div className="flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
+                      <SearchSelect value={jk} options={jobTypes.map((j) => ({ value: j, label: j }))} onPick={(v) => renameJobGroup(jk, s, v)} placeholder="Change job…" sort={false} />
+                    </div>
+                  ) : (
+                    <button onClick={() => toggleJob(gk)} className="flex-1 min-w-0 text-left">
+                      <span className="flex items-center gap-2">
+                        <span className="font-body font-bold text-sm text-slate-900">{jk}</span>
+                        <span className="font-body text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ backgroundColor: '#EEF4FF', color: '#3B5BA5' }}>{alreadyOn.length}</span>
+                      </span>
+                      {!open && <span className="block font-body text-[12px] text-slate-500 mt-0.5 leading-snug">{crewSummary}</span>}
+                    </button>
+                  )}
+                  {manage && renaming === gk && <button onClick={() => setRenaming(null)} className="w-9 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-400" aria-label="Cancel change"><X size={16} /></button>}
+                  {manage && renaming !== gk && <button onClick={() => setRenaming(gk)} className="w-9 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-300 hover:text-slate-600 transition" aria-label="Change job" title="Change this job (keeps the crew)"><Pencil size={15} /></button>}
+                  {manage && renaming !== gk && <button onClick={() => { setOpenJobs({ [gk]: true }); setCrewAddJob(gk) }} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition" style={{ color: FERN }} aria-label="Add crew to this job"><UserPlus size={18} /></button>}
                   {manage && <button onClick={() => removeJobGroup(jk, s)} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-300 hover:text-red-500 transition" aria-label="Remove job"><Trash2 size={16} /></button>}
                   <button onClick={() => toggleJob(gk)} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" aria-label={open ? 'Collapse' : 'Expand'}><ChevronRight size={18} className="text-slate-400 transition-transform" style={{ transform: open ? 'rotate(90deg)' : 'none' }} /></button>
                 </div>
