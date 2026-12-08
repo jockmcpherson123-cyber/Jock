@@ -7121,6 +7121,9 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   const [renaming, setRenaming] = useState(null) // gk of the job whose name is being changed
   const [borrow, setBorrow] = useState(false) // §4b: temporarily show the other course's crew in the pickers
   const [quickTarget, setQuickTarget] = useState(null) // §4 gk of the job being quick-filled from the Not-assigned tray
+  // On a phone, scroll the Not-assigned tray into view when you start a quick-assign.
+  const railRef = useRef(null)
+  useEffect(() => { if (quickTarget && typeof window !== 'undefined' && window.innerWidth < 1024 && railRef.current) railRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, [quickTarget])
   // Accordion: opening a job closes any other that's open, so the board stays tidy.
   const toggleJob = (jk) => { setCrewAddJob(null); setOpenJobs((p) => (p[jk] ? {} : { [jk]: true })) }
 
@@ -7512,14 +7515,14 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
 
   return (
     <div>
-      <div className="bg-white rounded-2xl border border-black/5 p-2.5 shadow-sm mb-4 flex items-center gap-2">
-        <button onClick={() => setDate(shiftDate(date, -1))} className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100" aria-label="Previous day"><ChevronRight size={16} className="text-slate-500" style={{ transform: 'rotate(180deg)' }} /></button>
-        <label className="flex-1 text-center relative cursor-pointer" title="Tap to jump to any date">
+      <div className="bg-white rounded-2xl border border-black/5 p-2.5 shadow-sm mb-4 flex flex-wrap items-center gap-2">
+        <button onClick={() => setDate(shiftDate(date, -1))} className="w-10 h-10 rounded-full flex items-center justify-center bg-slate-100 shrink-0" aria-label="Previous day"><ChevronRight size={18} className="text-slate-500" style={{ transform: 'rotate(180deg)' }} /></button>
+        <label className="flex-1 min-w-[140px] text-center relative cursor-pointer" title="Tap to jump to any date">
           <input type="date" value={date} onChange={(e) => { if (e.target.value) setDate(e.target.value) }} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" aria-label="Jump to a date" />
           <p className="font-body text-sm font-bold text-slate-800">{prettyDay(date)}</p>
           <p className="font-body text-[10px] text-slate-400">{view.length} job{view.length !== 1 ? 's' : ''}{!isToday ? ' · history' : ''}</p>
         </label>
-        <button onClick={() => setDate(shiftDate(date, 1))} className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100" aria-label="Next day"><ChevronRight size={16} className="text-slate-500" /></button>
+        <button onClick={() => setDate(shiftDate(date, 1))} className="w-10 h-10 rounded-full flex items-center justify-center bg-slate-100 shrink-0" aria-label="Next day"><ChevronRight size={18} className="text-slate-500" /></button>
         {manage && (undoStack.length > 0 || redoStack.length > 0) && (
           <div className="flex items-center gap-1 shrink-0">
             <button onClick={undo} disabled={busy || !undoStack.length} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full disabled:opacity-40" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title="Undo (Ctrl/Cmd+Z)">Undo</button>
@@ -7568,7 +7571,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
       {hasCourses && (
         <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
           {courseNames.map((c) => (
-            <button key={c} onClick={() => setCourse(c)} className="font-body text-xs font-bold px-3.5 py-1.5 rounded-full whitespace-nowrap transition" style={activeCourse === c ? { backgroundColor: 'var(--accent)', color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid rgba(0,0,0,0.08)' }}>{c}</button>
+            <button key={c} onClick={() => setCourse(c)} className="font-body text-[13px] font-bold px-4 py-2 rounded-full whitespace-nowrap transition" style={activeCourse === c ? { backgroundColor: 'var(--accent)', color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid rgba(0,0,0,0.08)' }}>{c}</button>
           ))}
         </div>
       )}
@@ -7579,7 +7582,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
         <div className="flex flex-wrap items-center gap-1.5 mb-3">
           <div className="inline-flex rounded-full p-0.5" style={{ backgroundColor: '#EEF2F0' }}>
             {[['job', 'Jobs', LayoutGrid], ['person', 'Crew', Users]].map(([k, l, Icon]) => (
-              <button key={k} onClick={() => { setGroupBy(k); setPicked(null) }} className="font-body text-[12px] font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5" style={groupBy === k ? { backgroundColor: 'var(--accent)', color: 'white' } : { color: '#64748B' }}><Icon size={13} /> {l}</button>
+              <button key={k} onClick={() => { setGroupBy(k); setPicked(null) }} className="font-body text-[13px] font-bold px-4 py-2 rounded-full transition flex items-center gap-1.5" style={groupBy === k ? { backgroundColor: 'var(--accent)', color: 'white' } : { color: '#64748B' }}><Icon size={14} /> {l}</button>
             ))}
           </div>
           {manage && (
@@ -7775,8 +7778,8 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                     ) : (<>
                       <span className="font-body font-bold text-sm truncate" style={{ color: 'var(--text)' }}>{jk}</span>
                       {manage ? (
-                        <button onClick={() => toggleJob(gk)} className="inline-flex items-center gap-1 font-body text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 transition" style={open ? { backgroundColor: 'var(--accent)', color: '#fff' } : { backgroundColor: 'var(--active)', color: 'var(--accent)' }} title={open ? 'Close editor' : 'Edit crew, notes & equipment'}>
-                          {alreadyOn.length} {alreadyOn.length === 1 ? 'person' : 'people'}
+                        <button onClick={() => toggleJob(gk)} className="inline-flex items-center gap-1 font-body text-[12px] font-bold px-2.5 py-1 rounded-full shrink-0 transition" style={open ? { backgroundColor: 'var(--accent)', color: '#fff' } : { backgroundColor: 'var(--active)', color: 'var(--accent)' }} title={open ? 'Close editor' : 'Edit crew, notes & equipment'}>
+                          {alreadyOn.length}<span className="hidden sm:inline"> {alreadyOn.length === 1 ? 'person' : 'people'}</span>
                           <ChevronDown size={13} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
                         </button>
                       ) : (
@@ -7787,12 +7790,12 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                     {manage && (
                       <span className="ml-auto flex items-center shrink-0">
                         {renaming === gk ? (
-                          <button onClick={() => setRenaming(null)} className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400" aria-label="Cancel change"><X size={16} /></button>
+                          <button onClick={() => setRenaming(null)} className="w-10 h-10 rounded-full flex items-center justify-center text-slate-400" aria-label="Cancel change"><X size={18} /></button>
                         ) : (<>
-                          <button onClick={() => setRenaming(gk)} className="w-8 h-8 rounded-full flex items-center justify-center text-slate-300 hover:text-slate-600 transition" aria-label="Change job" title="Change this job (keeps the crew)"><Pencil size={14} /></button>
-                          <button onClick={() => { setQuickTarget((cur) => (cur === gk ? null : gk)); setIdleOpen(true) }} className="w-8 h-8 rounded-full flex items-center justify-center transition" style={quickTarget === gk ? { backgroundColor: 'var(--accent)', color: 'white' } : { color: '#64748B' }} aria-label="Quick assign" title="Quick assign — then tap people in Not assigned to add them here"><Target size={16} /></button>
-                          <button onClick={() => { setOpenJobs({ [gk]: true }); setCrewAddJob(gk) }} className="w-8 h-8 rounded-full flex items-center justify-center transition" style={{ color: FERN }} aria-label="Add crew to this job" title="Add crew"><UserPlus size={17} /></button>
-                          <button onClick={() => removeJobGroup(jk, s)} className="w-8 h-8 rounded-full flex items-center justify-center text-slate-300 hover:text-red-500 transition" aria-label="Remove job" title="Remove job"><Trash2 size={15} /></button>
+                          <button onClick={() => setRenaming(gk)} className="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 active:bg-slate-100 transition" aria-label="Change job" title="Change this job (keeps the crew)"><Pencil size={16} /></button>
+                          <button onClick={() => { setQuickTarget((cur) => (cur === gk ? null : gk)); setIdleOpen(true) }} className="w-10 h-10 rounded-full flex items-center justify-center active:bg-slate-100 transition" style={quickTarget === gk ? { backgroundColor: 'var(--accent)', color: 'white' } : { color: '#64748B' }} aria-label="Quick assign" title="Quick assign — then tap people in Not assigned to add them here"><Target size={18} /></button>
+                          <button onClick={() => { setOpenJobs({ [gk]: true }); setCrewAddJob(gk) }} className="w-10 h-10 rounded-full flex items-center justify-center active:bg-slate-100 transition" style={{ color: FERN }} aria-label="Add crew to this job" title="Add crew"><UserPlus size={19} /></button>
+                          <button onClick={() => removeJobGroup(jk, s)} className="w-10 h-10 rounded-full flex items-center justify-center text-slate-300 hover:text-red-500 active:bg-slate-100 transition" aria-label="Remove job" title="Remove job"><Trash2 size={17} /></button>
                         </>)}
                       </span>
                     )}
@@ -7831,14 +7834,14 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                       const lang = crew[t.assignee]?.lang
                       return (
                         <div key={t.id} draggable={manage} onDragStart={(e) => { if (manage) e.dataTransfer.setData('person', t.assignee) }}
-                          className="flex items-center gap-1.5 rounded-lg pr-1" style={{ borderLeft: `3px solid ${courseColorFor(t.assignee)}`, backgroundColor: 'var(--surface-2)', paddingLeft: 7, paddingTop: 5, paddingBottom: 5 }}>
-                          {manage && <GripVertical size={14} className="shrink-0 text-slate-300 cursor-grab" />}
-                          <span className="font-body text-[13px] font-semibold truncate" style={{ color: 'var(--text)' }}>{t.assignee}</span>
+                          className="flex items-center gap-1.5 rounded-lg pr-0.5" style={{ borderLeft: `3px solid ${courseColorFor(t.assignee)}`, backgroundColor: 'var(--surface-2)', paddingLeft: 8, paddingTop: 7, paddingBottom: 7 }}>
+                          {manage && <GripVertical size={15} className="shrink-0 text-slate-300 cursor-grab" />}
+                          <span className="font-body text-[14px] font-semibold truncate" style={{ color: 'var(--text)' }}>{t.assignee}</span>
                           {isBorrowedCrew(t.assignee) && <span className="shrink-0 font-bold text-[8px] px-1 py-0.5 rounded" style={{ backgroundColor: '#FBF3DD', color: '#8A5A12' }}>{crew[t.assignee].course}</span>}
                           {t.notes && <span className="font-body text-[12px] font-semibold truncate" style={{ color: FERN }}>· {t.notes}</span>}
                           {!manage && tools.length > 0 && <span className="font-body text-[10px] text-slate-400 truncate">· {tools.map((tool) => txGet(tx, lang, tool) || tool).join(', ')}</span>}
-                          {warnFor(t) && <span title={warnFor(t)} className="shrink-0 ml-auto" aria-label={warnFor(t)}><AlertTriangle size={13} style={{ color: '#D97706' }} /></span>}
-                          {manage && <button onClick={() => remove(t.id)} className={`${warnFor(t) ? '' : 'ml-auto'} w-7 h-7 flex items-center justify-center text-slate-300 hover:text-red-500 transition shrink-0`} aria-label="Remove"><X size={15} /></button>}
+                          {warnFor(t) && <span title={warnFor(t)} className="shrink-0 ml-auto" aria-label={warnFor(t)}><AlertTriangle size={14} style={{ color: '#D97706' }} /></span>}
+                          {manage && <button onClick={() => remove(t.id)} className={`${warnFor(t) ? '' : 'ml-auto'} w-9 h-9 flex items-center justify-center text-slate-300 hover:text-red-500 active:bg-slate-100 rounded-full transition shrink-0`} aria-label="Remove"><X size={17} /></button>}
                         </div>
                       )
                     })}
@@ -7897,13 +7900,13 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
             <aside className="lg:w-[300px] shrink-0 space-y-3 mt-4 lg:mt-0">
               <div className="bg-white rounded-2xl border p-3 shadow-sm" style={{ borderColor: 'var(--border)' }}>
                 <p className="font-body text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-1.5 flex items-center gap-1.5"><BarChart3 size={13} /> Message for the TV</p>
-                <input value={msgDraft} onChange={(e) => setMsgDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && onSaveMessage) onSaveMessage(msgDraft.trim()) }} placeholder="e.g. Please clean out carts…" className="w-full border border-slate-200 rounded-lg px-2.5 py-2 text-sm font-body" />
+                <input value={msgDraft} onChange={(e) => setMsgDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && onSaveMessage) onSaveMessage(msgDraft.trim()) }} placeholder="e.g. Please clean out carts…" className="w-full border border-slate-200 rounded-lg px-2.5 py-2.5 text-base font-body" />
                 <div className="flex gap-2 mt-1.5">
                   {msgDraft.trim() !== boardMessage && <button onClick={() => onSaveMessage && onSaveMessage(msgDraft.trim())} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-lg text-white" style={{ backgroundColor: 'var(--accent)' }}>Save</button>}
                   {boardMessage && msgDraft.trim() === boardMessage && <button onClick={() => onSaveMessage && onSaveMessage('')} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-lg text-slate-400">Clear</button>}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border shadow-sm overflow-hidden" style={{ borderColor: quickTarget ? 'var(--accent)' : 'var(--border)', boxShadow: quickTarget ? '0 0 0 2px var(--accent)' : undefined }}>
+              <div ref={railRef} className="bg-white rounded-2xl border shadow-sm overflow-hidden" style={{ borderColor: quickTarget ? 'var(--accent)' : 'var(--border)', boxShadow: quickTarget ? '0 0 0 2px var(--accent)' : undefined }}>
                 <div className="flex items-center gap-2 px-3 py-2.5" style={{ borderBottom: '1px solid var(--border-soft)' }}>
                   <User size={14} className="text-slate-400" />
                   <span className="font-body text-[12px] font-bold text-slate-500">Not assigned · {idleNames.length}</span>
@@ -7916,7 +7919,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                       const addToTarget = () => { if (!quickTarget) return; const parts = quickTarget.split('::'); addPersonToJob(parts.slice(1).join('::'), n, parts[0]) }
                       return (
                         <button key={n} draggable={manage} onDragStart={(e) => { if (manage) e.dataTransfer.setData('person', n) }} onClick={addToTarget}
-                          className="font-body text-[12px] font-semibold px-2.5 py-1.5 rounded-full transition inline-flex items-center gap-1.5" style={quickTarget ? { backgroundColor: '#EAF2EC', color: FOREST, border: `1px dashed ${FERN}`, cursor: 'pointer' } : { backgroundColor: '#F6F7F6', color: '#64748B', cursor: 'grab' }}>
+                          className="font-body text-[13px] font-semibold px-3 py-2 rounded-full transition inline-flex items-center gap-1.5 active:opacity-70" style={quickTarget ? { backgroundColor: '#EAF2EC', color: FOREST, border: `1px dashed ${FERN}`, cursor: 'pointer' } : { backgroundColor: '#F6F7F6', color: '#64748B', cursor: 'grab' }}>
                           <span className="w-2 h-2 rounded-full" style={{ backgroundColor: courseColorFor(n) }} />{n}{isBorrowedCrew(n) && <span className="text-[9px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: '#FBF3DD', color: '#8A5A12' }}>{crew[n].course}</span>}
                         </button>
                       )
