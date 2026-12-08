@@ -94,7 +94,7 @@ import { SearchSelect, MultiSelect } from '@/components/pickers'
 import PlaybookModule from '@/components/Playbook'
 import MowingRoutes from '@/components/MowingRoutes'
 import MowingDirections from '@/components/MowingDirections'
-import MowPattern from '@/components/MowPattern'
+import MowFlat from '@/components/MowFlat'
 import { labelledLayout } from '@/lib/mowing'
 import { directionForJob, stepLabel, surfaceKind } from '@/lib/mowdir'
 import { loadTranslations, readTranslations, txGet } from '@/lib/translate'
@@ -7861,7 +7861,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                     if (!dir) return null
                     return (
                       <div className="flex items-center gap-2 mb-2 rounded-lg" style={{ backgroundColor: '#F1F7F2', border: '1px solid #D9E7DD', padding: '6px 8px' }}>
-                        <MowPattern step={dir.step} size={68} kind={surfaceKind(dir.surface)} />
+                        <MowFlat step={dir.step} size={68} />
                         <div>
                           <p className="font-body text-[10px] uppercase tracking-wide font-bold" style={{ color: FERN }}>Direction of cut</p>
                           <p className="font-body text-[13px] font-bold" style={{ color: FOREST }}>{stepLabel(dir.step)}</p>

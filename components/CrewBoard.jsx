@@ -11,7 +11,7 @@ import { toEs } from '@/lib/es'
 import { fetchCurrent } from '@/lib/weather'
 import { localDateISO } from '@/lib/dates'
 import { directionForJob, stepLabel, surfaceKind } from '@/lib/mowdir'
-import MowPattern from '@/components/MowPattern'
+import MowFlat from '@/components/MowFlat'
 import HoleMap from '@/components/HoleMap'
 
 import { FOREST, FERN, GOLD } from '@/lib/theme'
@@ -392,7 +392,7 @@ export default function CrewBoard({ pub = null, initial = null }) {
                     if (!dir) return null
                     return (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0.45vw 0.8vw', background: '#EAF2EC', borderBottom: '1px solid #D3DCD2' }}>
-                        <MowPattern step={dir.step} size={88} kind={surfaceKind(dir.surface)} />
+                        <MowFlat step={dir.step} size={88} />
                         <div style={{ lineHeight: 1.1 }}>
                           <div style={{ fontSize: 'clamp(10px,0.85vw,15px)', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: FERN }}>Direction of cut</div>
                           <div style={{ fontSize: 'clamp(15px,1.35vw,26px)', fontWeight: 800, color: '#1A2A1F' }}>{stepLabel(dir.step)}</div>
