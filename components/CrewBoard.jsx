@@ -263,18 +263,18 @@ export default function CrewBoard({ pub = null, initial = null }) {
   const cap = (s) => { const t = s == null ? '' : String(s); return t ? t.charAt(0).toUpperCase() + t.slice(1) : t }
 
   return (
-    <div style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: '#1B2A21', color: '#EEF3EE', fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}>
+    <div style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: '#FFFFFF', color: '#1A1F36', fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}>
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         {/* MAIN — zones, 1st on top then 2nd under, each in up to 3 columns */}
-        <div ref={fitWrapRef} style={{ flex: 1, minWidth: 0, overflow: 'hidden', padding: '1.4vw 1.6vw' }}>
+        <div ref={fitWrapRef} style={{ flex: 1, minWidth: 0, overflow: 'hidden', padding: '1.2vw 1.4vw' }}>
           {status === 'loading' ? (
-            <div style={{ textAlign: 'center', padding: '12vh 0', color: '#A9BDB0', fontSize: '1.8vw' }}>{T('Loading the board…')}</div>
+            <div style={{ textAlign: 'center', padding: '12vh 0', color: '#687385', fontSize: '1.8vw' }}>{T('Loading the board…')}</div>
           ) : status === 'denied' ? (
-            <div style={{ textAlign: 'center', padding: '12vh 0', color: '#E7C9C9', fontSize: '1.6vw' }}>This board link is invalid or expired.<br />Ask for a fresh QR code.</div>
+            <div style={{ textAlign: 'center', padding: '12vh 0', color: '#B42318', fontSize: '1.6vw' }}>This board link is invalid or expired.<br />Ask for a fresh QR code.</div>
           ) : status === 'error' ? (
-            <div style={{ textAlign: 'center', padding: '10vh 0', color: '#E7C9C9', fontSize: '1.6vw' }}>Couldn&apos;t load the board.</div>
+            <div style={{ textAlign: 'center', padding: '10vh 0', color: '#B42318', fontSize: '1.6vw' }}>Couldn&apos;t load the board.</div>
           ) : shown.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '14vh 0', color: '#A9BDB0', fontSize: '2vw' }}>{T('No jobs posted yet today.')}</div>
+            <div style={{ textAlign: 'center', padding: '14vh 0', color: '#687385', fontSize: '2vw' }}>{T('No jobs posted yet today.')}</div>
           ) : (
             <div ref={fitContentRef} style={{ transformOrigin: 'top left' }}>
               {slotsPresent.map((sk, zi) => {
@@ -283,13 +283,13 @@ export default function CrewBoard({ pub = null, initial = null }) {
                 const onN = Object.values(groups).reduce((n, g) => n + g.filter((t) => t.assignee).length, 0)
                 const cols = Math.min(3, Math.max(1, jkeys.length))
                 return (
-                  <div key={sk} style={{ marginTop: zi > 0 ? '1.2vw' : 0, paddingTop: zi > 0 ? '1.2vw' : 0, borderTop: zi > 0 ? '3px solid #4A6655' : 'none' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 8, borderBottom: '2px solid #4A6655', marginBottom: '0.9vw' }}>
-                      <span style={{ width: '2vw', height: '2vw', minWidth: 30, minHeight: 30, borderRadius: '50%', background: '#E6EDE6', color: '#1B2A21', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1vw' }}>{sk}</span>
-                      <span style={{ fontSize: 'clamp(16px,1.5vw,26px)', fontWeight: 700 }}>{ZONE[sk]}</span>
-                      <span style={{ fontSize: 'clamp(12px,1vw,18px)', color: '#A9BDB0' }}>{TIMEL[sk]}</span>
+                  <div key={sk} style={{ marginTop: zi > 0 ? '1.1vw' : 0, paddingTop: zi > 0 ? '1vw' : 0, borderTop: zi > 0 ? '2px solid #E3E8EE' : 'none' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 8, marginBottom: '0.8vw' }}>
+                      <span style={{ width: '1.9vw', height: '1.9vw', minWidth: 28, minHeight: 28, borderRadius: '50%', background: '#1E3A5F', color: '#fff', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.05vw' }}>{sk}</span>
+                      <span style={{ fontSize: 'clamp(16px,1.5vw,26px)', fontWeight: 800, color: '#1A1F36' }}>{ZONE[sk]}</span>
+                      <span style={{ fontSize: 'clamp(12px,1vw,18px)', color: '#687385' }}>{TIMEL[sk]}</span>
                       <div style={{ flex: 1 }} />
-                      <span style={{ fontSize: 'clamp(12px,1vw,18px)', color: '#A9BDB0', fontWeight: 700 }}>{jkeys.length} jobs · {onN} on</span>
+                      <span style={{ fontSize: 'clamp(12px,1vw,18px)', color: '#687385', fontWeight: 700 }}>{jkeys.length} jobs · {onN} on</span>
                     </div>
                     <div style={{ columnCount: cols, columnGap: '1vw' }}>
                       {jkeys.map((jk) => {
@@ -298,24 +298,24 @@ export default function CrewBoard({ pub = null, initial = null }) {
                         const groupNoteVal = (list.find((t) => (t.groupNote || '').trim()) || {}).groupNote || ''
                         const esNote = groupNoteVal ? txGet(tx, 'es', groupNoteVal) : ''
                         return (
-                          <div key={jk} style={{ breakInside: 'avoid', marginBottom: '1vw', background: '#FAF9F4', borderRadius: 10, overflow: 'hidden' }}>
-                            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '0.35vw 0.7vw', background: '#E6EDE6', borderBottom: '1px solid #D3DDD3' }}>
-                              <span style={{ fontSize: 'clamp(14px,1.25vw,22px)', fontWeight: 700, color: '#1E2A22', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jk}</span>
-                              {esName && <span style={{ fontSize: 'clamp(11px,0.95vw,17px)', color: '#557563', whiteSpace: 'nowrap' }}>· {esName}</span>}
-                              <span style={{ marginLeft: 'auto', fontSize: 'clamp(11px,0.95vw,17px)', fontWeight: 700, color: '#6F8476' }}>{list.length}</span>
+                          <div key={jk} style={{ breakInside: 'avoid', marginBottom: '0.9vw', background: '#fff', border: '1px solid #E3E8EE', borderRadius: 10, overflow: 'hidden' }}>
+                            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '0.4vw 0.7vw', borderBottom: '1px solid #EEF1F5' }}>
+                              <span style={{ fontSize: 'clamp(14px,1.25vw,22px)', fontWeight: 800, color: '#1A1F36', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jk}</span>
+                              {esName && <span style={{ fontSize: 'clamp(11px,0.95vw,17px)', color: '#0F766E', fontStyle: 'italic', whiteSpace: 'nowrap' }}>· {esName}</span>}
+                              <span style={{ marginLeft: 'auto', fontSize: 'clamp(11px,0.95vw,17px)', fontWeight: 800, color: '#687385' }}>{list.length}</span>
                             </div>
                             {groupNoteVal && (
-                              <div style={{ padding: '0.3vw 0.7vw', background: '#F0F4EE' }}>
-                                <div style={{ fontSize: 'clamp(11px,0.9vw,16px)', color: '#2C3A30' }}>{groupNoteVal}</div>
-                                {esNote && <div style={{ fontSize: 'clamp(10px,0.85vw,15px)', color: '#4F7A5E', fontStyle: 'italic' }}>{esNote}</div>}
+                              <div style={{ padding: '0.3vw 0.7vw', background: '#F7F9FB', borderBottom: '1px solid #EEF1F5' }}>
+                                <div style={{ fontSize: 'clamp(11px,0.9vw,16px)', color: '#44506A', fontStyle: 'italic' }}>{groupNoteVal}</div>
+                                {esNote && <div style={{ fontSize: 'clamp(10px,0.85vw,15px)', color: '#0F766E', fontStyle: 'italic' }}>{esNote}</div>}
                               </div>
                             )}
                             <div style={{ display: 'grid', gridTemplateColumns: list.length > 1 ? '1fr 1fr' : '1fr' }}>
                               {list.map((t, i) => (
-                                <div key={t.id} style={{ padding: '0.28vw 0.6vw 0.28vw 0.5vw', borderLeft: '4px solid ' + crewEdge(t.assignee), borderBottom: '1px solid #ECE8DF', borderRight: (list.length > 1 && i % 2 === 0) ? '1px solid #ECE8DF' : 'none', display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
-                                  <span style={{ fontSize: 'clamp(12px,1.1vw,20px)', fontWeight: 600, color: '#1E2A22', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.assignee || T('Unassigned')}</span>
-                                  {t.notes && <span style={{ fontSize: 'clamp(11px,0.95vw,17px)', fontWeight: 600, color: '#3F7A55', whiteSpace: 'nowrap' }}>{t.notes}</span>}
-                                  {borrowTag(t.assignee) && <span style={{ fontSize: 'clamp(10px,0.85vw,15px)', fontWeight: 700, color: '#8A5A12' }}>· {borrowTag(t.assignee)}</span>}
+                                <div key={t.id} style={{ padding: '0.26vw 0.6vw 0.26vw 0.5vw', borderLeft: '4px solid ' + crewEdge(t.assignee), borderBottom: '1px solid #F1F3F6', borderRight: (list.length > 1 && i % 2 === 0) ? '1px solid #F1F3F6' : 'none', display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
+                                  <span style={{ fontSize: 'clamp(12px,1.1vw,20px)', fontWeight: 600, color: '#1A1F36', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.assignee || T('Unassigned')}</span>
+                                  {t.notes && <span style={{ fontSize: 'clamp(11px,0.9vw,16px)', fontWeight: 600, color: '#687385', whiteSpace: 'nowrap' }}>{t.notes}</span>}
+                                  {borrowTag(t.assignee) && <span style={{ fontSize: 'clamp(10px,0.85vw,15px)', fontWeight: 700, color: '#B5830F' }}>· {borrowTag(t.assignee)}</span>}
                                 </div>
                               ))}
                             </div>
@@ -331,34 +331,43 @@ export default function CrewBoard({ pub = null, initial = null }) {
         </div>
 
         {/* RIGHT panel — identity, clock, weather, mow patterns, hole */}
-        <div style={{ flex: '0 0 22vw', minWidth: 300, maxWidth: 460, background: '#22362A', borderLeft: '1px solid #33493B', padding: '1.6vw', display: 'flex', flexDirection: 'column', gap: '1vw', overflow: 'hidden' }}>
+        <div style={{ flex: '0 0 22vw', minWidth: 300, maxWidth: 460, background: '#fff', borderLeft: '1px solid #E3E8EE', padding: '1.5vw', display: 'flex', flexDirection: 'column', gap: '0.9vw', overflow: 'hidden' }}>
           <div>
-            <div style={{ fontSize: 'clamp(10px,0.8vw,14px)', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#A9BDB0', fontWeight: 700 }}>{club ? `${club} · Crew board` : 'Crew board'}</div>
-            <div style={{ fontSize: 'clamp(22px,2vw,34px)', fontWeight: 700, marginTop: 2 }}>{course || 'All courses'}</div>
-            <div style={{ fontSize: 'clamp(13px,1.1vw,20px)', color: '#A9BDB0', textTransform: 'capitalize' }}>{prettyDay(date, lang)}</div>
+            <div style={{ fontSize: 'clamp(10px,0.8vw,14px)', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#8A94A6', fontWeight: 700 }}>{club ? `${club} · Crew board` : 'Crew board'}</div>
+            <div style={{ fontSize: 'clamp(22px,2vw,34px)', fontWeight: 800, marginTop: 2, color: '#1A1F36' }}>{course || 'All courses'}</div>
+            <div style={{ fontSize: 'clamp(13px,1.1vw,20px)', color: '#687385', textTransform: 'capitalize' }}>{prettyDay(date, lang)}</div>
           </div>
           <div>
-            <div style={{ fontSize: 'clamp(40px,4.6vw,76px)', fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{clock}</div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 'clamp(11px,0.95vw,16px)', color: live ? '#9FE3B0' : '#A9BDB0' }}>
-              <span style={{ width: 10, height: 10, borderRadius: '50%', background: live ? '#57D07A' : '#8AA394', animation: live ? 'pulse 2s infinite' : 'none', display: 'inline-block' }} />
+            <div style={{ fontSize: 'clamp(40px,4.6vw,76px)', fontWeight: 800, fontVariantNumeric: 'tabular-nums', lineHeight: 1, color: '#1A1F36' }}>{clock}</div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 'clamp(11px,0.95vw,16px)', color: live ? '#16A34A' : '#8A94A6', fontWeight: 700 }}>
+              <span style={{ width: 10, height: 10, borderRadius: '50%', background: live ? '#16A34A' : '#CBD2DC', animation: live ? 'pulse 2s infinite' : 'none', display: 'inline-block' }} />
               {live ? 'Live' : 'Connecting…'}
             </div>
           </div>
           {weather && weather.temp != null && (
-            <div style={{ background: '#1B2A21', borderRadius: 8, padding: '0.6vw 0.8vw' }}>
-              <div style={{ fontSize: 'clamp(9px,0.75vw,13px)', color: '#A9BDB0', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Now</div>
-              <div style={{ fontSize: 'clamp(18px,1.6vw,28px)', fontWeight: 700 }}>{weather.temp}°</div>
-              <div style={{ fontSize: 'clamp(10px,0.85vw,15px)', color: '#A9BDB0' }}>{[weather.humidity && `${weather.humidity}% hum`, weather.wind && `wind ${weather.wind} mph ${weather.windDir || ''}`].filter(Boolean).join(' · ')}</div>
+            <div style={{ display: 'flex', gap: '0.6vw' }}>
+              <div style={{ flex: 1, background: '#F7F9FB', border: '1px solid #E3E8EE', borderRadius: 8, padding: '0.55vw 0.7vw' }}>
+                <div style={{ fontSize: 'clamp(9px,0.72vw,13px)', color: '#8A94A6', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>Now</div>
+                <div style={{ fontSize: 'clamp(18px,1.6vw,28px)', fontWeight: 800, color: '#1A1F36' }}>{weather.temp}°</div>
+                <div style={{ fontSize: 'clamp(10px,0.82vw,15px)', color: '#687385' }}>{[weather.humidity && `${weather.humidity}% hum`, weather.wind && `wind ${weather.wind} mph ${weather.windDir || ''}`].filter(Boolean).join(' · ')}</div>
+              </div>
+              {(weather.hi != null || weather.lo != null) && (
+                <div style={{ flex: 1, background: '#F7F9FB', border: '1px solid #E3E8EE', borderRadius: 8, padding: '0.55vw 0.7vw' }}>
+                  <div style={{ fontSize: 'clamp(9px,0.72vw,13px)', color: '#8A94A6', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>Today</div>
+                  <div style={{ fontSize: 'clamp(18px,1.6vw,28px)', fontWeight: 800, color: '#1A1F36' }}>{[weather.hi, weather.lo].filter((x) => x != null).map((x) => `${x}°`).join('/')}</div>
+                  {weather.rain != null && <div style={{ fontSize: 'clamp(10px,0.82vw,15px)', color: '#687385' }}>{weather.rain}% rain</div>}
+                </div>
+              )}
             </div>
           )}
           {mowAreas.length > 0 && (
-            <div style={{ borderTop: '1px solid #33493B', paddingTop: '0.8vw' }}>
-              <div style={{ fontSize: 'clamp(10px,0.8vw,14px)', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#A9BDB0', fontWeight: 700, marginBottom: '0.5vw' }}>Mow patterns</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6vw' }}>
+            <div style={{ borderTop: '1px solid #E3E8EE', paddingTop: '0.7vw' }}>
+              <div style={{ fontSize: 'clamp(10px,0.8vw,14px)', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#8A94A6', fontWeight: 700, marginBottom: '0.5vw' }}>Mow patterns</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5vw' }}>
                 {mowAreas.map((m) => (
                   <div key={m.surface} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <MowFlat step={m.step} size={64} />
-                    <div><div style={{ fontSize: 'clamp(11px,0.95vw,16px)', color: '#A9BDB0' }}>{cap(m.surface)}</div><div style={{ fontSize: 'clamp(15px,1.3vw,24px)', fontWeight: 700 }}>{stepLabel(m.step)}</div></div>
+                    <MowFlat step={m.step} size={62} />
+                    <div><div style={{ fontSize: 'clamp(11px,0.95vw,16px)', color: '#687385' }}>{cap(m.surface)}</div><div style={{ fontSize: 'clamp(15px,1.3vw,24px)', fontWeight: 800, color: '#1A1F36' }}>{stepLabel(m.step)}</div></div>
                   </div>
                 ))}
               </div>
@@ -370,11 +379,11 @@ export default function CrewBoard({ pub = null, initial = null }) {
           {courseNames.length >= 2 && (
             <div style={{ display: 'flex', gap: 6 }}>
               {['', ...courseNames].map((c) => (
-                <button key={c || 'all'} onClick={() => setCourse(c)} style={{ fontSize: 'clamp(10px,0.85vw,14px)', fontWeight: 700, padding: '4px 10px', borderRadius: 999, border: course === c ? 'none' : '1px solid #33493B', background: course === c ? '#E6EDE6' : 'transparent', color: course === c ? '#1B2A21' : '#A9BDB0', cursor: 'pointer' }}>{c || 'All'}</button>
+                <button key={c || 'all'} onClick={() => setCourse(c)} style={{ fontSize: 'clamp(10px,0.85vw,14px)', fontWeight: 700, padding: '5px 12px', borderRadius: 999, border: course === c ? 'none' : '1px solid #E3E8EE', background: course === c ? '#1E3A5F' : '#fff', color: course === c ? '#fff' : '#687385', cursor: 'pointer' }}>{c || 'All'}</button>
               ))}
             </div>
           )}
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', fontSize: 'clamp(9px,0.72vw,13px)', fontWeight: 600, color: '#8DA394', borderTop: '1px solid #33493B', paddingTop: '0.5vw' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', fontSize: 'clamp(9px,0.72vw,13px)', fontWeight: 600, color: '#8A94A6', borderTop: '1px solid #E3E8EE', paddingTop: '0.5vw' }}>
             {(courseInfo.courses || []).filter((c) => c && c.name).map((c) => (
               <span key={c.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <span style={{ width: 11, height: 11, borderRadius: 3, background: c.color || '#3F6B4E', display: 'inline-block' }} />
@@ -386,12 +395,12 @@ export default function CrewBoard({ pub = null, initial = null }) {
         </div>
       </div>
       {boardMessage && (
-        <div style={{ flexShrink: 0, background: '#B42318', color: '#fff', padding: '0.7vw 2vw', fontSize: 'clamp(15px,1.5vw,30px)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ flexShrink: 0, background: '#B42318', color: '#fff', padding: '0.7vw 2vw', fontSize: 'clamp(15px,1.5vw,30px)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 14 }}>
           <span>🔔</span>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{D(boardMessage)}</span>
         </div>
       )}
-      <style>{`@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(87,208,122,0.7) } 70% { box-shadow: 0 0 0 12px rgba(87,208,122,0) } 100% { box-shadow: 0 0 0 0 rgba(87,208,122,0) } }`}</style>
+      <style>{`@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,0.6) } 70% { box-shadow: 0 0 0 10px rgba(22,163,74,0) } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0) } }`}</style>
     </div>
   )
 }
