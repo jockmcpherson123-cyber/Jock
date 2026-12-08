@@ -7156,6 +7156,37 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   const didEditRef = useRef(false)
   const reload = async () => { didEditRef.current = true; try { setTasks(await db.fetchCrewTasks(date, date)) } catch (e) { console.error(e) } }
 
+  // §6 Undo/redo — snapshots of this day's board for the session (up to 30).
+  // Every real change records the previous state; undo/redo rewrites the day to
+  // a snapshot. No per-handler wiring needed — it watches `tasks`.
+  const [undoStack, setUndoStack] = useState([])
+  const [redoStack, setRedoStack] = useState([])
+  const prevTasksRef = useRef(tasks)
+  const skipHistRef = useRef(false)
+  useEffect(() => {
+    const prev = prevTasksRef.current
+    prevTasksRef.current = tasks
+    if (skipHistRef.current) { skipHistRef.current = false; return }
+    if (prev !== tasks && prev.length && prev[0].date === date) { setUndoStack((s) => [...s.slice(-29), prev]); setRedoStack([]) }
+  }, [tasks, date])
+  const snapRows = (arr) => arr.filter((t) => t.date === date).map((t) => ({ date: t.date, job: t.job, area: t.area || '', assignee: t.assignee || '', equipment: t.equipment || '', course: t.course || '', status: t.status || 'todo', sort: t.sort ?? 0, notes: t.notes || '', groupNote: t.groupNote || '', slot: t.slot || '1' }))
+  const restoreTo = async (snap) => {
+    setBusy(true); skipHistRef.current = true
+    try {
+      await Promise.all(tasks.filter((t) => t.date === date).map((t) => db.deleteCrewTask(t.id)))
+      const rows = snapRows(snap)
+      if (rows.length) await db.addCrewTasks(rows)
+      didEditRef.current = true; await reload()
+    } catch (e) { console.error(e); reload() } finally { setBusy(false) }
+  }
+  const undo = () => { if (!undoStack.length || busy) return; const target = undoStack[undoStack.length - 1]; setRedoStack((r) => [...r.slice(-29), tasks]); setUndoStack((s) => s.slice(0, -1)); restoreTo(target) }
+  const redo = () => { if (!redoStack.length || busy) return; const target = redoStack[redoStack.length - 1]; setUndoStack((s) => [...s.slice(-29), tasks]); setRedoStack((r) => r.slice(0, -1)); restoreTo(target) }
+  useEffect(() => {
+    const onKey = (e) => { if (!manage) return; if ((e.metaKey || e.ctrlKey) && (e.key || '').toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   // Rotation history — the last ~60 days of jobs, so we can show "last did this:
   // 3 days ago" next to each name when assigning (spreads the work around).
   const [history, setHistory] = useState([])
@@ -7488,6 +7519,12 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
           <p className="font-body text-[10px] text-slate-400">{view.length} job{view.length !== 1 ? 's' : ''}{!isToday ? ' · history' : ''}</p>
         </label>
         <button onClick={() => setDate(shiftDate(date, 1))} className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100" aria-label="Next day"><ChevronRight size={16} className="text-slate-500" /></button>
+        {manage && (undoStack.length > 0 || redoStack.length > 0) && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button onClick={undo} disabled={busy || !undoStack.length} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full disabled:opacity-40" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title="Undo (Ctrl/Cmd+Z)">Undo</button>
+            <button onClick={redo} disabled={busy || !redoStack.length} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full disabled:opacity-40" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
+          </div>
+        )}
         {manage && (
           <div className="relative shrink-0">
             <button onClick={() => setCopyMenu((v) => !v)} disabled={busy} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full disabled:opacity-40" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title="Copy another day's board onto this one">Copy board…</button>
