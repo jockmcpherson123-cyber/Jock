@@ -7094,6 +7094,8 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   const [confirmAssign, setConfirmAssign] = useState(null) // { name, jk, s, others } when adding someone already on a job
   const [crewAddJob, setCrewAddJob] = useState(null) // gk whose crew list the "+" popped straight open
   const [tx, setTx] = useState({})
+  const [copyMenu, setCopyMenu] = useState(false)
+  const [copyPrompt, setCopyPrompt] = useState(null) // { src } awaiting Replace/Add/Cancel
   // Accordion: opening a job closes any other that's open, so the board stays tidy.
   const toggleJob = (jk) => { setCrewAddJob(null); setOpenJobs((p) => (p[jk] ? {} : { [jk]: true })) }
 
@@ -7163,15 +7165,31 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
     } catch (e) { console.error(e); reload() }
   }
 
-  const rowsToDate = (rows, target = date) => rows.map((t) => ({ date: target, job: t.job, area: t.area || '', assignee: t.assignee || '', equipment: t.equipment || '', course: t.course || '', status: 'todo', sort: t.sort ?? 0, notes: t.notes || '', groupNote: t.groupNote || '', slot: t.slot || '1' }))
-  // Board history: copy the day you're viewing onto today.
-  const copyToToday = async () => {
-    const today = localDateISO()
-    if (date === today || !view.length) return
-    setBusy(true)
-    try { await db.addCrewTasks(rowsToDate(view, today)); setMsg({ type: 'ok', text: `Copied ${view.length} job${view.length !== 1 ? 's' : ''} to today.` }) }
-    catch (e) { console.error(e); setMsg({ type: 'err', text: taskErrorText(e) }) }
-    finally { setBusy(false) }
+
+  // §6 Copy board: pull another day's jobs/crew/equipment onto the day in view.
+  // Skips anyone on time off today (the job still copies, unassigned) and says so.
+  const lastMondayBefore = (iso) => { const d = new Date(addDaysISO(iso, -1) + 'T00:00:00'); while (d.getDay() !== 1) d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10) }
+  const jobsInView = () => new Set(view.map((t) => `${t.slot || '1'}::${t.job || '—'}`)).size
+  const chooseCopySource = (src) => { setCopyMenu(false); if (view.length > 0) setCopyPrompt({ src }); else copyBoardFrom(src, 'add') }
+  const copyBoardFrom = async (src, mode) => {
+    setCopyPrompt(null); setBusy(true)
+    try {
+      const all = await db.fetchCrewTasks(src, src)
+      const rows = activeCourse ? all.filter((t) => t.course === activeCourse || !t.course) : all
+      if (!rows.length) { setMsg({ type: 'err', text: `Nothing on ${prettyDay(src)} to copy.` }); setBusy(false); return }
+      const skipped = []
+      const toRows = rows.map((t) => {
+        let assignee = t.assignee || ''
+        if (assignee && isOffOn(timeoff, assignee, date)) { if (!skipped.includes(assignee)) skipped.push(assignee); assignee = '' }
+        return { date, job: t.job, area: t.area || '', assignee, equipment: t.equipment || '', course: t.course || activeCourse, status: 'todo', sort: t.sort ?? 0, slot: t.slot || '1' }
+      })
+      if (mode === 'replace') await Promise.all(view.map((t) => db.deleteCrewTask(t.id)))
+      await db.addCrewTasks(toRows)
+      await reload()
+      const jobs = new Set(toRows.map((r) => `${r.slot}::${r.job}`)).size
+      setMsg({ type: 'ok', text: `Copied ${jobs} job${jobs !== 1 ? 's' : ''}.${skipped.length ? ` Skipped ${skipped.join(', ')} (time off).` : ''}` })
+    } catch (e) { console.error(e); setMsg({ type: 'err', text: taskErrorText(e) }) }
+    setBusy(false)
   }
 
   // Printable daily board (PDF via the browser's print dialog) — one block per
@@ -7398,9 +7416,35 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
           <p className="font-body text-[10px] text-slate-400">{view.length} job{view.length !== 1 ? 's' : ''}{!isToday ? ' · history' : ''}</p>
         </label>
         <button onClick={() => setDate(shiftDate(date, 1))} className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100" aria-label="Next day"><ChevronRight size={16} className="text-slate-500" /></button>
-        {!isToday && manage && view.length > 0 && <button onClick={copyToToday} disabled={busy} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full disabled:opacity-40" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title="Copy this day's board onto today">Copy to today</button>}
+        {manage && (
+          <div className="relative shrink-0">
+            <button onClick={() => setCopyMenu((v) => !v)} disabled={busy} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full disabled:opacity-40" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title="Copy another day's board onto this one">Copy board…</button>
+            {copyMenu && (
+              <>
+                <div className="fixed inset-0 z-20" onClick={() => setCopyMenu(false)} />
+                <div className="absolute z-30 right-0 top-full mt-1 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1">
+                  <button onClick={() => chooseCopySource(addDaysISO(date, -1))} className="w-full text-left px-3 py-2.5 text-sm font-body hover:bg-slate-50">Copy from yesterday</button>
+                  <button onClick={() => chooseCopySource(lastMondayBefore(date))} className="w-full text-left px-3 py-2.5 text-sm font-body hover:bg-slate-50">Copy from last Monday</button>
+                  <div className="px-3 py-2 border-t border-slate-100">
+                    <div className="text-[11px] text-slate-400 mb-1">Copy from a date</div>
+                    <input type="date" onChange={(e) => { if (e.target.value) chooseCopySource(e.target.value) }} className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm font-body" />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {!isToday && <button onClick={() => setDate(localDateISO())} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full text-white" style={{ backgroundColor: FERN }}>Today</button>}
       </div>
+
+      {copyPrompt && (
+        <div className="rounded-xl px-3 py-2.5 mb-4 font-body text-[13px] flex items-center gap-2 flex-wrap" style={{ backgroundColor: '#FEF3C7', color: '#92660D', border: '1px solid #FADF9B' }}>
+          <span className="flex-1 min-w-0">This day already has {jobsInView()} job{jobsInView() !== 1 ? 's' : ''}. Copy {prettyDay(copyPrompt.src)} on top?</span>
+          <button onClick={() => copyBoardFrom(copyPrompt.src, 'replace')} className="font-bold px-3 py-1.5 rounded-full text-white shrink-0" style={{ backgroundColor: FOREST }}>Replace</button>
+          <button onClick={() => copyBoardFrom(copyPrompt.src, 'add')} className="font-bold px-3 py-1.5 rounded-full shrink-0" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }}>Add to them</button>
+          <button onClick={() => setCopyPrompt(null)} className="font-bold px-3 py-1.5 rounded-full shrink-0 text-slate-500">Cancel</button>
+        </div>
+      )}
 
       {manage && (
         <div className="bg-white rounded-2xl border border-black/5 p-2.5 shadow-sm mb-4 flex items-center gap-2">
