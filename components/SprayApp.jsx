@@ -7401,6 +7401,14 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
     try { await Promise.all(inGroup.map((t) => db.updateCrewTask({ ...t, groupNote: text }))) } catch (e) { console.error(e); reload() }
   }
   // Individual note for one person on the job (their own `notes` line).
+  // Per-person equipment — optional; lets one crew member carry a specific
+  // machine (e.g. Greensmower #3) without changing the rest of the job.
+  const savePersonEquip = async (id, equip) => {
+    const t = tasks.find((x) => x.id === id)
+    if (!t) return
+    setTasks((prev) => prev.map((x) => (x.id === id ? { ...x, equipment: equip } : x)))
+    try { await db.updateCrewTask({ ...t, equipment: equip }) } catch (e) { console.error(e); reload() }
+  }
   const savePersonNote = async (id, text) => {
     const t = tasks.find((x) => x.id === id)
     if (!t) return
@@ -7876,25 +7884,33 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                       </div>
                       {alreadyOn.length > 0 && (
                         <div>
-                          <p className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Individual notes</p>
-                          <div className="space-y-1.5">
+                          <p className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Per‑person equipment &amp; notes <span className="font-normal normal-case tracking-normal">· optional</span></p>
+                          <datalist id={`equip-${gk}`}>{equipment.map((eq) => <option key={eq} value={eq} />)}</datalist>
+                          <div className="space-y-2">
                             {list.filter((t) => t.assignee).map((t) => (
-                              <div key={t.id} className="flex items-center gap-2">
-                                {warnFor(t) && <span title={warnFor(t)} className="shrink-0" aria-label={warnFor(t)}><AlertTriangle size={13} style={{ color: '#D97706' }} /></span>}
-                                <span className="font-body text-[12px] font-semibold text-slate-600 shrink-0 truncate" style={{ width: 92 }}>{t.assignee}</span>
-                                <input key={`${t.id}:in:${t.notes}`} defaultValue={t.notes} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (t.notes || '')) savePersonNote(t.id, v) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} placeholder={`Note for ${(t.assignee || '').split(' ')[0]}…`} className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2 text-base font-body" />
+                              <div key={t.id} className="rounded-lg p-2" style={{ backgroundColor: 'var(--surface-2)' }}>
+                                <div className="flex items-center gap-1.5 mb-1.5">
+                                  {warnFor(t) && <span title={warnFor(t)} className="shrink-0" aria-label={warnFor(t)}><AlertTriangle size={13} style={{ color: '#D97706' }} /></span>}
+                                  <span className="font-body text-[12px] font-bold truncate" style={{ color: 'var(--text)' }}>{t.assignee}</span>
+                                </div>
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                  <input list={`equip-${gk}`} key={`${t.id}:eq:${t.equipment}`} defaultValue={t.equipment} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (t.equipment || '')) savePersonEquip(t.id, v) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} placeholder="Mower / tool…" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2 text-base font-body" />
+                                  <input key={`${t.id}:in:${t.notes}`} defaultValue={t.notes} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (t.notes || '')) savePersonNote(t.id, v) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} placeholder="Holes / note…" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2 text-base font-body" />
+                                </div>
                               </div>
                             ))}
                           </div>
                         </div>
                       )}
-                      <div>
-                        <p className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Equipment</p>
-                        <div className="flex gap-2">
-                          <div className="flex-1 min-w-0"><Combobox value={jobEquipDraft[gk] || ''} onChange={(v) => setJobEquipDraft((p) => ({ ...p, [gk]: v }))} options={equipment} accent={FERN} placeholder="Add a tool…" /></div>
-                          <button type="button" onClick={() => { const v = (jobEquipDraft[gk] || '').trim(); if (v && !groupTools.includes(v)) saveJobEquip(jk, [...groupTools, v], s); setJobEquipDraft((p) => ({ ...p, [gk]: '' })) }} disabled={!(jobEquipDraft[gk] || '').trim()} className="font-body text-sm font-bold px-3.5 rounded-xl text-white disabled:opacity-40 shrink-0" style={{ backgroundColor: FERN }}>+</button>
+                      {alreadyOn.length > 0 && (
+                        <div>
+                          <p className="font-body text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">Give everyone the same tool</p>
+                          <div className="flex gap-2">
+                            <div className="flex-1 min-w-0"><Combobox value={jobEquipDraft[gk] || ''} onChange={(v) => setJobEquipDraft((p) => ({ ...p, [gk]: v }))} options={equipment} accent={FERN} placeholder="e.g. Triplex — sets it for all on this job…" /></div>
+                            <button type="button" onClick={() => { const v = (jobEquipDraft[gk] || '').trim(); if (v) list.filter((t) => t.assignee).forEach((t) => savePersonEquip(t.id, v)); setJobEquipDraft((p) => ({ ...p, [gk]: '' })) }} disabled={!(jobEquipDraft[gk] || '').trim()} className="font-body text-sm font-bold px-3.5 rounded-xl text-white disabled:opacity-40 shrink-0" style={{ backgroundColor: FERN }}>Set</button>
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   )}
                   </>)}
