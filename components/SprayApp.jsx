@@ -7567,7 +7567,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
       {hasCourses && (
         <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
           {courseNames.map((c) => (
-            <button key={c} onClick={() => setCourse(c)} className="font-body text-xs font-bold px-3.5 py-1.5 rounded-full whitespace-nowrap transition" style={activeCourse === c ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid rgba(0,0,0,0.08)' }}>{c}</button>
+            <button key={c} onClick={() => setCourse(c)} className="font-body text-xs font-bold px-3.5 py-1.5 rounded-full whitespace-nowrap transition" style={activeCourse === c ? { backgroundColor: 'var(--accent)', color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid rgba(0,0,0,0.08)' }}>{c}</button>
           ))}
         </div>
       )}
@@ -7578,7 +7578,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
         <div className="flex flex-wrap items-center gap-1.5 mb-3">
           <div className="inline-flex rounded-full p-0.5" style={{ backgroundColor: '#EEF2F0' }}>
             {[['job', 'Jobs', LayoutGrid], ['person', 'Crew', Users]].map(([k, l, Icon]) => (
-              <button key={k} onClick={() => { setGroupBy(k); setPicked(null) }} className="font-body text-[12px] font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5" style={groupBy === k ? { backgroundColor: FOREST, color: 'white' } : { color: '#64748B' }}><Icon size={13} /> {l}</button>
+              <button key={k} onClick={() => { setGroupBy(k); setPicked(null) }} className="font-body text-[12px] font-bold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5" style={groupBy === k ? { backgroundColor: 'var(--accent)', color: 'white' } : { color: '#64748B' }}><Icon size={13} /> {l}</button>
             ))}
           </div>
           {manage && (
@@ -7742,13 +7742,14 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
           const crewCount = Object.values(sGroups).reduce((n, g) => n + g.filter((t) => t.assignee).length, 0)
           return (
           <div key={s}>
-          {/* Round header — a clear "1ST JOBS" bar, like a whiteboard section */}
-          <div className="flex items-center gap-2 px-3.5 py-2 rounded-t-xl" style={{ backgroundColor: FOREST }}>
-            <span className="font-body text-[13px] font-extrabold uppercase tracking-wider text-white">{slotLabel(s)}</span>
-            <span className="font-body text-[11px] font-semibold text-white/60">· {jobCount} job{jobCount !== 1 ? 's' : ''} · {crewCount} on</span>
-            {s !== '1' && <span className="font-body text-[11px] font-bold ml-auto text-white/70">{s === '2' ? 'Afternoon' : 'Later'}</span>}
+          {/* Round header — a light "1st jobs" section row (navy/teal style) */}
+          <div className="flex items-center gap-2 px-3 py-2.5 rounded-t-xl" style={{ backgroundColor: 'var(--surface-2)', border: '1px solid var(--border)', borderBottom: 'none' }}>
+            <span className="font-body text-[11px] font-extrabold inline-flex items-center justify-center rounded-full shrink-0" style={{ width: 20, height: 20, backgroundColor: 'var(--accent)', color: '#fff' }}>{s}</span>
+            <span className="font-body text-[13px] font-bold uppercase tracking-wide" style={{ color: 'var(--text)' }}>{slotLabel(s)}</span>
+            <span className="font-body text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>· {jobCount} job{jobCount !== 1 ? 's' : ''} · {crewCount} on</span>
+            {s !== '1' && <span className="font-body text-[11px] font-bold ml-auto" style={{ color: 'var(--muted)' }}>{s === '2' ? 'Afternoon' : 'Later'}</span>}
           </div>
-          <div className="border border-t-0 rounded-b-xl bg-white" style={{ borderColor: '#E4EBE6' }}>
+          <div className="border border-t-0 rounded-b-xl bg-white" style={{ borderColor: 'var(--border)' }}>
           {sKeys.map((jk, jobIdx) => {
             const gk = `${s}::${jk}`
             const list = sGroups[jk]
@@ -7762,12 +7763,12 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
             const groupNoteVal = (list.find((t) => (t.groupNote || '').trim()) || {}).groupNote || ''
             const anyPersonNote = list.some((t) => t.assignee && (t.notes || '').trim())
             return (
-              <div key={gk} style={{ borderTop: jobIdx > 0 ? '1px solid #EDF1EE' : 'none', boxShadow: quickTarget === gk ? `inset 0 0 0 2px ${FOREST}` : 'none', borderRadius: quickTarget === gk ? 10 : 0 }}>
+              <div key={gk} style={{ borderTop: jobIdx > 0 ? '1px solid var(--border-soft)' : 'none', boxShadow: quickTarget === gk ? `inset 0 0 0 2px var(--accent)` : 'none', borderRadius: quickTarget === gk ? 10 : 0 }}>
                 {/* Job drop-down header — tap to open the box and edit it */}
-                <div className="flex items-start gap-2 pl-2 pr-1 py-2" style={{ backgroundColor: open ? '#EAF2EC' : '#F6FAF7' }}
+                <div className="flex items-start gap-2 pl-2 pr-1 py-2" style={{ backgroundColor: open ? 'var(--active)' : 'var(--surface)' }}
                   onDragOver={(e) => { if (manage && e.dataTransfer.types.includes('person')) e.preventDefault() }}
                   onDrop={(e) => { if (!manage) return; const nm = e.dataTransfer.getData('person'); if (nm) { e.preventDefault(); addPersonToJob(jk, nm, s) } }}>
-                  <span className="shrink-0 mt-0.5 inline-flex items-center justify-center font-body text-[11px] font-extrabold rounded" style={{ width: 20, height: 20, backgroundColor: '#E4EEE7', color: FOREST }}>{jobIdx + 1}</span>
+                  <span className="shrink-0 mt-0.5 inline-flex items-center justify-center font-body text-[11px] font-extrabold rounded" style={{ width: 20, height: 20, backgroundColor: 'var(--active)', color: 'var(--accent)' }}>{jobIdx + 1}</span>
                   {renaming === gk ? (
                     <div className="flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
                       <SearchSelect value={jk} options={jobTypes.map((j) => ({ value: j, label: j }))} onPick={(v) => renameJobGroup(jk, s, v)} placeholder="Change job…" sort={false} />
@@ -7784,7 +7785,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                   {groupWarn(list) && renaming !== gk && <span title={groupWarn(list)} className="shrink-0 mt-1.5" aria-label={groupWarn(list)}><AlertTriangle size={15} style={{ color: '#D97706' }} /></span>}
                   {manage && renaming === gk && <button onClick={() => setRenaming(null)} className="w-9 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-400" aria-label="Cancel change"><X size={16} /></button>}
                   {manage && renaming !== gk && <button onClick={() => setRenaming(gk)} className="w-9 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-300 hover:text-slate-600 transition" aria-label="Change job" title="Change this job (keeps the crew)"><Pencil size={15} /></button>}
-                  {manage && renaming !== gk && <button onClick={() => { setQuickTarget((cur) => (cur === gk ? null : gk)); setIdleOpen(true) }} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition" style={quickTarget === gk ? { backgroundColor: FOREST, color: 'white' } : { color: '#64748B' }} aria-label="Quick assign — tap people from the Not-assigned list" title="Quick assign — then tap people in Not assigned to add them here"><Target size={17} /></button>}
+                  {manage && renaming !== gk && <button onClick={() => { setQuickTarget((cur) => (cur === gk ? null : gk)); setIdleOpen(true) }} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition" style={quickTarget === gk ? { backgroundColor: 'var(--accent)', color: 'white' } : { color: '#64748B' }} aria-label="Quick assign — tap people from the Not-assigned list" title="Quick assign — then tap people in Not assigned to add them here"><Target size={17} /></button>}
                   {manage && renaming !== gk && <button onClick={() => { setOpenJobs({ [gk]: true }); setCrewAddJob(gk) }} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition" style={{ color: FERN }} aria-label="Add crew to this job"><UserPlus size={18} /></button>}
                   {manage && <button onClick={() => removeJobGroup(jk, s)} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-slate-300 hover:text-red-500 transition" aria-label="Remove job"><Trash2 size={16} /></button>}
                   <button onClick={() => toggleJob(gk)} className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" aria-label={open ? 'Collapse' : 'Expand'}><ChevronRight size={18} className="text-slate-400 transition-transform" style={{ transform: open ? 'rotate(90deg)' : 'none' }} /></button>
