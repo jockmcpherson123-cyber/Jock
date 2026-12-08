@@ -12,7 +12,8 @@ export default function MowFlat({ step, size = 72 }) {
   const a = step && (step.a ?? step.hour ?? step.from ?? null)
   const angle = a != null ? (Number(a) % 6) * 30 : 0
   const small = size < 96
-  const nums = small ? [12, 3, 6, 9] : [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  // Every hour marker on the face, so the cut line's endpoints are easy to read.
+  const nums = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
   const R = 43 // number ring radius
   const stripes = []
   for (let i = 0; i < 12; i++) {
@@ -37,7 +38,7 @@ export default function MowFlat({ step, size = 72 }) {
           const t = (n % 12) * 30 * Math.PI / 180
           const x = 50 + R * Math.sin(t)
           const y = 50 - R * Math.cos(t)
-          return <text key={n} x={x} y={y} fill="#1A1F36" fontFamily="Inter, system-ui, sans-serif" fontWeight="700" fontSize={small ? 11 : 9} textAnchor="middle" dominantBaseline="central">{n}</text>
+          return <text key={n} x={x} y={y} fill="#1A1F36" fontFamily="Inter, system-ui, sans-serif" fontWeight="700" fontSize={small ? 8.5 : 9} textAnchor="middle" dominantBaseline="central">{n}</text>
         })}
       </svg>
     </span>

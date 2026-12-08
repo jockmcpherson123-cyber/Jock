@@ -366,7 +366,7 @@ export default function CrewBoard({ pub = null, initial = null }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5vw' }}>
                 {mowAreas.map((m) => (
                   <div key={m.surface} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <MowFlat step={m.step} size={62} />
+                    <MowFlat step={m.step} size={72} />
                     <div><div style={{ fontSize: 'clamp(11px,0.95vw,16px)', color: '#687385' }}>{cap(m.surface)}</div><div style={{ fontSize: 'clamp(15px,1.3vw,24px)', fontWeight: 800, color: '#1A1F36' }}>{stepLabel(m.step)}</div></div>
                   </div>
                 ))}
