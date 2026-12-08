@@ -7118,6 +7118,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   const [copyMenu, setCopyMenu] = useState(false)
   const [copyPrompt, setCopyPrompt] = useState(null) // { src } awaiting Replace/Add/Cancel
   const [renaming, setRenaming] = useState(null) // gk of the job whose name is being changed
+  const [borrow, setBorrow] = useState(false) // §4b: temporarily show the other course's crew in the pickers
   // Accordion: opening a job closes any other that's open, so the board stays tidy.
   const toggleJob = (jk) => { setCrewAddJob(null); setOpenJobs((p) => (p[jk] ? {} : { [jk]: true })) }
 
@@ -7126,6 +7127,16 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   // Just the real courses (no "All") — and it stays data-driven, so adding a
   // course in Settings makes a new tab appear here on the next load.
   const activeCourse = hasCourses ? (courseNames.includes(course) ? course : courseNames[0]) : ''
+
+  // §4b Blue/Gold crews. Pickers show only this course's home crew unless
+  // "Borrow" is on, which adds the other course's crew (tagged). Borrow is off
+  // every time the board opens or the course changes, and isn't saved.
+  useEffect(() => { setBorrow(false) }, [activeCourse, date])
+  const otherCourse = activeCourse ? courseNames.find((c) => c && c !== activeCourse) : ''
+  const isHomeCrew = (n) => !activeCourse || !crew[n]?.course || crew[n].course === activeCourse
+  const isBorrowedCrew = (n) => !!(activeCourse && crew[n]?.course && crew[n].course !== activeCourse)
+  const pickable = (n) => isHomeCrew(n) || (borrow && isBorrowedCrew(n))
+  const courseColorFor = (n) => { const cn = crew[n]?.course || activeCourse; return (courses.find((x) => x.name === cn) || {}).color || '#94A3B8' }
 
   useEffect(() => {
     let cancelled = false
@@ -7411,9 +7422,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   const groupWarn = (arr) => { for (const t of arr) { const w = warnFor(t); if (w) return w } return '' }
   // Staff for the assignee picker: everyone's available on both courses, but the
   // selected course's home crew is listed first. (People off today are left out.)
-  const orderedOps = activeCourse
-    ? [...operators].sort((a, b) => (((crew[a]?.course === activeCourse) ? 0 : 1) - ((crew[b]?.course === activeCourse) ? 0 : 1)) || operators.indexOf(a) - operators.indexOf(b))
-    : operators
+  const orderedOps = [...operators].filter(pickable).sort((a, b) => (isBorrowedCrew(a) ? 1 : 0) - (isBorrowedCrew(b) ? 1 : 0) || operators.indexOf(a) - operators.indexOf(b))
   const isToday = date === localDateISO()
   // { name: "⚠" } for people missing a required card for a job (picker hint).
   const cardMeta = (job) => {
@@ -7465,7 +7474,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
   // People on the roster with nothing today — scoped to the selected course's
   // home crew when a course is active, so the list stays relevant. People with
   // time off are kept out of this list and shown separately as "Off today".
-  const idleNames = roster.filter((n) => !byPerson[n] && !offSet.has(n) && (!activeCourse || !crew[n]?.course || crew[n].course === activeCourse)).sort((a, b) => a.localeCompare(b))
+  const idleNames = roster.filter((n) => !byPerson[n] && !offSet.has(n) && pickable(n)).sort((a, b) => (isBorrowedCrew(a) ? 1 : 0) - (isBorrowedCrew(b) ? 1 : 0) || a.localeCompare(b))
   const offNames = roster.filter((n) => offSet.has(n) && !byPerson[n]).sort((a, b) => a.localeCompare(b))
 
   return (
@@ -7536,6 +7545,12 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
           </div>
           {manage && (
             <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+              {hasCourses && otherCourse && (
+                <button onClick={() => setBorrow((v) => !v)} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5" style={borrow ? { backgroundColor: '#FBF3DD', color: '#8A5A12', border: '1px solid #EBD9A8' } : { backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title={borrow ? `Showing ${otherCourse} crew too` : `Also show ${otherCourse} crew in the pickers`}>
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: (courses.find((c) => c.name === otherCourse) || {}).color || '#94A3B8' }} />
+                  {borrow ? `Showing ${otherCourse} crew` : `Borrow from ${otherCourse}`}
+                </button>
+              )}
               <button onClick={printBoard} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5" style={{ backgroundColor: 'white', color: FOREST, border: `1px solid ${HAIR}` }} title="Print the day's board (one block per person) — or save as PDF"><Printer size={12} /> PDF</button>
             </div>
           )}
@@ -7643,7 +7658,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                     return (
                       <button key={n} onDragOver={(e) => { if (manage) e.preventDefault() }} onDrop={(e) => { if (!manage) return; e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || picked; if (id) assignTaskTo(id, n) }} onClick={() => { if (manage && picked) assignTaskTo(picked, n) }}
                         disabled={!isDrop} className="font-body text-[12px] font-semibold px-2.5 py-1.5 rounded-full transition" style={isDrop ? { backgroundColor: '#EAF2EC', color: FOREST, border: `1px dashed ${FERN}`, cursor: 'pointer' } : { backgroundColor: '#F6F7F6', color: '#64748B' }}>
-                        <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: personColor(crew, n) }} />{n}</span>
+                        <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: courseColorFor(n) }} />{n}{isBorrowedCrew(n) && <span className="text-[9px] font-bold px-1 py-0.5 rounded" style={{ backgroundColor: '#FBF3DD', color: '#8A5A12' }}>{crew[n].course}</span>}</span>
                       </button>
                     )
                   })}
@@ -7768,7 +7783,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                         {list.filter((t) => t.assignee).map((t) => (
                           <div key={t.id} className="flex items-center gap-2">
                             {warnFor(t) && <span title={warnFor(t)} className="shrink-0" aria-label={warnFor(t)}><AlertTriangle size={13} style={{ color: '#D97706' }} /></span>}
-                            <span className="font-body text-[12px] font-semibold text-slate-600 shrink-0 truncate" style={{ width: 92 }}>{t.assignee}</span>
+                            <span className="font-body text-[12px] font-semibold text-slate-600 shrink-0 truncate flex items-center gap-1" style={{ width: 92 }}><span className="truncate">{t.assignee}</span>{isBorrowedCrew(t.assignee) && <span className="shrink-0 font-bold text-[8px] px-1 py-0.5 rounded" style={{ backgroundColor: '#FBF3DD', color: '#8A5A12' }}>{crew[t.assignee].course}</span>}</span>
                             <input key={`${t.id}:in:${t.notes}`} defaultValue={t.notes} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (t.notes || '')) savePersonNote(t.id, v) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} placeholder={`Note for ${(t.assignee || '').split(' ')[0]}…`} className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2 text-base font-body" />
                           </div>
                         ))}
@@ -7827,9 +7842,9 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
                       const lang = crew[t.assignee]?.lang
                       return (
                         <div key={t.id} className="flex items-center gap-2.5 py-1.5" style={{ borderTop: pi > 0 ? '1px solid #F1F4F2' : 'none' }}>
-                          <span className="shrink-0 self-stretch rounded-full" style={{ width: 3, backgroundColor: FERN }} />
+                          <span className="shrink-0 self-stretch rounded-full" style={{ width: 3, backgroundColor: t.assignee ? courseColorFor(t.assignee) : FERN }} />
                           <div className="min-w-0 flex-1">
-                            <p className="font-body text-[13px] font-semibold text-slate-800 truncate">{t.assignee || 'Unassigned'}</p>
+                            <p className="font-body text-[13px] font-semibold text-slate-800 truncate">{t.assignee || 'Unassigned'}{isBorrowedCrew(t.assignee) && <span className="ml-1.5 align-middle font-bold text-[9px] px-1.5 py-0.5 rounded" style={{ backgroundColor: '#FBF3DD', color: '#8A5A12' }}>{crew[t.assignee].course}</span>}</p>
                             {t.notes && <p className="font-body text-[12px] font-semibold mt-0.5" style={{ color: FERN }}>{t.notes}</p>}
                             {tools.length > 0 && (
                               <div className="flex flex-wrap gap-1 mt-0.5 items-center">

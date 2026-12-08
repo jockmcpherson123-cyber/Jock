@@ -75,6 +75,8 @@ export default function CrewBoard({ pub = null, initial = null }) {
   // cached, otherwise fall back to the built-in Spanish dictionary so it still
   // flips without an AI key.
   const D = (x) => (lang === 'es' ? (txGet(tx, 'es', x) || toEs(x)) : x)
+  // §4b: a person borrowed from the other course gets their home-course tag.
+  const borrowTag = (nm) => { const hc = crew[nm] && crew[nm].course; return (course && hc && hc !== course) ? hc : '' }
   const dateRef = useRef(date)
   useEffect(() => { dateRef.current = date }, [date])
 
@@ -321,6 +323,7 @@ export default function CrewBoard({ pub = null, initial = null }) {
                     <div key={name} style={{ background: '#FBFAF6', borderRadius: 14, overflow: 'hidden', boxShadow: '0 2px 10px rgba(0,0,0,0.28)', borderLeft: `8px solid ${color}` }}>
                       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '0.55vw 0.8vw', background: '#E6EDE4', borderBottom: '1px solid #D3DCD2' }}>
                         <span style={{ fontSize: 'clamp(16px,1.5vw,28px)', fontWeight: 800, color: '#1A2A1F' }}>{name}</span>
+                        {borrowTag(name) && <span style={{ fontSize: 'clamp(10px,0.9vw,16px)', fontWeight: 700, color: '#8A5A12' }}>· {borrowTag(name)}</span>}
                         <span style={{ fontSize: 'clamp(11px,1vw,17px)', fontWeight: 700, color: '#8A9A8E', marginLeft: 'auto' }}>{list.length} {jobsWord}</span>
                       </div>
                       <div>
@@ -422,6 +425,7 @@ export default function CrewBoard({ pub = null, initial = null }) {
                         <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.4vw 0.7vw', borderLeft: `5px solid ${FERN}`, borderBottom: '1px solid #EFEEE6' }}>
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <span style={{ fontSize: 'clamp(13px,1.2vw,22px)', fontWeight: 600, color: '#23241E' }}>{t.assignee || T('Unassigned')}</span>
+                            {borrowTag(t.assignee) && <span style={{ fontSize: 'clamp(10px,0.9vw,16px)', fontWeight: 700, color: '#8A5A12' }}>{'  ·  ' + borrowTag(t.assignee)}</span>}
                             {detail && <span style={{ fontSize: 'clamp(11px,1vw,18px)', color: '#7C8A80' }}>{'  ·  ' + detail}</span>}
                             {noteText && <span style={{ fontSize: 'clamp(11px,1vw,18px)', color: FERN, fontWeight: 600 }}>{'  ·  ' + noteText}</span>}
                           </div>
