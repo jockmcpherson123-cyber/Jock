@@ -257,10 +257,10 @@ export default function CrewBoard({ pub = null, initial = null }) {
 
   // §7 right-panel mow clocks: one per surface that has a direction today.
   const mowAreas = []
-  { const seen = new Set(); slotsPresent.forEach((sk) => Object.keys(bySlot[sk]).forEach((jk) => { const cn = bySlot[sk][jk][0]?.course || course || ''; const dir = directionForJob(courseInfo, cn, jk, date); if (dir && dir.surface && !seen.has(dir.surface)) { seen.add(dir.surface); mowAreas.push({ surface: dir.surface, step: dir.step }) } })) }
+  { const seen = new Set(); slotsPresent.forEach((sk) => Object.keys(bySlot[sk]).forEach((jk) => { const cn = bySlot[sk][jk][0]?.course || course || ''; const dir = directionForJob(courseInfo, cn, jk, date); const label = dir && dir.surface && (dir.surface.label || dir.surface.key); if (dir && label && !seen.has(label)) { seen.add(label); mowAreas.push({ surface: label, step: dir.step }) } })) }
   const ZONE = { '1': '1st jobs', '2': '2nd jobs', '3': '3rd jobs', '4': '4th jobs' }
   const TIMEL = { '1': 'Morning', '2': 'Afternoon', '3': 'Later', '4': 'Later' }
-  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
+  const cap = (s) => { const t = s == null ? '' : String(s); return t ? t.charAt(0).toUpperCase() + t.slice(1) : t }
 
   return (
     <div style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: '#1B2A21', color: '#EEF3EE', fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}>
