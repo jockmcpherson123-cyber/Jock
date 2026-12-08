@@ -77,6 +77,8 @@ export default function CrewBoard({ pub = null, initial = null }) {
   const D = (x) => (lang === 'es' ? (txGet(tx, 'es', x) || toEs(x)) : x)
   // §4b: a person borrowed from the other course gets their home-course tag.
   const borrowTag = (nm) => { const hc = crew[nm] && crew[nm].course; return (course && hc && hc !== course) ? hc : '' }
+  // Each name's left edge is their home-course colour (blue crew / gold borrowed).
+  const crewEdge = (nm) => { const cn = crew[nm] && crew[nm].course; const c = (courseInfo.courses || []).find((x) => x && x.name === cn); return (c && c.color) || '#3F6B4E' }
   const dateRef = useRef(date)
   useEffect(() => { dateRef.current = date }, [date])
 
@@ -308,9 +310,9 @@ export default function CrewBoard({ pub = null, initial = null }) {
                                 {esNote && <div style={{ fontSize: 'clamp(10px,0.85vw,15px)', color: '#4F7A5E', fontStyle: 'italic' }}>{esNote}</div>}
                               </div>
                             )}
-                            <div style={{ display: 'grid', gridTemplateColumns: list.length > 1 ? '1fr 1fr' : '1fr', borderLeft: '4px solid #3F6B4E' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: list.length > 1 ? '1fr 1fr' : '1fr' }}>
                               {list.map((t, i) => (
-                                <div key={t.id} style={{ padding: '0.28vw 0.6vw', borderBottom: '1px solid #ECE8DF', borderRight: (list.length > 1 && i % 2 === 0) ? '1px solid #ECE8DF' : 'none', display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
+                                <div key={t.id} style={{ padding: '0.28vw 0.6vw 0.28vw 0.5vw', borderLeft: '4px solid ' + crewEdge(t.assignee), borderBottom: '1px solid #ECE8DF', borderRight: (list.length > 1 && i % 2 === 0) ? '1px solid #ECE8DF' : 'none', display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
                                   <span style={{ fontSize: 'clamp(12px,1.1vw,20px)', fontWeight: 600, color: '#1E2A22', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.assignee || T('Unassigned')}</span>
                                   {t.notes && <span style={{ fontSize: 'clamp(11px,0.95vw,17px)', fontWeight: 600, color: '#3F7A55', whiteSpace: 'nowrap' }}>{t.notes}</span>}
                                   {borrowTag(t.assignee) && <span style={{ fontSize: 'clamp(10px,0.85vw,15px)', fontWeight: 700, color: '#8A5A12' }}>· {borrowTag(t.assignee)}</span>}
@@ -372,6 +374,15 @@ export default function CrewBoard({ pub = null, initial = null }) {
               ))}
             </div>
           )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', fontSize: 'clamp(9px,0.72vw,13px)', fontWeight: 600, color: '#8DA394', borderTop: '1px solid #33493B', paddingTop: '0.5vw' }}>
+            {(courseInfo.courses || []).map((c) => (
+              <span key={c.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ width: 11, height: 11, borderRadius: 3, background: c.color || '#3F6B4E', display: 'inline-block' }} />
+                {c.name}{course && c.name !== course ? ' (borrowed)' : ''}
+              </span>
+            ))}
+            <span style={{ opacity: 0.8 }}>· Left edge = home course</span>
+          </div>
         </div>
       </div>
       {boardMessage && (
