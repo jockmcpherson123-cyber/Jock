@@ -6652,10 +6652,11 @@ function PeoplePicker({ options = [], selected = [], onToggle, placeholder, max 
 
 // Inline "add a job" slot that lives right in the board (taskTracker-style):
 // type or pick a job, it commits and clears so the next blank line is ready.
-function AddJobRow({ options = [], onAdd, placeholder = 'Add a job…', max = 100 }) {
+function AddJobRow({ options = [], groups = {}, recent = [], onAdd, placeholder = 'Add a job…', max = 100 }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const wrapRef = useRef(null)
+  const inputRef = useRef(null)
   useEffect(() => {
     const onDoc = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
     document.addEventListener('mousedown', onDoc)
@@ -6664,21 +6665,41 @@ function AddJobRow({ options = [], onAdd, placeholder = 'Add a job…', max = 10
   const query = q.trim().toLowerCase()
   const matches = options.filter((o) => o && String(o).toLowerCase().includes(query)).slice(0, max)
   const exact = options.some((o) => String(o).toLowerCase() === query)
-  const commit = (v) => { const name = (v || '').trim(); if (!name) return; onAdd(name); setQ(''); setOpen(false) }
+  // Pick a job, then keep the box open and focused so a whole slot fills in one go.
+  const commit = (v) => { const name = (v || '').trim(); if (!name) return; onAdd(name); setQ(''); setOpen(true); setTimeout(() => inputRef.current?.focus(), 0) }
+
+  // Empty query → "Recently used" first, then the rest grouped by crew group.
+  const recentClean = recent.filter((r) => options.includes(r)).slice(0, 8)
+  const grouped = []
+  if (!query) {
+    const seen = new Set(recentClean)
+    const byGroup = {}
+    options.forEach((o) => { if (seen.has(o)) return; const g = groups[o] || 'Other'; (byGroup[g] = byGroup[g] || []).push(o) })
+    const order = [...WB_GROUP_ORDER, 'Other']
+    order.forEach((g) => { if (byGroup[g] && byGroup[g].length) grouped.push([g, byGroup[g]]) })
+    Object.keys(byGroup).forEach((g) => { if (!order.includes(g)) grouped.push([g, byGroup[g]]) })
+  }
+  const Head = ({ children }) => <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">{children}</div>
+  const Item = (o) => <button key={o} type="button" onMouseDown={(e) => { e.preventDefault(); commit(o) }} className="w-full text-left px-3 py-2.5 text-base font-body hover:bg-slate-50">{o}</button>
   return (
     <div ref={wrapRef} className="relative flex items-center gap-2 px-2 py-1.5" style={{ borderTop: '1px dashed #E1E8E3' }}>
       <span className="shrink-0 inline-flex items-center justify-center rounded" style={{ width: 20, height: 20, backgroundColor: '#EAF2EC', color: FERN }}><Plus size={13} /></span>
-      <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)}
+      <input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(q) } else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); e.currentTarget.blur() } }}
         placeholder={placeholder} className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2.5 text-base font-body bg-white" />
-      {open && (matches.length > 0 || (query && !exact)) && (
-        <div className="absolute z-30 left-8 right-2 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-56 overflow-y-auto overscroll-contain">
-          {matches.map((o) => (
-            <button key={o} type="button" onMouseDown={(e) => { e.preventDefault(); commit(o) }} className="w-full text-left px-3 py-3 text-base font-body hover:bg-slate-50">{o}</button>
-          ))}
-          {query && !exact && (
-            <button type="button" onMouseDown={(e) => { e.preventDefault(); commit(q) }} className="w-full text-left px-3 py-3 text-base font-body font-semibold hover:bg-slate-50" style={{ color: FERN }}>Use “{q.trim()}”</button>
+      {open && (
+        <div className="absolute z-30 left-8 right-2 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-72 overflow-y-auto overscroll-contain">
+          {query ? (
+            <>
+              {matches.map(Item)}
+              {query && !exact && <button type="button" onMouseDown={(e) => { e.preventDefault(); commit(q) }} className="w-full text-left px-3 py-2.5 text-base font-body font-semibold hover:bg-slate-50" style={{ color: FERN }}>Use “{q.trim()}”</button>}
+            </>
+          ) : (
+            <>
+              {recentClean.length > 0 && <><Head>Recently used</Head>{recentClean.map(Item)}</>}
+              {grouped.map(([g, list]) => <div key={g}><Head>{g}</Head>{list.map(Item)}</div>)}
+            </>
           )}
         </div>
       )}
@@ -7130,6 +7151,14 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
     ;(async () => { try { const h = await db.fetchCrewTasks(shiftDate(date, -60), shiftDate(date, -1)); if (!cancelled) setHistory(h) } catch (e) { console.error(e) } })()
     return () => { cancelled = true }
   }, [date])
+  // Jobs run in the last 7 days on this course, newest first — the "Recently
+  // used" list at the top of the Add-a-job picker.
+  const recentJobsForAdd = useMemo(() => {
+    const cut = addDaysISO(date, -7)
+    const seen = new Map()
+    history.forEach((t) => { if (!t.job || t.date < cut) return; if (activeCourse && t.course && t.course !== activeCourse) return; const prev = seen.get(t.job); if (!prev || t.date > prev) seen.set(t.job, t.date) })
+    return [...seen.entries()].sort((a, b) => (a[1] < b[1] ? 1 : -1)).map(([j]) => j)
+  }, [history, date, activeCourse])
   const lastDidByJob = useMemo(() => {
     const m = {}
     history.forEach((t) => { if (!t.assignee || !t.job) return; const j = (m[t.job] ||= {}); if (!j[t.assignee] || t.date > j[t.assignee]) j[t.assignee] = t.date })
@@ -7774,7 +7803,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
               </div>
             )
           })}
-          {manage && <AddJobRow options={jobTypes} onAdd={(name) => quickAddJob(name, s)} placeholder={`Add a job to ${slotLabel(s).toLowerCase()}…`} />}
+          {manage && <AddJobRow options={jobTypes} groups={jobGroups} recent={recentJobsForAdd} onAdd={(name) => quickAddJob(name, s)} placeholder={`Add a job to ${slotLabel(s).toLowerCase()}…`} />}
           </div>
           </div>
           )
