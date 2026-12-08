@@ -375,7 +375,7 @@ export default function CrewBoard({ pub = null, initial = null }) {
             </div>
           )}
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', fontSize: 'clamp(9px,0.72vw,13px)', fontWeight: 600, color: '#8DA394', borderTop: '1px solid #33493B', paddingTop: '0.5vw' }}>
-            {(courseInfo.courses || []).map((c) => (
+            {(courseInfo.courses || []).filter((c) => c && c.name).map((c) => (
               <span key={c.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <span style={{ width: 11, height: 11, borderRadius: 3, background: c.color || '#3F6B4E', display: 'inline-block' }} />
                 {c.name}{course && c.name !== course ? ' (borrowed)' : ''}
