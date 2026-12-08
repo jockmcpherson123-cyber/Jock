@@ -6923,7 +6923,14 @@ function WhiteboardModule({ user, nav, hideChrome }) {
           {section === 'calendar' && manage && <WhiteboardCalendar roster={roster} crew={crew} courses={courses} timeoff={courseInfo.timeoff || []} onSave={(list) => saveCourse({ timeoff: list })} />}
           {section === 'training' && manage && <WhiteboardTraining roster={roster} crew={crew} training={courseInfo.training || {}} jobCards={courseInfo.jobCards || {}} jobTypes={jobTypes} onSave={(next) => saveCourse({ training: next })} />}
           {section === 'insights' && <WhiteboardInsights courses={courses} jobGroups={courseInfo.jobGroups || {}} />}
-          {section === 'crew' && <WhiteboardCrew roster={roster} operators={operators} crewMembers={crewMembers} courses={courses} crew={crew} manage={manage} onSaveCrew={(next) => saveCourse({ crew: next })} onSaveMembers={(list) => saveCourse({ crewMembers: list })} onImport={(crewPatch, newNames) => saveCourse({ crew: crewPatch, crewMembers: [...new Set([...crewMembers, ...newNames])] })} />}
+          {section === 'crew' && <WhiteboardCrew roster={roster} operators={operators} crewMembers={crewMembers} courses={courses} crew={crew} manage={manage} onSaveCrew={(next) => saveCourse({ crew: next })} onSaveMembers={(list) => saveCourse({ crewMembers: list })} onImport={(crewPatch, newNames) => saveCourse({ crew: crewPatch, crewMembers: [...new Set([...crewMembers, ...newNames])] })} onDeletePerson={async (nm) => {
+            const nextCrew = { ...crew }; delete nextCrew[nm]
+            const nextMembers = crewMembers.filter((x) => x !== nm)
+            const nextOps = operators.filter((x) => x !== nm)
+            const nextCI = { ...courseInfo, crew: nextCrew, crewMembers: nextMembers }
+            setSettings((s) => ({ ...s, operators: nextOps, courseInfo: nextCI }))
+            try { await db.saveSettings({ operators: nextOps, courseInfo: nextCI }) } catch (e) { console.error(e) }
+          }} />}
           {section === 'equipment' && <WhiteboardListSection title="Equipment" hint="The mowers, rollers, blowers and carts your crew runs. These become quick-pick chips when you add a job." items={equipment} manage={manage} accent={FERN} onSave={(list) => saveCourse({ equipment: list })} importFields={['name', 'type']} importHint="One piece of equipment per line. Optional second column for a type, e.g.  Toro 3550, Greens mower" onImport={(rows) => saveCourse({ equipment: [...new Set([...(equipment || []), ...rows.map((r) => r.name).filter(Boolean)])] })} />}
           {section === 'jobtypes' && <WhiteboardListSection title="Job Types" hint="The everyday jobs that show as one-tap chips on the Workboard. Add the ones your crew runs each morning. A group colors and sorts the job; cards and PPE flag safety needs." items={jobTypes} manage={manage} accent={FOREST} onSave={(list) => saveCourse({ jobTypes: list })} groups={courseInfo.jobGroups || {}} onSetGroup={(job, g) => { const next = { ...(courseInfo.jobGroups || {}) }; if (g) next[job] = g; else delete next[job]; saveCourse({ jobGroups: next }) }} jobCards={courseInfo.jobCards || {}} onSetCards={(job, list) => { const next = { ...(courseInfo.jobCards || {}) }; if (list.length) next[job] = list; else delete next[job]; saveCourse({ jobCards: next }) }} jobPpe={courseInfo.jobPpe || {}} onSetPpe={(job, list) => { const next = { ...(courseInfo.jobPpe || {}) }; if (list.length) next[job] = list; else delete next[job]; saveCourse({ jobPpe: next }) }} />}
         </div>
@@ -7988,7 +7995,7 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
 // Crew section — the board's own roster. Add anyone on the grounds crew here
 // (Spray Ops names come in automatically), and give each a home course (so they
 // sort first on that course's board) and their native language (for translation).
-function WhiteboardCrew({ roster = [], operators = [], crewMembers = [], courses = [], crew = {}, manage, onSaveCrew, onSaveMembers, onImport }) {
+function WhiteboardCrew({ roster = [], operators = [], crewMembers = [], courses = [], crew = {}, manage, onSaveCrew, onSaveMembers, onImport, onDeletePerson }) {
   const [name, setName] = useState('')
   const [importOpen, setImportOpen] = useState(false)
   const [csv, setCsv] = useState('')
@@ -8087,7 +8094,7 @@ function WhiteboardCrew({ roster = [], operators = [], crewMembers = [], courses
                   <span className="font-body text-[10px] px-2 py-0.5 rounded-full" style={{ backgroundColor: '#F1F5F3', color: '#57756A' }}>{langLabel(c.lang || 'en')}</span>
                 </div>
               )}
-              {manage && isOwn && <button type="button" onClick={() => removeMember(person)} className="text-slate-300 hover:text-red-500 transition shrink-0" aria-label="Remove"><Trash2 size={15} /></button>}
+              {manage && <button type="button" onClick={() => { if (typeof window !== 'undefined' && !window.confirm(`Remove ${person} from the crew?${operators.includes(person) ? '\n\nThey are also a Spray Ops applicator and will be removed from there too.' : ''}`)) return; if (onDeletePerson) onDeletePerson(person); else removeMember(person) }} className="w-9 h-9 flex items-center justify-center rounded-full text-slate-300 hover:text-red-500 active:bg-slate-100 transition shrink-0" aria-label={`Remove ${person}`} title="Remove this person"><Trash2 size={17} /></button>}
             </div>
             {manage && (
               <div className="flex flex-wrap items-center gap-2 mt-2.5 pl-11">
