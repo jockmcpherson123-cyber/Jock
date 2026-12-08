@@ -7727,7 +7727,9 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
             return (
               <div key={gk} style={{ borderTop: jobIdx > 0 ? '1px solid #EDF1EE' : 'none', boxShadow: quickTarget === gk ? `inset 0 0 0 2px ${FOREST}` : 'none', borderRadius: quickTarget === gk ? 10 : 0 }}>
                 {/* Job drop-down header — tap to open the box and edit it */}
-                <div className="flex items-start gap-2 pl-2 pr-1 py-2" style={{ backgroundColor: open ? '#EAF2EC' : '#F6FAF7' }}>
+                <div className="flex items-start gap-2 pl-2 pr-1 py-2" style={{ backgroundColor: open ? '#EAF2EC' : '#F6FAF7' }}
+                  onDragOver={(e) => { if (manage && e.dataTransfer.types.includes('person')) e.preventDefault() }}
+                  onDrop={(e) => { if (!manage) return; const nm = e.dataTransfer.getData('person'); if (nm) { e.preventDefault(); addPersonToJob(jk, nm, s) } }}>
                   <span className="shrink-0 mt-0.5 inline-flex items-center justify-center font-body text-[11px] font-extrabold rounded" style={{ width: 20, height: 20, backgroundColor: '#E4EEE7', color: FOREST }}>{jobIdx + 1}</span>
                   {renaming === gk ? (
                     <div className="flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
