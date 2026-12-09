@@ -13,7 +13,7 @@ import {
   Clock, AlertTriangle, Camera, Printer, Upload, Link2, Search, X, Pencil,
   UserCheck, ChevronUp, ChevronDown, Copy, Tv, Download, Image as ImageIcon,
   Bell, Send, Phone, LayoutDashboard, ArrowRight, Menu, Moon, Sun,
-  GripVertical, CheckSquare, Square, Table as TableIcon,
+  GripVertical, CheckSquare, Square, Table as TableIcon, Handshake,
 } from 'lucide-react'
 import { DndContext, closestCorners, PointerSensor, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -283,6 +283,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
     ['setup', 'Setup', Trophy],
     ['roster', 'Roster', Users],
     ['signups', 'Sign-ups', TableIcon],
+    ['vendors', 'Vendors', Handshake],
     ['checkin', 'Check-In', UserCheck],
     ['jobs', 'Job Board', ClipboardList],
     ['updates', 'Updates', Bell],
@@ -358,6 +359,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
           {tab === 'overview' && <OverviewTab tournament={selected} people={people} onNav={setTab} showToast={showToast} />}
           {tab === 'roster' && <RosterTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
           {tab === 'signups' && <SignupsTab tournament={selected} people={people} showToast={showToast} />}
+          {tab === 'vendors' && <VendorsTab tournament={selected} onSave={saveTournament} showToast={showToast} />}
           {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
           {tab === 'jobs' && <JobsTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
           {tab === 'updates' && <UpdatesTab tournament={selected} people={people} showToast={showToast} />}
@@ -1381,6 +1383,245 @@ function SignupsTab({ tournament, people, showToast }) {
               </tr>
             </tfoot>
           </table>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+// ── VENDORS / SPONSORS ───────────────────────────────────────────────────────
+// Sponsorship tracker: who's on board, at what tier and dollar amount, whether
+// the money's in and the logo's collected — with live totals and a budget panel
+// (money in vs what it's spent on). All saved on the tournament (no new table).
+const VENDOR_TIERS = [
+  { name: 'Platinum', bg: '#9DC3E6', fg: '#13293D' },
+  { name: 'Gold', bg: '#FFE000', fg: '#3D3600' },
+  { name: 'Silver', bg: '#C9CDD3', fg: '#1F2430' },
+  { name: 'Bronze', bg: '#FFDF9E', fg: '#4A3410' },
+  { name: 'Industry Partner', bg: '#1FA463', fg: '#ffffff' },
+]
+const TIER_STYLE = Object.fromEntries(VENDOR_TIERS.map((t) => [t.name, t]))
+const DEFAULT_TIER_AMOUNTS = { Platinum: 0, Gold: 0, Silver: 0, Bronze: 0, 'Industry Partner': 1000 }
+const vid = () => 'v_' + Math.random().toString(36).slice(2, 9)
+const money = (n) => `$${Number(n || 0).toLocaleString('en-US')}`
+const numOf = (x) => { const n = Number(String(x ?? '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n }
+// A vendor's dollar amount: their own amount if set, else the tier's price.
+const vendorAmount = (v, tierAmounts) => {
+  if (v.amount !== '' && v.amount != null && !isNaN(Number(v.amount))) return Number(v.amount)
+  return Number(tierAmounts?.[v.tier] || 0)
+}
+
+function VendorsTab({ tournament, onSave, showToast }) {
+  const data = tournament.data || {}
+  const [vendors, setVendors] = useState(() => (Array.isArray(data.vendors) ? data.vendors : []))
+  const [tierAmounts, setTierAmounts] = useState(() => ({ ...DEFAULT_TIER_AMOUNTS, ...(data.vendorTiers || {}) }))
+  const [budget, setBudget] = useState(() => (Array.isArray(data.vendorBudget) ? data.vendorBudget
+    : [{ id: vid(), label: 'Uniforms', amount: '' }, { id: vid(), label: 'Meals', amount: '' }, { id: vid(), label: 'Hotels', amount: '' }]))
+  const [search, setSearch] = useState('')
+  const [tierFilter, setTierFilter] = useState('all')
+  const [tiersOpen, setTiersOpen] = useState(false)
+
+  // Resync when the selected tournament changes.
+  const tidRef = useRef(tournament.id)
+  useEffect(() => {
+    if (tidRef.current === tournament.id) return
+    tidRef.current = tournament.id
+    const d = tournament.data || {}
+    setVendors(Array.isArray(d.vendors) ? d.vendors : [])
+    setTierAmounts({ ...DEFAULT_TIER_AMOUNTS, ...(d.vendorTiers || {}) })
+    setBudget(Array.isArray(d.vendorBudget) ? d.vendorBudget : [{ id: vid(), label: 'Uniforms', amount: '' }, { id: vid(), label: 'Meals', amount: '' }, { id: vid(), label: 'Hotels', amount: '' }])
+  }, [tournament.id, tournament.data])
+
+  const persist = async (patch) => {
+    try { await onSave({ data: { ...(tournament.data || {}), vendors, vendorTiers: tierAmounts, vendorBudget: budget, ...patch } }) }
+    catch (e) { console.error(e); showToast && showToast('Save failed') }
+  }
+  const commitVendors = (next) => { setVendors(next); persist({ vendors: next }) }
+  const commitTiers = (next) => { setTierAmounts(next); persist({ vendorTiers: next }) }
+  const commitBudget = (next) => { setBudget(next); persist({ vendorBudget: next }) }
+
+  const addVendor = () => commitVendors([...vendors, { id: vid(), name: '', contact: '', phone: '', tier: '', amount: '', note: '', received: false, logo: false }])
+  const setV = (i, patch) => setVendors((vs) => vs.map((v, j) => (j === i ? { ...v, ...patch } : v)))
+  const commitV = (i, patch) => commitVendors(vendors.map((v, j) => (j === i ? { ...v, ...patch } : v)))
+  const removeVendor = (i) => { if (!window.confirm('Remove this vendor?')) return; commitVendors(vendors.filter((_, j) => j !== i)) }
+
+  // Totals.
+  const totalHave = vendors.reduce((s, v) => s + vendorAmount(v, tierAmounts), 0)
+  const receivedTotal = vendors.filter((v) => v.received).reduce((s, v) => s + vendorAmount(v, tierAmounts), 0)
+  const outstanding = totalHave - receivedTotal
+  const committed = vendors.filter((v) => v.tier).length
+  const logos = vendors.filter((v) => v.logo).length
+  const tierRollup = VENDOR_TIERS.map((t) => {
+    const list = vendors.filter((v) => v.tier === t.name)
+    return { ...t, count: list.length, sum: list.reduce((s, v) => s + vendorAmount(v, tierAmounts), 0) }
+  }).filter((t) => t.count > 0)
+  const budgetSum = budget.reduce((s, b) => s + numOf(b.amount), 0)
+  const remaining = totalHave - budgetSum
+
+  const shown = vendors
+    .map((v, i) => ({ v, i }))
+    .filter(({ v }) => tierFilter === 'all' || (tierFilter === 'prospect' ? !v.tier : v.tier === tierFilter))
+    .filter(({ v }) => {
+      const q = search.trim().toLowerCase()
+      if (!q) return true
+      return [v.name, v.contact, v.phone, v.tier, v.note].some((x) => String(x || '').toLowerCase().includes(q))
+    })
+
+  const download = () => {
+    const header = ['Vendor', 'Contact', 'Phone', 'Tier', 'Amount', 'Gift / note', 'Received', 'Logo']
+    const body = shown.map(({ v }) => [v.name, v.contact, v.phone, v.tier, vendorAmount(v, tierAmounts), v.note, v.received ? 'Yes' : '', v.logo ? 'Yes' : ''])
+    const totals = ['TOTALS', '', '', `${committed} committed`, totalHave, '', `${money(receivedTotal)} in / ${money(outstanding)} out`, `${logos} logos`]
+    const csv = [header, ...body, [], totals].map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `${(tournament.name || 'tournament').replace(/[^a-z0-9]+/gi, '-')}-vendors.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    showToast && showToast('Downloaded vendor sheet')
+  }
+
+  const TierChip = ({ name }) => {
+    const s = TIER_STYLE[name]
+    if (!s) return <span className="text-[11px]" style={{ color: 'var(--muted)' }}>Prospect</span>
+    return <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold" style={{ background: s.bg, color: s.fg }}>{name}</span>
+  }
+  const inp = 'border border-[color:var(--border)] rounded-lg px-2 py-1.5 text-[12px] font-body bg-[var(--surface)] text-[var(--text)]'
+  const td = { padding: '6px 8px', borderBottom: '1px solid var(--border)', verticalAlign: 'middle' }
+  const th = { padding: '8px', textAlign: 'left', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em', color: 'var(--muted)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap', background: 'var(--side)' }
+
+  return (
+    <div className="space-y-4">
+      {/* Summary */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <OvStat label="Total committed" value={money(totalHave)} sub={`${committed} vendor${committed === 1 ? '' : 's'}`} />
+        <OvStat label="Received" value={money(receivedTotal)} sub={`${vendors.filter((v) => v.received).length} paid`} />
+        <OvStat label="Outstanding" value={money(outstanding)} sub={`${vendors.filter((v) => v.tier && !v.received).length} to collect`} />
+        <OvStat label="Logos in" value={`${logos}/${committed}`} sub="for signage" />
+      </div>
+
+      {/* Tier rollup */}
+      {tierRollup.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {tierRollup.map((t) => (
+            <span key={t.name} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold" style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-2)' }}>
+              <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: t.bg }} />{t.name} · {t.count} · {money(t.sum)}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Controls */}
+      <div className="flex flex-wrap items-center gap-2">
+        <NavyBtn onClick={addVendor} icon={Plus}>Add vendor</NavyBtn>
+        <GhostBtn onClick={() => setTiersOpen((o) => !o)} icon={Pencil}>Tier prices</GhostBtn>
+        <GhostBtn onClick={download} icon={Download}>Download</GhostBtn>
+        <div className="flex items-center gap-2 rounded-md px-3 flex-1 min-w-[160px]" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+          <Search size={15} style={{ color: 'var(--muted)' }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search vendor, contact…" className="flex-1 py-2 text-sm outline-none bg-transparent" style={{ color: 'var(--text)' }} />
+        </div>
+      </div>
+
+      {/* Tier price editor */}
+      {tiersOpen && (
+        <Card>
+          <p className="font-body text-[12px] font-semibold mb-2" style={{ color: 'var(--text)' }}>Set each tier's sponsorship price — every vendor on that tier uses it (unless you type a custom amount on their row).</p>
+          <div className="flex flex-wrap gap-3">
+            {VENDOR_TIERS.map((t) => (
+              <label key={t.name} className="flex items-center gap-2">
+                <TierChip name={t.name} />
+                <span style={{ color: 'var(--muted)' }}>$</span>
+                <input type="number" value={tierAmounts[t.name] ?? ''} onChange={(e) => setTierAmounts((ta) => ({ ...ta, [t.name]: e.target.value === '' ? '' : Number(e.target.value) }))} onBlur={() => commitTiers(tierAmounts)} className={`${inp} w-24`} />
+              </label>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* Tier filter */}
+      <div className="flex flex-wrap gap-1.5">
+        {[['all', 'All'], ...VENDOR_TIERS.map((t) => [t.name, t.name]), ['prospect', 'Prospects']].map(([k, lb]) => (
+          <button key={k} onClick={() => setTierFilter(k)} className="px-2.5 py-1 rounded-full text-[12px] font-semibold" style={tierFilter === k ? { background: 'var(--accent)', color: 'var(--on-accent)' } : { background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}>{lb}</button>
+        ))}
+      </div>
+
+      {/* Vendor table */}
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 'max-content' }}>
+            <thead>
+              <tr>
+                <th style={th}>Vendor</th><th style={th}>Contact</th><th style={th}>Phone</th>
+                <th style={th}>Tier</th><th style={th}>Amount</th><th style={th}>Gift / note</th>
+                <th style={{ ...th, textAlign: 'center' }}>Rec'd</th><th style={{ ...th, textAlign: 'center' }}>Logo</th><th style={th}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.length === 0 && (
+                <tr><td colSpan={9} style={{ ...td, textAlign: 'center', color: 'var(--muted)', padding: 24 }}>{vendors.length === 0 ? 'No vendors yet — tap “Add vendor” to start.' : 'No vendors match.'}</td></tr>
+              )}
+              {shown.map(({ v, i }) => {
+                const ts = TIER_STYLE[v.tier]
+                return (
+                  <tr key={v.id}>
+                    <td style={td}><input value={v.name} onChange={(e) => setV(i, { name: e.target.value })} onBlur={() => persist({})} placeholder="Company" className={`${inp} w-36`} /></td>
+                    <td style={td}><input value={v.contact} onChange={(e) => setV(i, { contact: e.target.value })} onBlur={() => persist({})} placeholder="Contact" className={`${inp} w-36`} /></td>
+                    <td style={td}><input value={v.phone} onChange={(e) => setV(i, { phone: e.target.value })} onBlur={() => persist({})} placeholder="Phone" className={`${inp} w-32`} /></td>
+                    <td style={td}>
+                      <select value={v.tier} onChange={(e) => commitV(i, { tier: e.target.value })} className={inp} style={ts ? { background: ts.bg, color: ts.fg, fontWeight: 700, borderColor: ts.bg } : {}}>
+                        <option value="">— Prospect —</option>
+                        {VENDOR_TIERS.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+                      </select>
+                    </td>
+                    <td style={td}><input type="number" value={v.amount} onChange={(e) => setV(i, { amount: e.target.value })} onBlur={() => persist({})} placeholder={v.tier ? String(tierAmounts[v.tier] || 0) : '0'} className={`${inp} w-24`} /></td>
+                    <td style={td}><input value={v.note} onChange={(e) => setV(i, { note: e.target.value })} onBlur={() => persist({})} placeholder="e.g. Knives" className={`${inp} w-32`} /></td>
+                    <td style={{ ...td, textAlign: 'center' }}><input type="checkbox" checked={!!v.received} onChange={(e) => commitV(i, { received: e.target.checked })} style={{ width: 18, height: 18 }} /></td>
+                    <td style={{ ...td, textAlign: 'center' }}><input type="checkbox" checked={!!v.logo} onChange={(e) => commitV(i, { logo: e.target.checked })} style={{ width: 18, height: 18 }} /></td>
+                    <td style={{ ...td, textAlign: 'center' }}><button onClick={() => removeVendor(i)} aria-label="Remove vendor" style={{ color: 'var(--muted)' }}><Trash2 size={15} /></button></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+            {vendors.length > 0 && (
+              <tfoot>
+                <tr>
+                  <td style={{ ...td, fontWeight: 800, color: 'var(--accent)', background: 'var(--active)', borderTop: '2px solid var(--border)' }}>Totals</td>
+                  <td style={{ ...td, background: 'var(--active)', borderTop: '2px solid var(--border)' }} colSpan={3}><span style={{ fontSize: 12, color: 'var(--text-2)' }}>{committed} committed · {vendors.length} rows</span></td>
+                  <td style={{ ...td, fontWeight: 800, background: 'var(--active)', borderTop: '2px solid var(--border)' }}>{money(totalHave)}</td>
+                  <td style={{ ...td, background: 'var(--active)', borderTop: '2px solid var(--border)' }}></td>
+                  <td style={{ ...td, textAlign: 'center', fontWeight: 700, background: 'var(--active)', borderTop: '2px solid var(--border)' }}>{vendors.filter((v) => v.received).length}</td>
+                  <td style={{ ...td, textAlign: 'center', fontWeight: 700, background: 'var(--active)', borderTop: '2px solid var(--border)' }}>{logos}</td>
+                  <td style={{ ...td, background: 'var(--active)', borderTop: '2px solid var(--border)' }}></td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </Card>
+
+      {/* Budget panel */}
+      <Card>
+        <div className="flex items-center justify-between mb-3">
+          <p className="font-body text-base font-semibold" style={{ color: 'var(--text)' }}>Budget — where it goes</p>
+          <GhostBtn onClick={() => commitBudget([...budget, { id: vid(), label: '', amount: '' }])} icon={Plus}>Add line</GhostBtn>
+        </div>
+        <div className="flex items-center justify-between py-1.5 px-2 rounded-md mb-2" style={{ background: 'var(--active)' }}>
+          <span className="font-body text-sm font-bold" style={{ color: 'var(--accent)' }}>Money in (from vendors)</span>
+          <span className="font-body text-sm font-extrabold tnum" style={{ color: 'var(--accent)' }}>{money(totalHave)}</span>
+        </div>
+        <div className="space-y-2">
+          {budget.map((b, i) => (
+            <div key={b.id} className="flex items-center gap-2">
+              <input value={b.label} onChange={(e) => setBudget((bs) => bs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} onBlur={() => persist({})} placeholder="What it's for (e.g. Uniforms)" className={`${inp} flex-1 min-w-[120px]`} />
+              <span style={{ color: 'var(--muted)' }}>$</span>
+              <input type="number" value={b.amount} onChange={(e) => setBudget((bs) => bs.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} onBlur={() => persist({})} placeholder="0" className={`${inp} w-28 tnum`} />
+              <button onClick={() => commitBudget(budget.filter((_, j) => j !== i))} aria-label="Remove line" style={{ color: 'var(--muted)' }}><Trash2 size={15} /></button>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-between mt-3 pt-3" style={{ borderTop: '1px solid var(--border)' }}>
+          <span className="font-body text-sm" style={{ color: 'var(--muted)' }}>Allocated: <b style={{ color: 'var(--text)' }}>{money(budgetSum)}</b></span>
+          <span className="font-body text-base font-extrabold tnum" style={{ color: remaining < 0 ? 'var(--bad-fg)' : 'var(--good-fg, #1FA463)' }}>Remaining {money(remaining)}</span>
         </div>
       </Card>
     </div>
