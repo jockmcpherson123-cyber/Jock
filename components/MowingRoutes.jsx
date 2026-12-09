@@ -9,7 +9,7 @@
 // route and gives each person their greens. Greens = practice greens first, then
 // holes 1..N. Everything saves in the courseInfo blob (no new table).
 import { useState, useEffect } from 'react'
-import { Scissors, Check, Lock, Plus, GripVertical, Printer } from 'lucide-react'
+import { Scissors, Check, Lock, Plus, GripVertical, Printer, X } from 'lucide-react'
 import { greensForCourse, reconcileOrder, layoutForCount } from '@/lib/mowing'
 
 import { FOREST, FERN, PAPER, HAIR, INK, INK_2, INK_3 } from '@/lib/theme'
@@ -31,6 +31,7 @@ export default function MowingRoutes({ courses = [], courseInfo = {}, manage, on
   const [setGroups, setSetGroups] = useState([])
   const [setSaved, setSetSaved] = useState(false)
   const [order, setOrder] = useState(reconcileOrder(courseInfo.mowingOrder?.[courseName], allIds))
+  const [newGreen, setNewGreen] = useState('')
   const greenById = Object.fromEntries(greens.map((g) => [g.id, g]))
   const orderedGreens = order.map((id) => greenById[id]).filter(Boolean)
 
@@ -64,6 +65,39 @@ export default function MowingRoutes({ courses = [], courseInfo = {}, manage, on
     const orders = { ...(courseInfo.mowingOrder || {}), [courseName]: order }
     onSave({ mowingSets: sets, mowingOrder: orders })
     setSetSaved(true); setTimeout(() => setSetSaved(false), 2200)
+  }
+
+  // Add an extra named green (putting green, nursery, chipping, etc.) right here.
+  // It's stored on the course as a practice green, so it shows up on every route
+  // and on the Workboard. New greens sit at the FRONT of the mow order (practice
+  // greens are mowed first) — drag to move them.
+  const addGreen = (raw) => {
+    const n = String(raw || '').trim()
+    if (!n) return
+    const id = `p:${n}`
+    if (allIds.includes(id)) { setNewGreen(''); return } // already there
+    const nextPG = [...(course.practiceGreens || []), n]
+    const baseCourses = Array.isArray(courseInfo.courses) ? courseInfo.courses : courses
+    const nextCourses = baseCourses.map((c) => (c.name === courseName ? { ...c, practiceGreens: nextPG } : c))
+    const newOrder = [id, ...order.filter((x) => x !== id)]
+    const orders = { ...(courseInfo.mowingOrder || {}), [courseName]: newOrder }
+    onSave({ courses: nextCourses, mowingOrder: orders })
+    setOrder(newOrder); setNewGreen(''); setSetSaved(false)
+  }
+  // Remove an extra named green (only the named ones — holes stay tied to the
+  // course's hole count). Drops it from the order and off every mower.
+  const removeGreen = (id) => {
+    if (!String(id).startsWith('p:')) return
+    const name = String(id).slice(2)
+    const nextPG = (course.practiceGreens || []).filter((x) => x !== name)
+    const baseCourses = Array.isArray(courseInfo.courses) ? courseInfo.courses : courses
+    const nextCourses = baseCourses.map((c) => (c.name === courseName ? { ...c, practiceGreens: nextPG } : c))
+    const newOrder = order.filter((x) => x !== id)
+    const orders = { ...(courseInfo.mowingOrder || {}), [courseName]: newOrder }
+    onSave({ courses: nextCourses, mowingOrder: orders })
+    setOrder(newOrder)
+    setSetGroups((prev) => prev.map((g) => g.filter((x) => x !== id)))
+    setSetSaved(false)
   }
 
   // Print one palm-size card per mower for this route — the greens each guy mows
@@ -243,6 +277,10 @@ export default function MowingRoutes({ courses = [], courseInfo = {}, manage, on
                           <GripVertical size={18} />
                         </span>
                         <span className="font-body text-[12px] font-semibold tnum" style={{ color: onCount === 0 ? '#B23A2E' : INK }}>{green.label}</span>
+                        {String(green.id).startsWith('p:') && (
+                          <button onClick={() => removeGreen(green.id)} className="flex items-center justify-center shrink-0 rounded-md" title={`Remove ${green.label}`} aria-label={`Remove ${green.label}`}
+                            style={{ width: 24, height: 24, color: '#B23A2E', backgroundColor: '#FBEEEC', border: '1px solid #F0D4CF' }}><X size={13} /></button>
+                        )}
                       </div>
                     </td>
                     {setGroups.map((g, mi) => {
@@ -263,7 +301,15 @@ export default function MowingRoutes({ courses = [], courseInfo = {}, manage, on
           </table>
         </div>
       </div>
-      <p className="font-body text-[11px] mb-2" style={{ color: INK_3 }}><b>Drag the ⣿ handle</b> to set the mow order (practice greens first, nursery last, etc.). Tap a box to put a green on a mower — tick <b>more than one</b> to share it. A <span style={{ color: '#B23A2E' }}>red row</span> means a green isn't on any mower yet.</p>
+      {/* Add an extra named green (putting green, nursery, chipping, etc.) */}
+      <form onSubmit={(e) => { e.preventDefault(); addGreen(newGreen) }} className="flex items-center gap-1.5 mb-2">
+        <input value={newGreen} onChange={(e) => setNewGreen(e.target.value)} placeholder="Add a green — e.g. Putting Green, Nursery, Chipping"
+          className="font-body text-xs flex-1 min-w-0 px-3 rounded-lg" style={{ height: 38, backgroundColor: 'white', color: INK, border: `1px solid ${HAIR}` }} />
+        <button type="submit" disabled={!newGreen.trim()} className="font-body text-xs font-bold px-3.5 rounded-lg inline-flex items-center gap-1 disabled:opacity-40 shrink-0"
+          style={{ height: 38, backgroundColor: FOREST, color: 'white' }}><Plus size={14} /> Add green</button>
+      </form>
+
+      <p className="font-body text-[11px] mb-2" style={{ color: INK_3 }}><b>Drag the ⣿ handle</b> to set the mow order (practice greens first, nursery last, etc.). Tap a box to put a green on a mower — tick <b>more than one</b> to share it. A <span style={{ color: '#B23A2E' }}>red row</span> means a green isn't on any mower yet. Added greens show an <b>×</b> to remove.</p>
 
       {unassigned.length > 0 && (
         <p className="font-body text-[11px] mb-2" style={{ color: '#B23A2E' }}>⚠ Not on any mower: {unassigned.map(labelOf).join(', ')}</p>
