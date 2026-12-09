@@ -13,7 +13,7 @@ import {
   Clock, AlertTriangle, Camera, Printer, Upload, Link2, Search, X, Pencil,
   UserCheck, ChevronUp, ChevronDown, Copy, Tv, Download, Image as ImageIcon,
   Bell, Send, Phone, LayoutDashboard, ArrowRight, Menu, Moon, Sun,
-  GripVertical, CheckSquare, Square,
+  GripVertical, CheckSquare, Square, Table as TableIcon,
 } from 'lucide-react'
 import { DndContext, closestCorners, PointerSensor, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -282,6 +282,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
     ['overview', 'Overview', LayoutDashboard],
     ['setup', 'Setup', Trophy],
     ['roster', 'Roster', Users],
+    ['signups', 'Sign-ups', TableIcon],
     ['checkin', 'Check-In', UserCheck],
     ['jobs', 'Job Board', ClipboardList],
     ['updates', 'Updates', Bell],
@@ -290,7 +291,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
   ]
   const curLabel = (SECTIONS.find((s) => s[0] === tab) || [null, 'Overview'])[1]
   const linkSent = people.filter((p) => p.portalSentAt || p.hasPortalToken).length
-  const counts = { roster: String(people.length), sendlinks: `${linkSent}/${people.length}` }
+  const counts = { roster: String(people.length), signups: String(people.filter((p) => p.data?.source === 'signup').length), sendlinks: `${linkSent}/${people.length}` }
   const go = (k) => { setTab(k); setNavOpen(false) }
 
   const navList = (
@@ -356,6 +357,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
         <div className="flex-1 min-w-0 p-4 sm:p-6" style={{ background: 'var(--surface)' }}>
           {tab === 'overview' && <OverviewTab tournament={selected} people={people} onNav={setTab} showToast={showToast} />}
           {tab === 'roster' && <RosterTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
+          {tab === 'signups' && <SignupsTab tournament={selected} people={people} showToast={showToast} />}
           {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
           {tab === 'jobs' && <JobsTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
           {tab === 'updates' && <UpdatesTab tournament={selected} people={people} showToast={showToast} />}
@@ -1252,6 +1254,135 @@ function LinkRow({ icon: Icon, label, href, onCopy }) {
       <div className="min-w-0 flex-1"><p className="font-body text-sm font-semibold text-[color:var(--text)]">{label}</p><p className="font-body text-[11px] text-[color:var(--muted)] truncate">{href}</p></div>
       <a href={href} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--active)', color: 'var(--accent)' }}>Open</a>
       <button onClick={onCopy} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-full shrink-0 flex items-center gap-1" style={{ backgroundColor: 'var(--track)', color: 'var(--muted)' }}><Copy size={12} /> Copy</button>
+    </div>
+  )
+}
+
+// ── SIGN-UPS SHEET ───────────────────────────────────────────────────────────
+// One row per person, one column per sign-up question, with a tally row along
+// the bottom (shirt-size counts, housing Yes/No, travel, etc.) so you can read
+// totals at a glance and download the whole thing as a spreadsheet.
+
+// What this person answered for one question: mapped questions read their roster
+// field; the rest come from the free-form answers saved at sign-up.
+const ROSTER_FIELDS = ['name', 'email', 'phone', 'org', 'committee', 'shift', 'shirt', 'notes']
+function signupValue(p, f, tournament) {
+  if (f.map && ROSTER_FIELDS.includes(f.map)) {
+    if (f.map === 'shift') return shiftLabel(tournament, p.shift) || ''
+    return p[f.map] || ''
+  }
+  const a = (p.data?.answers || []).find((x) => x && x.label === f.label)
+  return a ? (a.value || '') : ''
+}
+// The bottom-row tally for one question across the shown people.
+function signupTotals(rows, f, tournament) {
+  const vals = rows.map((p) => String(signupValue(p, f, tournament) || '').trim()).filter(Boolean)
+  if (f.map === 'name') return `${rows.length} total`
+  if (f.type === 'select' || f.type === 'yesno') {
+    const opts = f.type === 'yesno' ? ['Yes', 'No'] : (f.options || [])
+    const counts = new Map()
+    opts.forEach((o) => counts.set(o, 0))
+    vals.forEach((v) => counts.set(v, (counts.get(v) || 0) + 1))
+    const parts = []
+    opts.forEach((o) => parts.push(`${o} ${counts.get(o) || 0}`))
+    counts.forEach((n, k) => { if (!opts.includes(k)) parts.push(`${k} ${n}`) })
+    return parts.join(' · ')
+  }
+  return `${vals.length} answered`
+}
+
+function SignupsTab({ tournament, people, showToast }) {
+  const [search, setSearch] = useState('')
+  const [roleFilter, setRoleFilter] = useState('all') // all | Volunteer | Crew
+  const fields = useMemo(() => signupFieldsOf(tournament), [tournament])
+  const nameField = fields.find((f) => f.map === 'name')
+  const cols = fields.filter((f) => f.map !== 'name') // name is the row header
+
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return people
+      .filter((p) => roleFilter === 'all' || p.role === roleFilter)
+      .filter((p) => {
+        if (!q) return true
+        if ((p.name || '').toLowerCase().includes(q)) return true
+        return fields.some((f) => String(signupValue(p, f, tournament)).toLowerCase().includes(q))
+      })
+      .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+  }, [people, search, roleFilter, fields, tournament])
+
+  const download = () => {
+    const header = ['Name', ...cols.map((f) => f.label)]
+    const body = rows.map((p) => [p.name || '', ...cols.map((f) => signupValue(p, f, tournament))])
+    const totals = ['TOTALS', ...cols.map((f) => signupTotals(rows, f, tournament))]
+    const all = [header, ...body, [], totals]
+    const csv = all.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `${(tournament.name || 'tournament').replace(/[^a-z0-9]+/gi, '-')}-signups.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    showToast && showToast(`Downloaded ${rows.length} ${rows.length === 1 ? 'person' : 'people'}`)
+  }
+
+  if (people.length === 0) {
+    return <Card><p className="text-sm text-center py-6" style={{ color: 'var(--muted)' }}>No one has signed up yet. Answers show here the moment people submit the sign-up form.</p></Card>
+  }
+
+  const thBase = { padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em', color: 'var(--muted)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap', background: 'var(--side)' }
+  const tdBase = { padding: '7px 10px', fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', verticalAlign: 'top' }
+  const stickyL = { position: 'sticky', left: 0, zIndex: 1 }
+
+  return (
+    <div className="space-y-4">
+      {/* Controls */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 rounded-md px-3 flex-1 min-w-[180px]" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+          <Search size={15} style={{ color: 'var(--muted)' }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or any answer…" className="flex-1 py-2 text-sm outline-none bg-transparent" style={{ color: 'var(--text)' }} />
+        </div>
+        <div className="flex rounded-md overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+          {[['all', 'All'], ['Volunteer', 'Volunteers'], ['Crew', 'Crew']].map(([k, lb]) => (
+            <button key={k} onClick={() => setRoleFilter(k)} className="px-3 py-2 text-xs font-semibold" style={roleFilter === k ? { background: 'var(--accent)', color: 'var(--on-accent)' } : { background: 'var(--surface)', color: 'var(--text-2)' }}>{lb}</button>
+          ))}
+        </div>
+        <GhostBtn onClick={download} icon={Download}>Download sheet</GhostBtn>
+      </div>
+
+      <p className="text-[12px]" style={{ color: 'var(--muted)' }}>{rows.length} {rows.length === 1 ? 'person' : 'people'} shown · scroll sideways to see every question · totals are along the bottom.</p>
+
+      {/* Sheet */}
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 'max-content' }}>
+            <thead>
+              <tr>
+                <th style={{ ...thBase, ...stickyL }}>Name</th>
+                {cols.map((f) => <th key={f.id} style={thBase}>{f.label}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.id}>
+                  <td style={{ ...tdBase, ...stickyL, background: 'var(--surface)', fontWeight: 600, whiteSpace: 'nowrap' }}>{p.name || '—'}</td>
+                  {cols.map((f) => {
+                    const v = signupValue(p, f, tournament)
+                    return <td key={f.id} style={tdBase}>{v || <span style={{ color: 'var(--border)' }}>—</span>}</td>
+                  })}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td style={{ ...tdBase, ...stickyL, background: 'var(--active)', fontWeight: 800, color: 'var(--accent)', borderTop: '2px solid var(--border)', borderBottom: 'none', whiteSpace: 'nowrap' }}>Totals · {rows.length}</td>
+                {cols.map((f) => (
+                  <td key={f.id} style={{ ...tdBase, background: 'var(--active)', fontWeight: 700, color: 'var(--text)', borderTop: '2px solid var(--border)', borderBottom: 'none', fontSize: 12, minWidth: 90 }}>{signupTotals(rows, f, tournament)}</td>
+                ))}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Card>
     </div>
   )
 }
