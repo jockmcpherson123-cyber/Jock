@@ -7265,16 +7265,18 @@ function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}
       const rows = activeCourse ? all.filter((t) => t.course === activeCourse || !t.course) : all
       if (!rows.length) { setMsg({ type: 'err', text: `Nothing on ${prettyDay(src)} to copy.` }); setBusy(false); return }
       const skipped = []
+      const skippedCourse = []
       const toRows = rows.map((t) => {
         let assignee = t.assignee || ''
         if (assignee && isOffOn(timeoff, assignee, date)) { if (!skipped.includes(assignee)) skipped.push(assignee); assignee = '' }
+        else if (assignee && !pickable(assignee)) { if (!skippedCourse.includes(assignee)) skippedCourse.push(assignee); assignee = '' } // other course's crew: keep the job, drop the person unless Borrow is on
         return { date, job: t.job, area: t.area || '', assignee, equipment: t.equipment || '', course: t.course || activeCourse, status: 'todo', sort: t.sort ?? 0, slot: t.slot || '1' }
       })
       if (mode === 'replace') await Promise.all(view.map((t) => db.deleteCrewTask(t.id)))
       await db.addCrewTasks(toRows)
       await reload()
       const jobs = new Set(toRows.map((r) => `${r.slot}::${r.job}`)).size
-      setMsg({ type: 'ok', text: `Copied ${jobs} job${jobs !== 1 ? 's' : ''}.${skipped.length ? ` Skipped ${skipped.join(', ')} (time off).` : ''}` })
+      setMsg({ type: 'ok', text: `Copied ${jobs} job${jobs !== 1 ? 's' : ''}.${skipped.length ? ` Skipped ${skipped.join(', ')} (time off).` : ''}${skippedCourse.length ? ` Left off ${skippedCourse.join(', ')}${otherCourse ? ` (${otherCourse} crew — turn on Borrow to include)` : ''}.` : ''}` })
     } catch (e) { console.error(e); setMsg({ type: 'err', text: taskErrorText(e) }) }
     setBusy(false)
   }

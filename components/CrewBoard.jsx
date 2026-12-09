@@ -323,12 +323,11 @@ export default function CrewBoard({ pub = null, initial = null }) {
                                 {esNote && <div style={{ fontSize: 'clamp(10px,0.85vw,15px)', color: '#0F766E', fontStyle: 'italic' }}>{esNote}</div>}
                               </div>
                             )}
-                            <div style={{ display: 'grid', gridTemplateColumns: list.length > 1 ? '1fr 1fr' : '1fr' }}>
-                              {list.map((t, i) => (
-                                <div key={t.id} style={{ padding: '0.26vw 0.6vw 0.26vw 0.5vw', borderLeft: '4px solid ' + crewEdge(t.assignee), borderBottom: '1px solid #F1F3F6', borderRight: (list.length > 1 && i % 2 === 0) ? '1px solid #F1F3F6' : 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '1px 6px', minWidth: 0 }}>
+                            <div>
+                              {list.map((t) => (
+                                <div key={t.id} style={{ padding: '0.3vw 0.7vw 0.3vw 0.5vw', borderLeft: '4px solid ' + crewEdge(t.assignee), borderBottom: '1px solid #F1F3F6', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '1px 8px', minWidth: 0 }}>
                                   <span style={{ fontSize: 'clamp(12px,1.1vw,20px)', fontWeight: 600, color: '#1A1F36' }}>{t.assignee || T('Unassigned')}</span>
                                   {t.notes && <span style={{ fontSize: 'clamp(11px,0.9vw,16px)', fontWeight: 600, color: '#687385' }}>{t.notes}</span>}
-                                  {borrowTag(t.assignee) && <span style={{ fontSize: 'clamp(10px,0.85vw,15px)', fontWeight: 700, color: '#B5830F' }}>· {borrowTag(t.assignee)}</span>}
                                 </div>
                               ))}
                             </div>
@@ -398,15 +397,6 @@ export default function CrewBoard({ pub = null, initial = null }) {
               ))}
             </div>
           )}
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', fontSize: 'clamp(9px,0.72vw,13px)', fontWeight: 600, color: '#8A94A6', borderTop: '1px solid #E3E8EE', paddingTop: '0.5vw' }}>
-            {(courseInfo.courses || []).filter((c) => c && c.name).map((c) => (
-              <span key={c.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <span style={{ width: 11, height: 11, borderRadius: 3, background: c.color || '#3F6B4E', display: 'inline-block' }} />
-                {c.name}{course && c.name !== course ? ' (borrowed)' : ''}
-              </span>
-            ))}
-            <span style={{ opacity: 0.8 }}>· Left edge = home course</span>
-          </div>
         </div>
       </div>
       {boardMessage && (
