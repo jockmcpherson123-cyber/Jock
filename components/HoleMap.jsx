@@ -7,7 +7,7 @@ import { holeSVG, holeSVGVertical } from '@/lib/turfArt'
 import { directionFor } from '@/lib/mowdir'
 import { localDateISO } from '@/lib/dates'
 
-export default function HoleMap({ courseInfo = {}, courseName = '', date, orientation = 'horizontal' }) {
+export default function HoleMap({ courseInfo = {}, courseName = '', date, orientation = 'horizontal', contain = false }) {
   const d = date || localDateISO()
   const stepFor = (key) => directionFor(courseInfo, courseName, key, d)?.step || null
   const steps = {
@@ -16,8 +16,14 @@ export default function HoleMap({ courseInfo = {}, courseName = '', date, orient
     apprStep: stepFor('approaches'),
     teeStep: stepFor('tees'),
   }
-  const html = orientation === 'vertical'
+  let html = orientation === 'vertical'
     ? holeSVGVertical({ ...steps, width: 240 })
     : holeSVG({ ...steps, width: 680 })
-  return <div aria-hidden="true" style={{ lineHeight: 0, width: '100%' }} dangerouslySetInnerHTML={{ __html: html }} />
+  // `contain` makes the SVG scale to fit its box in BOTH dimensions (meet), so a
+  // tall vertical hole stays whole inside a short/narrow area instead of cropping.
+  if (contain) html = html.replace('width:100%;height:auto', 'width:100%;height:100%')
+  const style = contain
+    ? { lineHeight: 0, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }
+    : { lineHeight: 0, width: '100%' }
+  return <div aria-hidden="true" style={style} dangerouslySetInnerHTML={{ __html: html }} />
 }

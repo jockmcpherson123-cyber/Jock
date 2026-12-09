@@ -383,10 +383,8 @@ export default function CrewBoard({ pub = null, initial = null }) {
               </div>
             </div>
           )}
-          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '0.3vw' }}>
-            <div style={{ height: '100%', aspectRatio: '200 / 420', maxWidth: '100%', display: 'flex', alignItems: 'center' }}>
-              <HoleMap courseInfo={courseInfo} courseName={course} orientation="vertical" />
-            </div>
+          <div style={{ flex: 1, minHeight: 170, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '0.3vw' }}>
+            <HoleMap contain courseInfo={courseInfo} courseName={course} orientation="vertical" />
           </div>
           {courseNames.length >= 2 && (
             <div style={{ display: 'flex', gap: 6 }}>
