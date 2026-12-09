@@ -1306,6 +1306,8 @@ function signupTally(rows, f, tournament) {
 function SignupsTab({ tournament, people, showToast }) {
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('all') // all | Volunteer | Crew
+  const [open, setOpen] = useState(() => new Set()) // expanded people
+  const toggle = (id) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const fields = useMemo(() => signupFieldsOf(tournament), [tournament])
   const nameField = fields.find((f) => f.map === 'name')
   const cols = fields.filter((f) => f.map !== 'name') // name is the row header
@@ -1342,9 +1344,9 @@ function SignupsTab({ tournament, people, showToast }) {
     return <Card><p className="text-sm text-center py-6" style={{ color: 'var(--muted)' }}>No one has signed up yet. Answers show here the moment people submit the sign-up form.</p></Card>
   }
 
-  const thBase = { padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em', color: 'var(--muted)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap', background: 'var(--side)' }
-  const tdBase = { padding: '7px 10px', fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', verticalAlign: 'top' }
-  const stickyL = { position: 'sticky', left: 0, zIndex: 1 }
+  const orgField = fields.find((f) => f.map === 'org')
+  const shirtField = fields.find((f) => f.map === 'shirt')
+  const subtitleOf = (p) => [orgField && signupValue(p, orgField, tournament), shirtField && signupValue(p, shirtField, tournament)].filter(Boolean).join(' · ')
 
   return (
     <div className="space-y-4">
@@ -1362,52 +1364,68 @@ function SignupsTab({ tournament, people, showToast }) {
         <GhostBtn onClick={download} icon={Download}>Download sheet</GhostBtn>
       </div>
 
-      {/* Totals — compact, up top so you never have to scroll sideways for them */}
+      {/* Totals — clean count bars, up top, never scroll sideways */}
       {countable.length > 0 && (
         <Card>
-          <p className="font-body text-[11px] font-bold uppercase tracking-wide mb-2.5" style={{ color: 'var(--muted)' }}>Totals · {rows.length} {rows.length === 1 ? 'person' : 'people'}</p>
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-            {countable.map((f) => (
-              <div key={f.id}>
-                <p className="font-body text-[12px] font-semibold mb-1.5" style={{ color: 'var(--text)' }}>{f.label}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {signupTally(rows, f, tournament).map(({ opt, n }) => (
-                    <span key={opt} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px]" style={n > 0 ? { background: 'var(--active)', color: 'var(--accent)', fontWeight: 700 } : { background: 'var(--surface)', color: 'var(--muted)', border: '1px solid var(--border)' }}>
-                      {opt} <b className="tnum">{n}</b>
-                    </span>
-                  ))}
+          <p className="font-body text-[11px] font-bold uppercase tracking-wide mb-3" style={{ color: 'var(--muted)' }}>Totals · {rows.length} {rows.length === 1 ? 'person' : 'people'}</p>
+          <div className="grid gap-x-8 gap-y-5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))' }}>
+            {countable.map((f) => {
+              const tally = signupTally(rows, f, tournament)
+              const present = tally.filter((t) => t.n > 0).sort((a, b) => b.n - a.n)
+              const zeros = tally.filter((t) => t.n === 0).map((t) => t.opt)
+              const max = Math.max(1, ...present.map((t) => t.n))
+              return (
+                <div key={f.id}>
+                  <p className="font-body text-[12px] font-semibold mb-2" style={{ color: 'var(--text)' }}>{f.label}</p>
+                  <div className="space-y-1">
+                    {present.length === 0 && <p className="font-body text-[12px]" style={{ color: 'var(--muted)' }}>No answers yet</p>}
+                    {present.map((t) => (
+                      <div key={t.opt} className="flex items-center justify-between gap-3 rounded px-2 py-1" style={{ background: `linear-gradient(to right, var(--active) ${(t.n / max) * 100}%, transparent ${(t.n / max) * 100}%)` }}>
+                        <span className="font-body text-[12px]" style={{ color: 'var(--text)' }}>{t.opt}</span>
+                        <span className="font-body text-[13px] font-extrabold tnum" style={{ color: 'var(--accent)' }}>{t.n}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {zeros.length > 0 && <p className="font-body text-[11px] mt-1.5" style={{ color: 'var(--muted)' }}>None: {zeros.join(' · ')}</p>}
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </Card>
       )}
 
-      <p className="text-[12px]" style={{ color: 'var(--muted)' }}>{rows.length} {rows.length === 1 ? 'person' : 'people'} shown · scroll the sheet sideways for every answer · the counts you need are in Totals above.</p>
-
-      {/* Sheet */}
+      {/* People — one line each, tap to open full answers (no sideways scroll) */}
+      <p className="text-[12px]" style={{ color: 'var(--muted)' }}>{rows.length} {rows.length === 1 ? 'person' : 'people'} · tap a name to see all their answers.</p>
       <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 'max-content' }}>
-            <thead>
-              <tr>
-                <th style={{ ...thBase, ...stickyL }}>Name</th>
-                {cols.map((f) => <th key={f.id} style={thBase}>{f.label}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((p) => (
-                <tr key={p.id}>
-                  <td style={{ ...tdBase, ...stickyL, background: 'var(--surface)', fontWeight: 600, whiteSpace: 'nowrap' }}>{p.name || '—'}</td>
+        {rows.length === 0 && <p className="text-sm text-center py-6" style={{ color: 'var(--muted)' }}>No one matches.</p>}
+        {rows.map((p) => {
+          const isOpen = open.has(p.id)
+          const sub = subtitleOf(p)
+          return (
+            <div key={p.id} style={{ borderBottom: '1px solid var(--border)' }}>
+              <button onClick={() => toggle(p.id)} className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left">
+                <div className="min-w-0">
+                  <div className="font-body text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{p.name || '—'}</div>
+                  {sub && <div className="font-body text-[12px] truncate" style={{ color: 'var(--muted)' }}>{sub}</div>}
+                </div>
+                <ChevronDown size={16} style={{ color: 'var(--muted)', transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s', flexShrink: 0 }} />
+              </button>
+              {isOpen && (
+                <div className="px-4 pb-3 grid gap-y-1.5">
                   {cols.map((f) => {
                     const v = signupValue(p, f, tournament)
-                    return <td key={f.id} style={tdBase}>{v || <span style={{ color: 'var(--border)' }}>—</span>}</td>
+                    return (
+                      <div key={f.id} className="flex items-start justify-between gap-4">
+                        <span className="font-body text-[12px] shrink-0" style={{ color: 'var(--muted)' }}>{f.label}</span>
+                        <span className="font-body text-[13px] text-right font-medium" style={{ color: v ? 'var(--text)' : 'var(--border)' }}>{v || '—'}</span>
+                      </div>
+                    )
                   })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
       </Card>
     </div>
   )
