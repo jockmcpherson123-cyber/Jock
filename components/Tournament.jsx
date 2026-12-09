@@ -1292,6 +1292,16 @@ function signupTotals(rows, f, tournament) {
   }
   return `${vals.length} answered`
 }
+// Option→count breakdown for a pick-from-list / yes-no question, for the compact
+// totals panel (keeps zero-count options so you can see which shirt sizes have none).
+function signupTally(rows, f, tournament) {
+  const vals = rows.map((p) => String(signupValue(p, f, tournament) || '').trim()).filter(Boolean)
+  const opts = f.type === 'yesno' ? ['Yes', 'No'] : (f.options || [])
+  const counts = new Map()
+  opts.forEach((o) => counts.set(o, 0))
+  vals.forEach((v) => counts.set(v, (counts.get(v) || 0) + 1))
+  return [...counts.entries()].map(([opt, n]) => ({ opt, n }))
+}
 
 function SignupsTab({ tournament, people, showToast }) {
   const [search, setSearch] = useState('')
@@ -1299,6 +1309,7 @@ function SignupsTab({ tournament, people, showToast }) {
   const fields = useMemo(() => signupFieldsOf(tournament), [tournament])
   const nameField = fields.find((f) => f.map === 'name')
   const cols = fields.filter((f) => f.map !== 'name') // name is the row header
+  const countable = cols.filter((f) => f.type === 'select' || f.type === 'yesno') // tally these up top
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -1351,7 +1362,28 @@ function SignupsTab({ tournament, people, showToast }) {
         <GhostBtn onClick={download} icon={Download}>Download sheet</GhostBtn>
       </div>
 
-      <p className="text-[12px]" style={{ color: 'var(--muted)' }}>{rows.length} {rows.length === 1 ? 'person' : 'people'} shown · scroll sideways to see every question · totals are along the bottom.</p>
+      {/* Totals — compact, up top so you never have to scroll sideways for them */}
+      {countable.length > 0 && (
+        <Card>
+          <p className="font-body text-[11px] font-bold uppercase tracking-wide mb-2.5" style={{ color: 'var(--muted)' }}>Totals · {rows.length} {rows.length === 1 ? 'person' : 'people'}</p>
+          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+            {countable.map((f) => (
+              <div key={f.id}>
+                <p className="font-body text-[12px] font-semibold mb-1.5" style={{ color: 'var(--text)' }}>{f.label}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {signupTally(rows, f, tournament).map(({ opt, n }) => (
+                    <span key={opt} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px]" style={n > 0 ? { background: 'var(--active)', color: 'var(--accent)', fontWeight: 700 } : { background: 'var(--surface)', color: 'var(--muted)', border: '1px solid var(--border)' }}>
+                      {opt} <b className="tnum">{n}</b>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <p className="text-[12px]" style={{ color: 'var(--muted)' }}>{rows.length} {rows.length === 1 ? 'person' : 'people'} shown · scroll the sheet sideways for every answer · the counts you need are in Totals above.</p>
 
       {/* Sheet */}
       <Card style={{ padding: 0, overflow: 'hidden' }}>
@@ -1374,14 +1406,6 @@ function SignupsTab({ tournament, people, showToast }) {
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr>
-                <td style={{ ...tdBase, ...stickyL, background: 'var(--active)', fontWeight: 800, color: 'var(--accent)', borderTop: '2px solid var(--border)', borderBottom: 'none', whiteSpace: 'nowrap' }}>Totals · {rows.length}</td>
-                {cols.map((f) => (
-                  <td key={f.id} style={{ ...tdBase, background: 'var(--active)', fontWeight: 700, color: 'var(--text)', borderTop: '2px solid var(--border)', borderBottom: 'none', fontSize: 12, minWidth: 90 }}>{signupTotals(rows, f, tournament)}</td>
-                ))}
-              </tr>
-            </tfoot>
           </table>
         </div>
       </Card>
