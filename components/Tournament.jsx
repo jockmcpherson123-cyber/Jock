@@ -1401,7 +1401,7 @@ const VENDOR_TIERS = [
   { name: 'Industry Partner', bg: '#1FA463', fg: '#ffffff' },
 ]
 const TIER_STYLE = Object.fromEntries(VENDOR_TIERS.map((t) => [t.name, t]))
-const DEFAULT_TIER_AMOUNTS = { Platinum: 0, Gold: 0, Silver: 0, Bronze: 0, 'Industry Partner': 1000 }
+const DEFAULT_TIER_AMOUNTS = { Platinum: 0, Gold: 0, Silver: 0, Bronze: 0, 'Industry Partner': 0 }
 const vid = () => 'v_' + Math.random().toString(36).slice(2, 9)
 const money = (n) => `$${Number(n || 0).toLocaleString('en-US')}`
 const numOf = (x) => { const n = Number(String(x ?? '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n }
