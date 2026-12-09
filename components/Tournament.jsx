@@ -1364,34 +1364,30 @@ function SignupsTab({ tournament, people, showToast }) {
         <GhostBtn onClick={download} icon={Download}>Download sheet</GhostBtn>
       </div>
 
-      {/* Totals — clean count bars, up top, never scroll sideways */}
+      {/* Totals — light flowing text, no boxes */}
       {countable.length > 0 && (
-        <Card>
-          <p className="font-body text-[11px] font-bold uppercase tracking-wide mb-3" style={{ color: 'var(--muted)' }}>Totals · {rows.length} {rows.length === 1 ? 'person' : 'people'}</p>
-          <div className="grid gap-x-8 gap-y-5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))' }}>
+        <div className="py-1">
+          <p className="font-body text-[11px] font-bold uppercase tracking-wide mb-2.5" style={{ color: 'var(--muted)' }}>Totals · {rows.length} {rows.length === 1 ? 'person' : 'people'}</p>
+          <div className="space-y-2">
             {countable.map((f) => {
               const tally = signupTally(rows, f, tournament)
               const present = tally.filter((t) => t.n > 0).sort((a, b) => b.n - a.n)
               const zeros = tally.filter((t) => t.n === 0).map((t) => t.opt)
-              const max = Math.max(1, ...present.map((t) => t.n))
               return (
-                <div key={f.id}>
-                  <p className="font-body text-[12px] font-semibold mb-2" style={{ color: 'var(--text)' }}>{f.label}</p>
-                  <div className="space-y-1">
-                    {present.length === 0 && <p className="font-body text-[12px]" style={{ color: 'var(--muted)' }}>No answers yet</p>}
+                <div key={f.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 7 }}>
+                  <span className="font-body text-[13px] font-semibold" style={{ color: 'var(--text)', minWidth: 130 }}>{f.label}</span>
+                  <span className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+                    {present.length === 0 && <span className="font-body text-[12px]" style={{ color: 'var(--muted)' }}>no answers yet</span>}
                     {present.map((t) => (
-                      <div key={t.opt} className="flex items-center justify-between gap-3 rounded px-2 py-1" style={{ background: `linear-gradient(to right, var(--active) ${(t.n / max) * 100}%, transparent ${(t.n / max) * 100}%)` }}>
-                        <span className="font-body text-[12px]" style={{ color: 'var(--text)' }}>{t.opt}</span>
-                        <span className="font-body text-[13px] font-extrabold tnum" style={{ color: 'var(--accent)' }}>{t.n}</span>
-                      </div>
+                      <span key={t.opt} className="font-body text-[13px]" style={{ color: 'var(--text-2)' }}>{t.opt} <b className="tnum" style={{ color: 'var(--accent)' }}>{t.n}</b></span>
                     ))}
-                  </div>
-                  {zeros.length > 0 && <p className="font-body text-[11px] mt-1.5" style={{ color: 'var(--muted)' }}>None: {zeros.join(' · ')}</p>}
+                    {zeros.length > 0 && <span className="font-body text-[11px]" style={{ color: 'var(--muted)' }}>· none: {zeros.join(', ')}</span>}
+                  </span>
                 </div>
               )
             })}
           </div>
-        </Card>
+        </div>
       )}
 
       {/* People — one line each, tap to open full answers (no sideways scroll) */}
