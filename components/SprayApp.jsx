@@ -6789,6 +6789,9 @@ function WhiteboardModule({ user, nav, hideChrome }) {
   const [mowSub, setMowSub] = useState('routes')
   const [drawer, setDrawer] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
+  // The Job Board's currently-selected day, lifted up so the header "TV board"
+  // links can open the board on that same day (not always today).
+  const [boardDate, setBoardDate] = useState(localDateISO())
 
   const [wbLoaded, setWbLoaded] = useState(false)
   useEffect(() => { (async () => { try { setSettings(await db.fetchSettings()) } catch (e) { console.error(e) } finally { setWbLoaded(true) } })() }, [])
@@ -6809,6 +6812,15 @@ function WhiteboardModule({ user, nav, hideChrome }) {
     try { await db.saveSettings({ courseInfo: next }) } catch (e) { console.error(e) }
   }
   const active = WB_SECTIONS.find((s) => s.key === section) || WB_SECTIONS[0]
+  // Build the TV-board URL, carrying the Job Board's selected day (and course).
+  // When the selected day is today we leave ?date off so the board stays live.
+  const boardHref = (courseName) => {
+    const p = new URLSearchParams()
+    if (courseName) p.set('course', courseName)
+    if (boardDate && boardDate !== localDateISO()) p.set('date', boardDate)
+    const qs = p.toString()
+    return qs ? `/board?${qs}` : '/board'
+  }
 
   const Nav = ({ onPick }) => (
     <nav className="space-y-1">
@@ -6844,12 +6856,12 @@ function WhiteboardModule({ user, nav, hideChrome }) {
                 <>
                   <span className="font-body text-[10px] font-bold uppercase tracking-wide hidden sm:inline" style={{ color: 'rgba(255,255,255,0.5)' }}>TV</span>
                   {courses.map((c) => (
-                    <a key={c.name} href={`/board?course=${encodeURIComponent(c.name)}`} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title={`Open the ${c.name} board for a shop TV`}>{c.name}</a>
+                    <a key={c.name} href={boardHref(c.name)} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title={`Open the ${c.name} board for a shop TV`}>{c.name}</a>
                   ))}
-                  <a href="/board" target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title="Open the whole-property board">All</a>
+                  <a href={boardHref("")} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title="Open the whole-property board">All</a>
                 </>
               ) : (
-                <a href="/board" target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-3 py-2 rounded-full flex items-center gap-1.5" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title="Open the live board for the shop TV">
+                <a href={boardHref("")} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-3 py-2 rounded-full flex items-center gap-1.5" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title="Open the live board for the shop TV">
                   <BarChart3 size={13} /> TV board
                 </a>
               )}
@@ -6884,12 +6896,12 @@ function WhiteboardModule({ user, nav, hideChrome }) {
               <>
                 <span className="font-body text-[10px] font-bold uppercase tracking-wide hidden sm:inline" style={{ color: INK_3 }}>TV</span>
                 {courses.map((c) => (
-                  <a key={c.name} href={`/board?course=${encodeURIComponent(c.name)}`} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: PAPER, color: FOREST, border: `1px solid ${HAIR}` }} title={`Open the ${c.name} board for a shop TV`}>{c.name}</a>
+                  <a key={c.name} href={boardHref(c.name)} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: PAPER, color: FOREST, border: `1px solid ${HAIR}` }} title={`Open the ${c.name} board for a shop TV`}>{c.name}</a>
                 ))}
-                <a href="/board" target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: PAPER, color: FOREST, border: `1px solid ${HAIR}` }} title="Open the whole-property board">All</a>
+                <a href={boardHref("")} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: PAPER, color: FOREST, border: `1px solid ${HAIR}` }} title="Open the whole-property board">All</a>
               </>
             ) : (
-              <a href="/board" target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-3 py-2 rounded-full flex items-center gap-1.5" style={{ backgroundColor: PAPER, color: FOREST, border: `1px solid ${HAIR}` }} title="Open the live board for the shop TV">
+              <a href={boardHref("")} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-3 py-2 rounded-full flex items-center gap-1.5" style={{ backgroundColor: PAPER, color: FOREST, border: `1px solid ${HAIR}` }} title="Open the live board for the shop TV">
                 <BarChart3 size={13} /> TV board
               </a>
             )}
@@ -6902,7 +6914,7 @@ function WhiteboardModule({ user, nav, hideChrome }) {
           <div className="bg-white rounded-2xl border border-black/5 p-2 shadow-sm sticky top-4"><Nav /></div>
         </aside>
         <div className="flex-1 min-w-0">
-          {section === 'workboard' && <WorkboardView manage={manage} settings={settings} roster={roster} jobTypes={jobTypes} jobGroups={courseInfo.jobGroups || {}} equipment={equipment} courses={courses} crew={crew} boardMessage={courseInfo.boardMessage || ''} onSaveMessage={(m) => saveCourse({ boardMessage: m })} timeoff={courseInfo.timeoff || []} training={courseInfo.training || {}} jobCards={courseInfo.jobCards || {}} />}
+          {section === 'workboard' && <WorkboardView manage={manage} settings={settings} roster={roster} jobTypes={jobTypes} jobGroups={courseInfo.jobGroups || {}} equipment={equipment} courses={courses} crew={crew} boardMessage={courseInfo.boardMessage || ''} onSaveMessage={(m) => saveCourse({ boardMessage: m })} timeoff={courseInfo.timeoff || []} training={courseInfo.training || {}} jobCards={courseInfo.jobCards || {}} onDateChange={setBoardDate} />}
           {section === 'mowing' && (
             <div>
               <div className="flex gap-1.5 mb-4">
@@ -7107,8 +7119,11 @@ function DataQRModal({ courseInfo, saveCourse, onClose }) {
 }
 
 // The daily job board — who's doing what today. Fetches its own tasks by date.
-function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}, equipment, courses = [], crew = {}, boardMessage = '', onSaveMessage, timeoff = [], training = {}, jobCards = {} }) {
+function WorkboardView({ manage, settings, roster = [], jobTypes, jobGroups = {}, equipment, courses = [], crew = {}, boardMessage = '', onSaveMessage, timeoff = [], training = {}, jobCards = {}, onDateChange }) {
   const [date, setDate] = useState(localDateISO())
+  // Tell the shell which day is showing, so the header "TV board" links open the
+  // board on this same day.
+  useEffect(() => { if (onDateChange) onDateChange(date) }, [date, onDateChange])
   const [msgDraft, setMsgDraft] = useState(boardMessage)
   useEffect(() => { setMsgDraft(boardMessage) }, [boardMessage])
   const [tasks, setTasks] = useState([])

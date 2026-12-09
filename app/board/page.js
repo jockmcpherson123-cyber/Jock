@@ -9,16 +9,22 @@ import CrewBoard from '@/components/CrewBoard'
 export const metadata = { title: 'Crew Board' }
 export const dynamic = 'force-dynamic'
 
-export default async function BoardPage() {
+export default async function BoardPage({ searchParams }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  // Server-fetch today's board + settings so the board is in the first HTML.
+  // Optional ?date=YYYY-MM-DD pins the board to a chosen day (e.g. "TV board"
+  // pressed after going back a day on the Job Board). No/invalid date = today.
+  const sp = await searchParams
+  const rawDate = typeof sp?.date === 'string' ? sp.date : ''
+  const pinnedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : ''
+
+  // Server-fetch the board + settings so it's in the first HTML.
   // Best-effort: if anything fails, the client component loads it the usual way.
   let initial = null
   try {
-    const d = new Date().toISOString().slice(0, 10)
+    const d = pinnedDate || new Date().toISOString().slice(0, 10)
     const [tasksRes, settingsRes] = await Promise.all([
       supabase.from('crew_tasks').select('*').eq('task_date', d).order('sort', { ascending: true }),
       supabase.from('app_settings').select('course_info, location').eq('id', 1).maybeSingle(),
@@ -36,5 +42,5 @@ export default async function BoardPage() {
     }
   } catch { initial = null }
 
-  return <CrewBoard initial={initial} />
+  return <CrewBoard initial={initial} pinnedDate={pinnedDate || null} />
 }

@@ -44,8 +44,11 @@ const cbPersonColor = (crew, name) => { const c = (crew && crew[name]) || {}; if
 
 // `pub` (a club key) turns this into the no-login phone view: it reads today's
 // board from the public /api/crew endpoint and polls instead of using Realtime.
-export default function CrewBoard({ pub = null, initial = null }) {
-  const [date, setDate] = useState(initial?.date || todayStr())
+export default function CrewBoard({ pub = null, initial = null, pinnedDate = null }) {
+  // A pinned date (?date= on the TV board) keeps the board on a chosen day and
+  // stops the midnight rollover from snapping it back to today.
+  const pinned = /^\d{4}-\d{2}-\d{2}$/.test(pinnedDate || '') ? pinnedDate : ''
+  const [date, setDate] = useState(initial?.date || pinned || todayStr())
   // Optional ?course=Blue in the URL sets the starting course; the on-screen
   // All / Blue / Gold toggle can switch it live on the screen too.
   const [course, setCourse] = useState(() => (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('course') || '') : ''))
@@ -228,8 +231,8 @@ export default function CrewBoard({ pub = null, initial = null }) {
     const tick = () => {
       const now = new Date()
       setClock(now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))
-      const t = todayStr()
-      if (t !== dateRef.current) setDate(t)
+      // Roll to the new day at midnight — but never when pinned to a chosen date.
+      if (!pinned) { const t = todayStr(); if (t !== dateRef.current) setDate(t) }
     }
     tick()
     const id = setInterval(tick, 15000)
