@@ -288,8 +288,6 @@ export default function CrewBoard({ pub = null, initial = null }) {
                       <span style={{ width: '1.9vw', height: '1.9vw', minWidth: 28, minHeight: 28, borderRadius: '50%', background: '#1E3A5F', color: '#fff', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.05vw' }}>{sk}</span>
                       <span style={{ fontSize: 'clamp(16px,1.5vw,26px)', fontWeight: 800, color: '#1A1F36' }}>{ZONE[sk]}</span>
                       <span style={{ fontSize: 'clamp(12px,1vw,18px)', color: '#687385' }}>{TIMEL[sk]}</span>
-                      <div style={{ flex: 1 }} />
-                      <span style={{ fontSize: 'clamp(12px,1vw,18px)', color: '#687385', fontWeight: 700 }}>{jkeys.length} jobs · {onN} on</span>
                     </div>
                     <div style={{ columnCount: cols, columnGap: '1vw' }}>
                       {jkeys.map((jk) => {
@@ -385,8 +383,8 @@ export default function CrewBoard({ pub = null, initial = null }) {
               </div>
             </div>
           )}
-          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: '0.3vw' }}>
-            <div style={{ width: '100%', maxWidth: 150 }}>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '0.3vw' }}>
+            <div style={{ height: '100%', aspectRatio: '200 / 420', maxWidth: '100%', display: 'flex', alignItems: 'center' }}>
               <HoleMap courseInfo={courseInfo} courseName={course} orientation="vertical" />
             </div>
           </div>
