@@ -91,10 +91,14 @@ for (const tab of WANT) {
   for (let r=0;r<g.length;r++){
     const row = g[r] || []
     const get = (c)=> trim(row[c])
-    // section marker?
+    // section marker? Only the left columns — the side-list rosters on the right
+    // contain literal "Gold Course"/course text that must NOT be read as a marker.
     let markerCol=-1, mName=null
-    for (let c=0;c<row.length;c++){ const cc=canonCourse(get(c)); if(cc){ markerCol=c; mName=cc; break } }
-    if (mName){ course=mName; cols=null; supervisor=supFromRow(row,markerCol); if(supervisor) sups[course]=supervisor; continue }
+    for (let c=0;c<=4 && c<row.length;c++){ const cc=canonCourse(get(c)); if(cc){ markerCol=c; mName=cc; break } }
+    // New course section. Keep the last-known column layout (a tab is internally
+    // consistent) so a section without its own Assignment/Personnel header — e.g.
+    // Gold Course after a "Morning"/"Evening" label — still reads its rows.
+    if (mName){ course=mName; supervisor=supFromRow(row,markerCol); if(supervisor) sups[course]=supervisor; continue }
     // header row? 'Assignment' with 'Personnel' to its right
     let aCol=-1
     for (let c=0;c<row.length;c++){ if(get(c).toLowerCase()==='assignment'){ aCol=c; break } }
