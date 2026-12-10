@@ -13,7 +13,7 @@ import {
   Clock, AlertTriangle, Camera, Printer, Upload, Link2, Search, X, Pencil,
   UserCheck, ChevronUp, ChevronDown, Copy, Tv, Download, Image as ImageIcon,
   Bell, Send, Phone, LayoutDashboard, ArrowRight, Menu, Moon, Sun,
-  GripVertical, CheckSquare, Square, Table as TableIcon, Handshake,
+  GripVertical, CheckSquare, Square, Table as TableIcon, Handshake, LayoutGrid,
 } from 'lucide-react'
 import { DndContext, closestCorners, PointerSensor, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -283,6 +283,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
     ['setup', 'Setup', Trophy],
     ['roster', 'Roster', Users],
     ['signups', 'Sign-ups', TableIcon],
+    ['shiftboard', 'Shift Board', LayoutGrid],
     ['vendors', 'Vendors', Handshake],
     ['checkin', 'Check-In', UserCheck],
     ['jobs', 'Job Board', ClipboardList],
@@ -359,6 +360,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
           {tab === 'overview' && <OverviewTab tournament={selected} people={people} onNav={setTab} showToast={showToast} />}
           {tab === 'roster' && <RosterTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
           {tab === 'signups' && <SignupsTab tournament={selected} people={people} showToast={showToast} />}
+          {tab === 'shiftboard' && <ShiftBoardTab tournament={selected} people={people} showToast={showToast} />}
           {tab === 'vendors' && <VendorsTab tournament={selected} onSave={saveTournament} showToast={showToast} />}
           {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
           {tab === 'jobs' && <JobsTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
@@ -1423,6 +1425,214 @@ function SignupsTab({ tournament, people, showToast }) {
           )
         })}
       </Card>
+    </div>
+  )
+}
+
+// ── SHIFT BOARD ──────────────────────────────────────────────────────────────
+// The tournament's daily job plan, imported from the workbook. Looks like the
+// grounds Workboard: course toggle + day arrows + AM/PM, jobs with people
+// stacked underneath. Separate from the daily crew_tasks board. Editable live.
+const TSB_COURSES = ['Front 9', 'Back 9', 'Gold Course']
+const TSB_DOW = ['', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+function ShiftBoardTab({ tournament, people, showToast }) {
+  const selId = tournament?.id
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [day, setDay] = useState(1)
+  const [half, setHalf] = useState('AM')
+  const [course, setCourse] = useState('Front 9')
+  const [view, setView] = useState('Jobs')
+  const [picking, setPicking] = useState(null)   // slot id awaiting a person
+  const [seeding, setSeeding] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const [addingJob, setAddingJob] = useState(false)
+  const [newJob, setNewJob] = useState('')
+
+  const load = useCallback(async () => {
+    if (!selId) { setRows([]); setLoading(false); return }
+    try { setRows(await db.fetchShiftAssignments(selId)) } catch (e) { console.error(e) }
+    setLoading(false)
+  }, [selId])
+  useEffect(() => { setLoading(true); load() }, [load])
+  useEffect(() => { if (!selId) return; const off = db.subscribeShiftAssignments(selId, load); return off }, [selId, load])
+
+  const shiftRows = rows.filter((r) => r.day === day && r.half === half && r.course === course)
+  const groups = useMemo(() => {
+    const m = new Map()
+    for (const r of [...shiftRows].sort((a, b) => a.sort - b.sort)) {
+      if (!m.has(r.assignment)) m.set(r.assignment, { assignment: r.assignment, tools: r.tools, slots: [] })
+      const g = m.get(r.assignment); if (!g.tools && r.tools) g.tools = r.tools; g.slots.push(r)
+    }
+    return [...m.values()]
+  }, [shiftRows])
+  const supervisor = shiftRows.find((r) => r.supervisor)?.supervisor || ''
+  const nextSort = shiftRows.length ? Math.max(...shiftRows.map((r) => r.sort)) + 1 : 0
+  // Crew view: group this day+shift's slots by person (across all courses).
+  const byPerson = useMemo(() => {
+    const m = new Map()
+    for (const r of rows.filter((x) => x.day === day && x.half === half)) {
+      const key = r.personName || '— Unassigned —'
+      if (!m.has(key)) m.set(key, [])
+      m.get(key).push(r)
+    }
+    return [...m.entries()].sort((a, b) => (a[0] === '— Unassigned —' ? 1 : b[0] === '— Unassigned —' ? -1 : a[0].localeCompare(b[0])))
+  }, [rows, day, half])
+
+  // People available to assign — hide a Morning-only person on PM, etc.
+  const assignable = (people || []).filter((p) => {
+    const sc = (p.data?.schedule || p.schedule || '').toLowerCase()
+    if (half === 'PM' && /morning/.test(sc)) return false
+    if (half === 'AM' && /afternoon|evening/.test(sc)) return false
+    return true
+  })
+  const assignedNames = new Set(shiftRows.filter((r) => r.personName).map((r) => r.personName))
+
+  const assign = async (slot, p) => { setPicking(null); try { await db.updateShiftAssignment(slot.id, { personId: p.id, personName: p.name }); load() } catch (e) { console.error(e); showToast && showToast('Save failed') } }
+  const unassign = async (slot) => { try { await db.updateShiftAssignment(slot.id, { personId: null, personName: '' }); load() } catch (e) { console.error(e) } }
+  const editField = async (id, patch) => { try { await db.updateShiftAssignment(id, patch); load() } catch (e) { console.error(e) } }
+  const renameJob = async (g, name) => { if (!name || name === g.assignment) return; try { await Promise.all(g.slots.map((s) => db.updateShiftAssignment(s.id, { assignment: name }))); load() } catch (e) { console.error(e) } }
+  const setToolsForJob = async (g, tools) => { try { await Promise.all(g.slots.map((s) => db.updateShiftAssignment(s.id, { tools }))); load() } catch (e) { console.error(e) } }
+  const addSlot = async (g) => { try { await db.addShiftAssignment(selId, { day, half, course, assignment: g.assignment, tools: g.tools, area: '', supervisor, sort: nextSort }); load() } catch (e) { console.error(e) } }
+  const delSlot = async (slot) => { try { await db.deleteShiftAssignment(slot.id); load() } catch (e) { console.error(e) } }
+  const delJob = async (g) => { if (!window.confirm(`Remove "${g.assignment}" and its ${g.slots.length} slot(s)?`)) return; try { await Promise.all(g.slots.map((s) => db.deleteShiftAssignment(s.id))); load() } catch (e) { console.error(e) } }
+  const addJob = async () => { const n = newJob.trim(); if (!n) return; setAddingJob(false); setNewJob(''); try { await db.addShiftAssignment(selId, { day, half, course, assignment: n, supervisor, sort: nextSort }); load() } catch (e) { console.error(e) } }
+  const saveSup = async (name) => { try { await db.setShiftSupervisor(selId, day, half, course, name); load() } catch (e) { console.error(e) } }
+
+  const doSeed = async () => {
+    if (seeding) return
+    if (!window.confirm('Load the full shift plan from the workbook? This replaces any shift-board data for this tournament.')) return
+    setSeeding(true)
+    try {
+      const res = await fetch('/tournament-shift-seed.json'); const j = await res.json()
+      const n = await db.seedShiftAssignments(selId, j.rows || [])
+      showToast && showToast(`Loaded ${n} job slots`); await load()
+    } catch (e) { console.error(e); showToast && showToast('Load failed') }
+    setSeeding(false)
+  }
+  const doCopy = async (toDay, toHalf) => {
+    setCopyOpen(false)
+    if (toDay === day && toHalf === half) return
+    try { const n = await db.copyShift(selId, { day, half }, { day: toDay, half: toHalf }); showToast && showToast(`Copied ${n} jobs to Day ${toDay} ${toHalf}`); setDay(toDay); setHalf(toHalf); load() }
+    catch (e) { console.error(e); showToast && showToast('Copy failed') }
+  }
+  const printShift = () => {
+    const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+    const body = groups.map((g) => `<div class="job"><div class="jh">${esc(g.assignment)} <span class="tl">${esc(g.tools)}</span></div>${g.slots.map((s) => `<div class="pr"><span>${esc(s.personName || '—')}</span><span class="ar">${esc(s.area)}</span></div>`).join('')}</div>`).join('')
+    const w = window.open('', '_blank'); if (!w) return
+    w.document.write(`<html><head><title>${esc(tournament.name)} — ${course} · Day ${day} ${half}</title><style>
+      body{font-family:-apple-system,Helvetica,Arial,sans-serif;margin:24px;color:#13293D}
+      h1{font-size:17px;margin:0 0 2px} .sub{color:#666;font-size:12px;margin-bottom:12px}
+      .wrap{column-width:230px;column-gap:14px} .job{break-inside:avoid;border:1px solid #ccc;border-radius:7px;margin-bottom:8px;overflow:hidden}
+      .jh{background:#eef;padding:5px 8px;font-weight:700;font-size:12px} .jh .tl{color:#888;font-weight:400;font-size:10px}
+      .pr{display:flex;justify-content:space-between;padding:3px 8px;border-top:1px solid #eee;font-size:12px} .pr .ar{color:#888;font-size:10px}
+    </style></head><body><h1>${esc(tournament.name)}</h1><div class="sub">${esc(course)} · Day ${day} (${TSB_DOW[day]}) · ${half} · Supervisor: ${esc(supervisor || '—')}</div><div class="wrap">${body}</div></body></html>`)
+    w.document.close(); w.focus(); setTimeout(() => { try { w.print() } catch { /* ignore */ } }, 300)
+  }
+
+  if (loading) return <Card><p className="text-sm text-center py-6" style={{ color: 'var(--muted)' }}>Loading shift board…</p></Card>
+
+  if (rows.length === 0) {
+    return (
+      <Card>
+        <div className="text-center py-8">
+          <LayoutGrid size={30} style={{ color: 'var(--muted)' }} className="mx-auto mb-3" />
+          <p className="font-body text-base font-semibold mb-1" style={{ color: 'var(--text)' }}>No shift board yet</p>
+          <p className="font-body text-sm mb-4" style={{ color: 'var(--muted)' }}>Load the whole-week job plan from the workbook — every Front 9 / Back 9 / Gold Course job, as open slots you then staff.</p>
+          <NavyBtn onClick={doSeed} disabled={seeding} icon={Upload}>{seeding ? 'Loading…' : 'Load the plan from the workbook'}</NavyBtn>
+        </div>
+      </Card>
+    )
+  }
+
+  const pill = (on) => ({ padding: '6px 12px', fontSize: 12, fontWeight: 700, background: on ? 'var(--accent)' : 'var(--surface)', color: on ? 'var(--on-accent)' : 'var(--text-2)', border: 'none', cursor: 'pointer' })
+  const seg = { display: 'inline-flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }
+
+  return (
+    <div className="space-y-3">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div style={seg}>{TSB_COURSES.map((c) => <button key={c} onClick={() => setCourse(c)} style={{ ...pill(course === c), padding: '6px 11px' }}>{c}</button>)}</div>
+        <div className="inline-flex items-center gap-2 rounded-lg px-2" style={{ border: '1px solid var(--border)', background: 'var(--surface)' }}>
+          <button onClick={() => setDay((d) => Math.max(1, d - 1))} style={{ color: 'var(--muted)', fontWeight: 800, fontSize: 16, padding: '4px 6px' }}>‹</button>
+          <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--text)', minWidth: 78, textAlign: 'center' }}>Day {day} · {TSB_DOW[day]}</span>
+          <button onClick={() => setDay((d) => Math.min(8, d + 1))} style={{ color: 'var(--muted)', fontWeight: 800, fontSize: 16, padding: '4px 6px' }}>›</button>
+        </div>
+        <div style={seg}>{['Jobs', 'Crew'].map((v) => <button key={v} onClick={() => setView(v)} style={pill(view === v)}>{v}</button>)}</div>
+        <div style={seg}>{['AM', 'PM'].map((h) => <button key={h} onClick={() => setHalf(h)} style={pill(half === h)}>{h}</button>)}</div>
+        <div className="flex-1" />
+        <div className="relative">
+          <GhostBtn onClick={() => setCopyOpen((o) => !o)} icon={Copy}>Copy shift</GhostBtn>
+          {copyOpen && (
+            <div className="absolute right-0 mt-1 z-20 rounded-lg p-2" style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', width: 220 }}>
+              <p className="text-[11px] font-semibold mb-1.5" style={{ color: 'var(--muted)' }}>Copy this {half} shift to…</p>
+              <div className="grid grid-cols-2 gap-1">
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((d) => ['AM', 'PM'].map((h) => (
+                  <button key={`${d}${h}`} onClick={() => doCopy(d, h)} disabled={d === day && h === half} className="text-[11px] py-1 rounded disabled:opacity-30" style={{ border: '1px solid var(--border)', color: 'var(--text-2)' }}>D{d} {h}</button>
+                )))}
+              </div>
+            </div>
+          )}
+        </div>
+        <GhostBtn onClick={printShift} icon={Printer}>PDF</GhostBtn>
+      </div>
+
+      {/* Supervisor line */}
+      <div className="flex items-center justify-between">
+        <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{course} · {half} · Day {day}</div>
+        {view === 'Jobs' && (
+          <div className="text-[12px]" style={{ color: 'var(--text-2)' }}>Supervisor:{' '}
+            <input defaultValue={supervisor} key={`${course}-${day}-${half}-${supervisor}`} onBlur={(e) => saveSup(e.target.value.trim())} placeholder="—" className="font-semibold px-1.5 py-0.5 rounded" style={{ color: 'var(--text)', background: 'transparent', border: '1px solid transparent', width: 130 }} onFocus={(e) => (e.target.style.border = '1px solid var(--border)')} />
+          </div>
+        )}
+      </div>
+
+      {view === 'Jobs' ? (
+        <>
+          <div style={{ columnWidth: 240, columnGap: 11 }}>
+            {groups.map((g, gi) => (
+              <div key={g.assignment + gi} style={{ breakInside: 'avoid', border: '1px solid var(--border)', borderLeft: `3px solid var(--accent)`, borderRadius: 8, background: 'var(--surface)', marginBottom: 9, overflow: 'hidden', display: 'inline-block', width: '100%' }}>
+                <div className="flex items-start justify-between gap-2 px-2.5 py-1.5" style={{ background: 'var(--side)', borderBottom: '1px solid var(--border)' }}>
+                  <input defaultValue={g.assignment} key={g.assignment} onBlur={(e) => renameJob(g, e.target.value.trim())} className="font-bold text-[12.5px] bg-transparent min-w-0 flex-1" style={{ color: 'var(--text)', border: 'none', outline: 'none' }} />
+                  <button onClick={() => delJob(g)} title="Remove job" style={{ color: 'var(--muted)' }}><Trash2 size={13} /></button>
+                </div>
+                <input defaultValue={g.tools} key={'t' + g.assignment} onBlur={(e) => setToolsForJob(g, e.target.value.trim())} placeholder="tools…" className="w-full text-[10px] px-2.5 py-1 bg-transparent" style={{ color: 'var(--muted)', border: 'none', borderBottom: '1px solid var(--border)', outline: 'none' }} />
+                {g.slots.map((s) => (
+                  <div key={s.id} className="flex items-center gap-1.5 px-2.5 py-1" style={{ borderBottom: '1px solid var(--active)' }}>
+                    {s.personName
+                      ? <span className="text-[11.5px] font-semibold truncate flex-1" style={{ color: 'var(--text)' }}>{s.personName}</span>
+                      : (picking === s.id
+                        ? <span className="flex-1"><SearchSelect autoFocus value="" options={assignable.map((p) => ({ value: p.id, label: p.name + (assignedNames.has(p.name) ? ' ✓' : '') }))} onPick={(id) => { const p = assignable.find((x) => x.id === id); if (p) assign(s, p) }} placeholder="pick…" sort /></span>
+                        : <button onClick={() => setPicking(s.id)} className="text-[11.5px] italic flex-1 text-left" style={{ color: 'var(--muted)' }}>＋ assign</button>)}
+                    {s.area !== undefined && <input defaultValue={s.area} key={'a' + s.id} onBlur={(e) => editField(s.id, { area: e.target.value.trim() })} placeholder="area" className="text-[10px] text-right bg-transparent w-20" style={{ color: 'var(--muted)', border: 'none', outline: 'none' }} />}
+                    {s.personName && <button onClick={() => unassign(s)} title="Unassign" style={{ color: 'var(--muted)' }}><X size={12} /></button>}
+                    <button onClick={() => delSlot(s)} title="Remove slot" style={{ color: 'var(--border)' }}><Trash2 size={11} /></button>
+                  </div>
+                ))}
+                <button onClick={() => addSlot(g)} className="w-full text-[10.5px] py-1" style={{ color: 'var(--accent)', fontWeight: 600 }}>＋ slot</button>
+              </div>
+            ))}
+          </div>
+          {addingJob
+            ? <div className="flex items-center gap-2"><input autoFocus value={newJob} onChange={(e) => setNewJob(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addJob()} placeholder="Job name (e.g. Mow Greens)" className="flex-1 px-3 py-2 rounded-lg text-sm" style={{ border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)' }} /><NavyBtn onClick={addJob} icon={Plus}>Add</NavyBtn><GhostBtn onClick={() => { setAddingJob(false); setNewJob('') }}>Cancel</GhostBtn></div>
+            : <GhostBtn onClick={() => setAddingJob(true)} icon={Plus}>Add job</GhostBtn>}
+        </>
+      ) : (
+        <div style={{ columnWidth: 260, columnGap: 11 }}>
+          {byPerson.map(([name, list]) => (
+            <div key={name} style={{ breakInside: 'avoid', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--surface)', marginBottom: 9, overflow: 'hidden', display: 'inline-block', width: '100%' }}>
+              <div className="px-2.5 py-1.5 font-bold text-[12.5px]" style={{ background: 'var(--side)', borderBottom: '1px solid var(--border)', color: name.startsWith('—') ? 'var(--muted)' : 'var(--text)' }}>{name} <span style={{ color: 'var(--muted)', fontWeight: 600 }}>· {list.length}</span></div>
+              {list.map((r) => (
+                <div key={r.id} className="flex items-center justify-between gap-2 px-2.5 py-1" style={{ borderBottom: '1px solid var(--active)' }}>
+                  <span className="text-[11.5px]" style={{ color: 'var(--text)' }}>{r.course.replace(' Course', '')} · {r.assignment}</span>
+                  <span className="text-[10px]" style={{ color: 'var(--muted)' }}>{r.area}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
