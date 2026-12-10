@@ -24,7 +24,7 @@ import * as db from '@/lib/db'
 import {
   PERSON_ROLES, SHIRT_SIZES, SIGNUP_FIELD_TYPES, signupFieldsOf, signupIntroOf, signupImageOf,
   uniqueCode, personStatus, rosterStats, byCommittee, shortTime,
-  committeesOf, shiftsOf, shiftLabel, qrDataUrl, courseToday, dayCheck,
+  committeesOf, shiftsOf, shiftLabel, qrDataUrl, courseToday, courseHalf, dayCheck,
   MAX_EVENT_DAYS, datesBetween, dayCount, dayShort, dayLong, defaultDayDate,
   parseHoles, holesToStr, ALL_18, BACK_9_FIRST, assignmentCheck,
 } from '@/lib/tournament'
@@ -2353,11 +2353,19 @@ function CheckInTab({ tournament, people, onReload, showToast, onSave }) {
   const [filter, setFilter] = useState('all') // all | here | waiting
   const [banner, setBanner] = useState(null) // { level, text }
   const [, force] = useState(0)
+  // Which shift the desk is checking in for. Defaults to the current half; Jock
+  // can flip it (e.g. to catch early afternoon arrivals before noon). Once he
+  // flips it by hand, the auto midday roll-over stops fighting him.
+  const [half, setHalf] = useState(courseHalf())
+  const touchedHalf = useRef(false)
+  const pickHalf = (h) => { touchedHalf.current = true; setHalf(h) }
   const lastScan = useRef({ raw: '', at: 0 }) // guard against the same badge scanned twice in a row
-  const stats = rosterStats(people)
+  const today = courseToday()
+  const stats = rosterStats(people, new Date(), today, half)
 
-  // Re-tick so "late" flips over as shift start passes.
-  useEffect(() => { const id = setInterval(() => force((n) => n + 1), 60000); return () => clearInterval(id) }, [])
+  // Re-tick so "late" flips over as shift start passes, and roll the desk to the
+  // afternoon shift on its own at midday (unless Jock set it himself).
+  useEffect(() => { const id = setInterval(() => { force((n) => n + 1); if (!touchedHalf.current) setHalf(courseHalf()) }, 60000); return () => clearInterval(id) }, [])
 
   const flash = (level, text) => { setBanner({ level, text }); setTimeout(() => setBanner(null), 3500) }
 
@@ -2369,12 +2377,11 @@ function CheckInTab({ tournament, people, onReload, showToast, onSave }) {
     lastScan.current = { raw, at: t }
     try {
       // A badge QR now carries the portal link (/me/<token>); older badges carry
-      // the plain code. Handle both. Check-in is for today (course time).
-      const today = courseToday()
+      // the plain code. Handle both. Check-in is for today's current half.
       const token = tokenFromScan(raw)
       const res = token
-        ? await db.checkInByToken(tournament.id, await sha256hex(token), today)
-        : await db.checkInByCode(tournament.id, raw, today)
+        ? await db.checkInByToken(tournament.id, await sha256hex(token), today, half)
+        : await db.checkInByCode(tournament.id, raw, today, half)
       if (res.error) { flash('err', res.error); return }
       if (res.already) flash('warn', `${res.person.name} — already in${res.at ? ` at ${shortTime(res.at)}` : ''}`)
       else flash('ok', `✓ ${res.person.name} checked in${res.at ? ` · ${shortTime(res.at)}` : ''}`)
@@ -2383,18 +2390,17 @@ function CheckInTab({ tournament, people, onReload, showToast, onSave }) {
   }, [tournament.id, onReload])
 
   const toggle = async (p) => {
-    const st = personStatus(p)
-    const today = courseToday()
+    const st = personStatus(p, new Date(), today, half)
     try {
-      if (st.key === 'in') { await db.setCheckIn(p.id, false, today); showToast(`${p.name} checked out`) }
-      else { await db.setCheckIn(p.id, true, today); showToast(`${p.name} checked in`) }
+      if (st.key === 'in') { await db.setCheckIn(p.id, false, today, half); showToast(`${p.name} checked out`) }
+      else { await db.setCheckIn(p.id, true, today, half); showToast(`${p.name} checked in`) }
       await onReload()
     } catch (e) { console.error(e); showToast('Failed') }
   }
 
   const q = search.trim().toLowerCase()
   const list = people.filter((p) => {
-    const st = personStatus(p)
+    const st = personStatus(p, new Date(), today, half)
     if (filter === 'here' && st.key !== 'in') return false
     if (filter === 'waiting' && st.key === 'in') return false
     if (!q) return true
@@ -2404,6 +2410,10 @@ function CheckInTab({ tournament, people, onReload, showToast, onSave }) {
   return (
     <div className="space-y-4">
       <GeofenceSetup tournament={tournament} onSave={onSave} showToast={showToast} />
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="text-[12px] font-semibold" style={{ color: 'var(--muted)' }}>Checking in for the <span style={{ color: 'var(--text)' }}>{half === 'AM' ? 'morning' : 'afternoon'}</span> shift</div>
+        <Segmented value={half} onChange={pickHalf} options={[['AM', 'Morning'], ['PM', 'Afternoon']]} />
+      </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <OvStat label="Checked in" value={stats.here} />
         <OvStat label="Not in" value={stats.waiting} />
@@ -2429,9 +2439,10 @@ function CheckInTab({ tournament, people, onReload, showToast, onSave }) {
 
       <div className="space-y-2">
         {list.map((p) => {
-          const st = personStatus(p)
-          const inAt = dayCheck(p)?.in
-          const method = dayCheck(p)?.method || p.data?.checkinMethod
+          const st = personStatus(p, new Date(), today, half)
+          const cell = dayCheck(p, today, half)
+          const inAt = cell?.in
+          const method = cell?.method
           const mLabel = method === 'geo' ? 'Geo' : method === 'manual' ? 'Manual' : method === 'qr' ? 'QR' : ''
           return (
             <button key={p.id} onClick={() => toggle(p)} className="w-full rounded-lg p-3 flex items-center gap-3 text-left" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>

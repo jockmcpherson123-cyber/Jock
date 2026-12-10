@@ -27,6 +27,13 @@ function todayET() {
   try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()) }
   catch { return new Date().toISOString().slice(0, 10) }
 }
+// Which half it is in Eastern time: 'AM' before noon, 'PM' from noon on. The
+// afternoon shift gets its own check-in so arrivals reset around midday.
+function halfET() {
+  let hr = new Date().getHours()
+  try { hr = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) } catch { /* local */ }
+  return hr < 12 ? 'AM' : 'PM'
+}
 
 export async function POST(request) {
   const supabase = admin()
@@ -46,14 +53,18 @@ export async function POST(request) {
     const fence = t?.data?.geofence || null
     const hasFence = !!(fence && fence.lat != null && fence.lng != null)
     const date = todayET()
+    const half = halfET()
     const d = person.data || {}
-    const already = d.checkins?.[date]?.in || null
+    // Already checked in for THIS half? Reads the per-half cell (migrating a
+    // legacy whole-day cell into its AM slot on read).
+    const dayCell = d.checkins?.[date] || null
+    const already = (dayCell ? ((dayCell.AM || dayCell.PM) ? dayCell[half] : (half === 'AM' ? dayCell : null)) : null)?.in || null
 
     // Status-only probe (no location, no manual): tell the portal what to do.
     if (body.lat == null && !body.manual) {
-      return Response.json({ ok: true, checkedIn: !!already, at: already, hasFence })
+      return Response.json({ ok: true, checkedIn: !!already, at: already, hasFence, half })
     }
-    if (already) return Response.json({ ok: true, checkedIn: true, already: true, at: already, hasFence })
+    if (already) return Response.json({ ok: true, checkedIn: true, already: true, at: already, hasFence, half })
 
     let method = 'manual'
     if (!body.manual) {
@@ -66,16 +77,21 @@ export async function POST(request) {
       method = 'geo'
     }
 
-    // Stamp the check-in (first check-in of the day wins).
+    // Stamp the check-in for this half (first check-in of the half wins). New
+    // data is per-half: checkins[date] = { AM: {...}, PM: {...} }. Migrate a
+    // legacy whole-day cell into its AM slot the first time it's touched.
     const now = new Date().toISOString()
     const checkins = { ...(d.checkins || {}) }
-    const cell = { ...(checkins[date] || {}) }
+    let day = { ...(checkins[date] || {}) }
+    if (day.in !== undefined || day.out !== undefined || day.method !== undefined) day = { AM: { in: day.in || null, out: day.out || null, method: day.method } }
+    const cell = { ...(day[half] || {}) }
     cell.in = cell.in || now; cell.out = null; cell.method = method
-    checkins[date] = cell
+    day[half] = cell
+    checkins[date] = day
     const nextData = { ...d, checkins, checkedInAt: cell.in, checkedOutAt: null, checkinMethod: method }
     const { error: e2 } = await supabase.from('tournament_people').update({ data: nextData, updated_at: now }).eq('id', person.id)
     if (e2) return Response.json({ ok: false, error: 'save failed' })
-    return Response.json({ ok: true, checkedIn: true, at: cell.in, method, hasFence })
+    return Response.json({ ok: true, checkedIn: true, at: cell.in, method, hasFence, half })
   } catch {
     return Response.json({ ok: false, error: 'error' })
   }

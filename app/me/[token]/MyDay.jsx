@@ -2,7 +2,7 @@
 
 // The crew "My Day" portal. One bundle from portal_bundle(token) drives every
 // tab — switching tabs makes no new request. Times are course time (Eastern).
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 // ── Course-time (Eastern) helpers ────────────────────────────────────────────
 function nowEastern() {
@@ -127,8 +127,12 @@ function CheckInCard({ token }) {
   const [st, setSt] = useState('loading') // loading | working | in | far | prompt | nofence | error
   const [at, setAt] = useState(null)
   const [dist, setDist] = useState(null)
+  const [half, setHalf] = useState(null) // 'AM' | 'PM' — which shift this check-in is for
+  const stRef = useRef(st)
+  useEffect(() => { stRef.current = st }, [st])
   const post = (body) => fetch('/api/portal-checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, ...body }) }).then((r) => r.json())
   const apply = (r) => {
+    if (r?.half) setHalf(r.half)
     if (r?.checkedIn) { setSt('in'); setAt(r.at); return }
     if (r?.far) { setSt('far'); setDist(r.distanceYd); return }
     if (r?.noFence) { setSt('nofence'); return }
@@ -143,24 +147,36 @@ function CheckInCard({ token }) {
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     )
   }
+  // Probe the current half. Re-runs on mount, when the tab is re-opened, and on a
+  // slow timer — so when the day crosses into the afternoon it re-asks the crew to
+  // check in for the afternoon shift even if they never closed the page.
+  const probe = () => {
+    if (stRef.current === 'working') return
+    post({}).then((r) => { if (r?.half) setHalf(r.half); if (r?.checkedIn) { setSt('in'); setAt(r.at) } else if (r?.hasFence) tryGeo(); else setSt('prompt') }).catch(() => setSt('prompt'))
+  }
   useEffect(() => {
-    post({}).then((r) => { if (r?.checkedIn) { setSt('in'); setAt(r.at) } else if (r?.hasFence) tryGeo(); else setSt('prompt') }).catch(() => setSt('prompt'))
+    probe()
+    const onVis = () => { if (document.visibilityState === 'visible') probe() }
+    document.addEventListener('visibilitychange', onVis)
+    const id = setInterval(probe, 120000) // catch the midday roll-over
+    return () => { document.removeEventListener('visibilitychange', onVis); clearInterval(id) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const manual = () => { setSt('working'); post({ manual: true }).then(apply).catch(() => setSt('prompt')) }
   const fmt = (iso) => { try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) } catch { return '' } }
+  const shiftWord = half === 'PM' ? 'afternoon' : half === 'AM' ? 'morning' : ''
 
   const base = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '14px 16px' }
   if (st === 'in') return (
     <div style={{ ...base, borderColor: 'var(--good-fg, #1FA463)', display: 'flex', alignItems: 'center', gap: 12 }}>
       <span style={{ width: 38, height: 38, borderRadius: 999, background: '#E7F6EE', color: 'var(--good-fg, #1FA463)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 800, flexShrink: 0 }}>✓</span>
-      <div><div style={{ fontSize: 16, fontWeight: 700 }}>Checked in</div><div style={{ fontSize: 13, color: 'var(--muted)' }}>{at ? `${fmt(at)} · you're on site` : "you're on site"}</div></div>
+      <div><div style={{ fontSize: 16, fontWeight: 700 }}>Checked in{shiftWord ? ` — ${shiftWord}` : ''}</div><div style={{ fontSize: 13, color: 'var(--muted)' }}>{at ? `${fmt(at)} · you're on site` : "you're on site"}</div></div>
     </div>
   )
   if (st === 'loading' || st === 'working') return <div style={{ ...base, color: 'var(--muted)', fontSize: 14 }}>Checking you in…</div>
   if (st === 'far') return (
     <div style={{ ...base }}>
-      <div style={{ fontSize: 15, fontWeight: 700 }}>Almost there</div>
+      <div style={{ fontSize: 15, fontWeight: 700 }}>Almost there{shiftWord === 'afternoon' ? ' — afternoon shift' : ''}</div>
       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>You're about {dist} yds away — it'll check you in once you reach the course.</div>
       <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
         <button onClick={tryGeo} style={{ flex: 1, padding: '9px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontWeight: 700, fontSize: 13 }}>Try again</button>
@@ -171,8 +187,8 @@ function CheckInCard({ token }) {
   // prompt / nofence / error → manual check-in
   return (
     <div style={{ ...base }}>
-      <div style={{ fontSize: 15, fontWeight: 700 }}>Check in</div>
-      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>Tap when you're on site so we know you've arrived.</div>
+      <div style={{ fontSize: 15, fontWeight: 700 }}>{shiftWord === 'afternoon' ? 'Afternoon check-in' : 'Check in'}</div>
+      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>Tap when you're on site so we know you've arrived{shiftWord === 'afternoon' ? ' for the afternoon' : ''}.</div>
       <button onClick={manual} style={{ width: '100%', marginTop: 10, padding: '10px', borderRadius: 8, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700, fontSize: 14 }}>I'm here — check me in</button>
     </div>
   )
