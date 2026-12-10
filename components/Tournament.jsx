@@ -2318,17 +2318,6 @@ function CheckInTab({ tournament, people, onReload, showToast, onSave }) {
         }>{banner.text}</div>
       )}
 
-      {/* How to scan */}
-      <Segmented value={mode} onChange={setMode} options={[['scanner', 'Barcode scanner'], ['camera', 'Camera'], ['off', 'By hand']]} />
-
-      {mode === 'scanner' && <ScannerBox onCode={doCode} />}
-      {mode === 'camera' && (
-        <div>
-          <QrScanner onScan={doCode} onClose={() => setMode('off')} />
-          <p className="text-xs text-center mt-2" style={{ color: 'var(--muted)' }}>Point the camera at a badge QR code. Keep it in the frame — check-ins pop up above.</p>
-        </div>
-      )}
-
       {/* Search + filter + tap list */}
       <div className="flex items-center gap-2 rounded-md px-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
         <Search size={16} className="shrink-0" style={{ color: 'var(--muted)' }} />
