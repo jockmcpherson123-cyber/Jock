@@ -286,7 +286,6 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
     ['shiftboard', 'Shift Board', LayoutGrid],
     ['vendors', 'Vendors', Handshake],
     ['checkin', 'Check-In', UserCheck],
-    ['jobs', 'Job Board', ClipboardList],
     ['updates', 'Updates', Bell],
     ['handbook', 'Handbook', BookOpen],
     ['sendlinks', 'Send links', Link2],
@@ -363,7 +362,6 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
           {tab === 'shiftboard' && <ShiftBoardTab tournament={selected} people={people} showToast={showToast} />}
           {tab === 'vendors' && <VendorsTab tournament={selected} onSave={saveTournament} showToast={showToast} />}
           {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
-          {tab === 'jobs' && <JobsTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
           {tab === 'updates' && <UpdatesTab tournament={selected} people={people} showToast={showToast} />}
           {tab === 'handbook' && <HandbookTab tournament={selected} people={people} onSave={saveTournament} showToast={showToast} courseInfo={courseInfo} />}
           {tab === 'sendlinks' && <SendLinksTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
@@ -1469,6 +1467,19 @@ function ShiftBoardTab({ tournament, people, showToast }) {
   }, [shiftRows])
   const supervisor = shiftRows.find((r) => r.supervisor)?.supervisor || ''
   const nextSort = shiftRows.length ? Math.max(...shiftRows.map((r) => r.sort)) + 1 : 0
+  // All shifts that exist (distinct day+AM/PM), for the quick-jump strip.
+  const shifts = useMemo(() => {
+    const m = new Map()
+    rows.forEach((r) => { const k = r.day + '|' + r.half; if (!m.has(k)) m.set(k, { day: r.day, half: r.half }) })
+    return [...m.values()].sort((a, b) => a.day - b.day || (a.half === 'AM' ? 0 : 1) - (b.half === 'AM' ? 0 : 1))
+  }, [rows])
+  // Land on a real shift if the current day/half has none (e.g. Day 1 is PM-only).
+  useEffect(() => { if (shifts.length && !shifts.some((s) => s.day === day && s.half === half)) { setDay(shifts[0].day); setHalf(shifts[0].half) } }, [shifts]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Real calendar date for a tournament day (Day 1 = start date), with its weekday.
+  const dayDate = (d) => { const s = tournament?.start_date; if (!s) return null; const dt = new Date(s + 'T00:00:00'); dt.setDate(dt.getDate() + (d - 1)); return dt }
+  const dowFor = (d) => { const dt = dayDate(d); return dt ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getDay()] : (TSB_DOW[d] || '') }
+  const dateFor = (d) => { const dt = dayDate(d); return dt ? `${dt.getMonth() + 1}/${dt.getDate()}` : '' }
+
   // Crew view: group this day+shift's slots by person (across all courses).
   const byPerson = useMemo(() => {
     const m = new Map()
@@ -1551,16 +1562,26 @@ function ShiftBoardTab({ tournament, people, showToast }) {
 
   return (
     <div className="space-y-3">
+      {/* Quick-jump strip — every shift (day + AM/PM) as a tappable chip */}
+      {shifts.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: 'thin' }}>
+          {shifts.map((s) => {
+            const on = s.day === day && s.half === half
+            return (
+              <button key={`${s.day}${s.half}`} onClick={() => { setDay(s.day); setHalf(s.half) }}
+                style={{ flexShrink: 0, minWidth: 58, padding: '5px 10px', borderRadius: 8, textAlign: 'center', lineHeight: 1.15,
+                  border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'var(--accent)' : 'var(--surface)', color: on ? 'var(--on-accent)' : 'var(--text-2)' }}>
+                <div style={{ fontSize: 12, fontWeight: 700 }}>{dowFor(s.day)} {s.half}</div>
+                {dateFor(s.day) && <div style={{ fontSize: 9.5, fontWeight: 600, opacity: 0.8 }}>{dateFor(s.day)}</div>}
+              </button>
+            )
+          })}
+        </div>
+      )}
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
         <div style={seg}>{TSB_COURSES.map((c) => <button key={c} onClick={() => setCourse(c)} style={{ ...pill(course === c), padding: '6px 11px' }}>{c}</button>)}</div>
-        <div className="inline-flex items-center gap-2 rounded-lg px-2" style={{ border: '1px solid var(--border)', background: 'var(--surface)' }}>
-          <button onClick={() => setDay((d) => Math.max(1, d - 1))} style={{ color: 'var(--muted)', fontWeight: 800, fontSize: 16, padding: '4px 6px' }}>‹</button>
-          <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--text)', minWidth: 78, textAlign: 'center' }}>Day {day} · {TSB_DOW[day]}</span>
-          <button onClick={() => setDay((d) => Math.min(8, d + 1))} style={{ color: 'var(--muted)', fontWeight: 800, fontSize: 16, padding: '4px 6px' }}>›</button>
-        </div>
         <div style={seg}>{['Jobs', 'Crew'].map((v) => <button key={v} onClick={() => setView(v)} style={pill(view === v)}>{v}</button>)}</div>
-        <div style={seg}>{['AM', 'PM'].map((h) => <button key={h} onClick={() => setHalf(h)} style={pill(half === h)}>{h}</button>)}</div>
         <div className="flex-1" />
         <div className="relative">
           <GhostBtn onClick={() => setCopyOpen((o) => !o)} icon={Copy}>Copy shift</GhostBtn>
@@ -1576,6 +1597,9 @@ function ShiftBoardTab({ tournament, people, showToast }) {
           )}
         </div>
         <GhostBtn onClick={printShift} icon={Printer}>PDF</GhostBtn>
+        <a href={`/shift-board?t=${selId}&course=${encodeURIComponent(course)}&day=${day}&half=${half}`} target="_blank" rel="noopener noreferrer"
+          className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 no-underline" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
+          title="Open this shift on a TV (live)"><Tv size={15} /> TV</a>
       </div>
 
       {/* Supervisor line */}
