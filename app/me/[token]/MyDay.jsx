@@ -96,7 +96,7 @@ export default function MyDay({ bundle, token }) {
         </header>
 
         <div style={{ flex: 1, padding: '16px 16px 88px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {tab === 'today' && <Today p={p} t={t} now={now} onNow={onNow} current={current} team={team} updates={updates} isSeen={isSeen} markSeen={markSeen} />}
+          {tab === 'today' && <Today p={p} t={t} now={now} onNow={onNow} current={current} team={team} updates={updates} isSeen={isSeen} markSeen={markSeen} token={token} />}
           {tab === 'shifts' && <Shifts p={p} days={days} assignments={assignments} now={now} />}
           {tab === 'crew' && <CrewTab token={token} now={now} />}
           {tab === 'map' && <MapTab token={token} hasMap={t.hasMap} />}
@@ -120,7 +120,65 @@ export default function MyDay({ bundle, token }) {
   )
 }
 
-function Today({ p, t, now, onNow, current, team, updates, isSeen, markSeen }) {
+// Geo check-in: on open, confirm whether they're already in; if not and a fence
+// is set, read their location and check them in automatically (with a heads-up).
+// Manual is always the backup when GPS is denied or weak.
+function CheckInCard({ token }) {
+  const [st, setSt] = useState('loading') // loading | working | in | far | prompt | nofence | error
+  const [at, setAt] = useState(null)
+  const [dist, setDist] = useState(null)
+  const post = (body) => fetch('/api/portal-checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, ...body }) }).then((r) => r.json())
+  const apply = (r) => {
+    if (r?.checkedIn) { setSt('in'); setAt(r.at); return }
+    if (r?.far) { setSt('far'); setDist(r.distanceYd); return }
+    if (r?.noFence) { setSt('nofence'); return }
+    setSt('prompt')
+  }
+  const tryGeo = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { setSt('prompt'); return }
+    setSt('working')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => post({ lat: pos.coords.latitude, lng: pos.coords.longitude }).then(apply).catch(() => setSt('prompt')),
+      () => setSt('prompt'),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    )
+  }
+  useEffect(() => {
+    post({}).then((r) => { if (r?.checkedIn) { setSt('in'); setAt(r.at) } else if (r?.hasFence) tryGeo(); else setSt('prompt') }).catch(() => setSt('prompt'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const manual = () => { setSt('working'); post({ manual: true }).then(apply).catch(() => setSt('prompt')) }
+  const fmt = (iso) => { try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) } catch { return '' } }
+
+  const base = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '14px 16px' }
+  if (st === 'in') return (
+    <div style={{ ...base, borderColor: 'var(--good-fg, #1FA463)', display: 'flex', alignItems: 'center', gap: 12 }}>
+      <span style={{ width: 38, height: 38, borderRadius: 999, background: '#E7F6EE', color: 'var(--good-fg, #1FA463)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 800, flexShrink: 0 }}>✓</span>
+      <div><div style={{ fontSize: 16, fontWeight: 700 }}>Checked in</div><div style={{ fontSize: 13, color: 'var(--muted)' }}>{at ? `${fmt(at)} · you're on site` : "you're on site"}</div></div>
+    </div>
+  )
+  if (st === 'loading' || st === 'working') return <div style={{ ...base, color: 'var(--muted)', fontSize: 14 }}>Checking you in…</div>
+  if (st === 'far') return (
+    <div style={{ ...base }}>
+      <div style={{ fontSize: 15, fontWeight: 700 }}>Almost there</div>
+      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>You're about {dist} yds away — it'll check you in once you reach the course.</div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <button onClick={tryGeo} style={{ flex: 1, padding: '9px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontWeight: 700, fontSize: 13 }}>Try again</button>
+        <button onClick={manual} style={{ flex: 1, padding: '9px', borderRadius: 8, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700, fontSize: 13 }}>Check in manually</button>
+      </div>
+    </div>
+  )
+  // prompt / nofence / error → manual check-in
+  return (
+    <div style={{ ...base }}>
+      <div style={{ fontSize: 15, fontWeight: 700 }}>Check in</div>
+      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>Tap when you're on site so we know you've arrived.</div>
+      <button onClick={manual} style={{ width: '100%', marginTop: 10, padding: '10px', borderRadius: 8, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700, fontSize: 14 }}>I'm here — check me in</button>
+    </div>
+  )
+}
+
+function Today({ p, t, now, onNow, current, team, updates, isSeen, markSeen, token }) {
   const sponsors = (t.sponsors || []).filter((s) => s && s.src)
   const show = (updates || []).filter((u) => !u.seenAt || isSeen(u)) // unread, plus any just tapped this session
   return (
@@ -129,6 +187,8 @@ function Today({ p, t, now, onNow, current, team, updates, isSeen, markSeen }) {
         <div style={{ fontSize: 13, color: 'var(--muted)' }}>{longDate(now.date)}</div>
         <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.3px', marginTop: 2 }}>{greeting(now.minutes)}, {p.firstName || p.name}</div>
       </div>
+
+      <CheckInCard token={token} />
 
       {sponsors.length > 0 && (
         <div style={{ display: 'flex', gap: 10, overflowX: 'auto', padding: '2px 0' }}>

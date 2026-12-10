@@ -361,7 +361,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
           {tab === 'signups' && <SignupsTab tournament={selected} people={people} showToast={showToast} />}
           {tab === 'shiftboard' && <ShiftBoardTab tournament={selected} people={people} showToast={showToast} />}
           {tab === 'vendors' && <VendorsTab tournament={selected} onSave={saveTournament} showToast={showToast} />}
-          {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
+          {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} onSave={saveTournament} />}
           {tab === 'updates' && <UpdatesTab tournament={selected} people={people} showToast={showToast} />}
           {tab === 'handbook' && <HandbookTab tournament={selected} people={people} onSave={saveTournament} showToast={showToast} courseInfo={courseInfo} />}
           {tab === 'sendlinks' && <SendLinksTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
@@ -2204,7 +2204,47 @@ function ImportModal({ tournament, people, onClose, onDone, showToast }) {
 
 
 // ── CHECK-IN ────────────────────────────────────────────────────────────────
-function CheckInTab({ tournament, people, onReload, showToast }) {
+// Set the site geo-fence (center + radius) so crew get auto checked-in when they
+// reach the course from their My Day link.
+function GeofenceSetup({ tournament, onSave, showToast }) {
+  const fence = tournament?.data?.geofence || null
+  const [lat, setLat] = useState(fence?.lat != null ? String(fence.lat) : '')
+  const [lng, setLng] = useState(fence?.lng != null ? String(fence.lng) : '')
+  const [radius, setRadius] = useState(String(fence?.radiusYd || 300))
+  const [busy, setBusy] = useState(false)
+  const useMyLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { showToast && showToast('No location on this device'); return }
+    setBusy(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setLat(pos.coords.latitude.toFixed(6)); setLng(pos.coords.longitude.toFixed(6)); setBusy(false); showToast && showToast('Center set to your location') },
+      () => { setBusy(false); showToast && showToast('Could not read your location') },
+      { enableHighAccuracy: true, timeout: 10000 },
+    )
+  }
+  const save = async () => {
+    const la = parseFloat(lat), ln = parseFloat(lng), r = parseInt(radius, 10)
+    if (!isFinite(la) || !isFinite(ln)) { showToast && showToast('Set a location first'); return }
+    try { await onSave({ data: { ...(tournament.data || {}), geofence: { lat: la, lng: ln, radiusYd: r > 0 ? r : 300 } } }); showToast && showToast('Geo check-in saved') }
+    catch (e) { console.error(e); showToast && showToast('Save failed') }
+  }
+  const inp = { border: '1px solid var(--border)', borderRadius: 8, padding: '7px 9px', fontSize: 13, background: 'var(--surface)', color: 'var(--text)', width: 120 }
+  return (
+    <Card>
+      <p className="font-body text-base font-semibold" style={{ color: 'var(--text)' }}>Geo check-in</p>
+      <p className="font-body text-[12px] mb-3" style={{ color: 'var(--muted)' }}>Crew get checked in automatically when they open their link on site. Stand at the course and tap “Use my location,” then set how far out counts as “here.”</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <GhostBtn onClick={useMyLocation} disabled={busy} icon={Phone}>{busy ? 'Locating…' : 'Use my location'}</GhostBtn>
+        <label className="text-[11px]" style={{ color: 'var(--muted)' }}>Lat<br /><input value={lat} onChange={(e) => setLat(e.target.value)} placeholder="38.9…" style={inp} /></label>
+        <label className="text-[11px]" style={{ color: 'var(--muted)' }}>Lng<br /><input value={lng} onChange={(e) => setLng(e.target.value)} placeholder="-77.1…" style={inp} /></label>
+        <label className="text-[11px]" style={{ color: 'var(--muted)' }}>Radius (yds)<br /><input value={radius} onChange={(e) => setRadius(e.target.value)} type="number" style={{ ...inp, width: 90 }} /></label>
+        <NavyBtn onClick={save} icon={CheckCircle2}>Save</NavyBtn>
+      </div>
+      {fence?.lat != null && <p className="font-body text-[11px] mt-2" style={{ color: 'var(--muted)' }}>Current: {Number(fence.lat).toFixed(5)}, {Number(fence.lng).toFixed(5)} · {fence.radiusYd || 300} yds</p>}
+    </Card>
+  )
+}
+
+function CheckInTab({ tournament, people, onReload, showToast, onSave }) {
   // How the desk is scanning: 'scanner' = hardware barcode/QR scanner (types the
   // code + Enter into a focused box), 'camera' = device camera, 'off' = by hand.
   const [mode, setMode] = useState('scanner')
@@ -2262,6 +2302,7 @@ function CheckInTab({ tournament, people, onReload, showToast }) {
 
   return (
     <div className="space-y-4">
+      <GeofenceSetup tournament={tournament} onSave={onSave} showToast={showToast} />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <OvStat label="Checked in" value={stats.here} />
         <OvStat label="Not in" value={stats.waiting} />
