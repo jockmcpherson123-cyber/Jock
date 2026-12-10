@@ -2341,13 +2341,18 @@ function CheckInTab({ tournament, people, onReload, showToast, onSave }) {
         {list.map((p) => {
           const st = personStatus(p)
           const inAt = dayCheck(p)?.in
+          const method = dayCheck(p)?.method || p.data?.checkinMethod
+          const mLabel = method === 'geo' ? 'Geo' : method === 'manual' ? 'Manual' : method === 'qr' ? 'QR' : ''
           return (
             <button key={p.id} onClick={() => toggle(p)} className="w-full rounded-lg p-3 flex items-center gap-3 text-left" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
               <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ background: st.key === 'in' ? 'var(--ok-bg)' : 'var(--track)' }}>
                 {st.key === 'in' ? <CheckCircle2 size={20} style={{ color: 'var(--ok-fg)' }} /> : <Clock size={18} style={{ color: st.late ? 'var(--bad-fg)' : 'var(--muted)' }} />}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{p.name}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{p.name}</p>
+                  {st.key === 'in' && mLabel && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={method === 'geo' ? { background: '#E7F6EE', color: '#1FA463' } : method === 'manual' ? { background: '#FFF3D6', color: '#9A6B12' } : { background: 'var(--active)', color: 'var(--accent)' }}>{mLabel}</span>}
+                </div>
                 <p className="text-[11px] truncate" style={{ color: 'var(--muted)' }}>{[p.committee, shiftLabel(tournament, p.shift), st.key === 'in' && inAt && `in ${shortTime(inAt)}`].filter(Boolean).join(' · ') || p.code}</p>
               </div>
               <span className="text-[10px] font-semibold px-2 py-1 rounded-full shrink-0" style={statusStyle(st)}>{st.key === 'in' ? 'Tap to undo' : st.late ? 'Late' : 'Check in'}</span>
