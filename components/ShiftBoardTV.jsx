@@ -3,16 +3,20 @@
 // Read-only live TV display for one tournament shift board (a course + day + AM/PM).
 // Opened from the Shift Board tab's "TV" button: /shift-board?t=…&course=…&day=…&half=…
 // Built to match the daily Crew Board: an auto-fitting job area on the left and a
-// right panel with the clock, Live dot and weather — plus a bottom alert band.
-// Stays fresh over Supabase Realtime (plus a slow poll).
+// right panel with the clock, Live dot, weather and mow patterns — plus a bottom
+// alert band. Stays fresh over Supabase Realtime (plus a slow poll).
 //
 // Add-ons, all driven from the admin "TV display" panel (tournament.data):
 //   • Alert band   — data.tvAlert { text, level }  (lightning hold, lunch moved…)
 //   • Weather tiles— live, unless data.tvWeather === false
 //   • Sponsor logos— data.sponsors [{ src, name }] in the right panel
+// Mow directions are read from the club's Mowing setup for the shift's date, so
+// they match what the crew is actually cutting that day.
 import { useEffect, useState, useMemo, useRef, useLayoutEffect, useCallback } from 'react'
 import * as db from '@/lib/db'
 import { fetchCurrent } from '@/lib/weather'
+import { directionForJob, stepLabel } from '@/lib/mowdir'
+import MowFlat from '@/components/MowFlat'
 
 const C = { accent: '#1E3A5F', onAccent: '#ffffff', bg: '#ffffff', side: '#F7F9FB', text: '#1A1F36', muted: '#687385', faint: '#8A94A6', border: '#E3E8EE' }
 const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -23,6 +27,7 @@ const ALERT = {
   warn: { background: '#B5740A', color: '#fff', label: 'Heads-up' },
   urgent: { background: '#B42318', color: '#fff', label: 'Alert' },
 }
+const cap = (s) => { const t = s == null ? '' : String(s); return t ? t.charAt(0).toUpperCase() + t.slice(1) : t }
 
 export default function ShiftBoardTV() {
   const [p, setP] = useState(null)
@@ -31,6 +36,7 @@ export default function ShiftBoardTV() {
   const [clock, setClock] = useState('')
   const [weather, setWeather] = useState(null)
   const [location, setLocation] = useState(null)
+  const [courseInfo, setCourseInfo] = useState({})
   const [live, setLive] = useState(false)
 
   useEffect(() => {
@@ -49,7 +55,7 @@ export default function ShiftBoardTV() {
   }, [p?.t, load])
 
   useEffect(() => { if (!p?.t) return; db.fetchTournaments().then((list) => setTourn((list || []).find((x) => x.id === p.t) || null)).catch(() => {}) }, [p?.t])
-  useEffect(() => { db.fetchSettings().then((s) => setLocation(s?.location || null)).catch(() => {}) }, [])
+  useEffect(() => { db.fetchSettings().then((s) => { setLocation(s?.location || null); setCourseInfo(s?.courseInfo || {}) }).catch(() => {}) }, [])
   useEffect(() => { const tick = () => setClock(new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })); tick(); const id = setInterval(tick, 15000); return () => clearInterval(id) }, [])
 
   // Live weather (unless turned off), refreshed every 10 min.
@@ -74,89 +80,128 @@ export default function ShiftBoardTV() {
   const filled = useMemo(() => groups.reduce((n, g) => n + g.slots.filter((s) => s.personName).length, 0), [groups])
   const totalSlots = useMemo(() => groups.reduce((n, g) => n + g.slots.length, 0), [groups])
 
-  // Shrink the board just enough to always fit one screen — no scrolling, like
-  // the crew board. Lays out wider, then scales down to the available height.
+  // The shift's real calendar date (Day 1 = start date) — for the header and for
+  // looking up the day's mow directions.
+  const shiftDate = useMemo(() => { const s = tourn?.startDate || tourn?.start_date; if (!s || !p) return null; const dt = new Date(s + 'T00:00:00'); dt.setDate(dt.getDate() + (p.day - 1)); return dt }, [tourn, p])
+  const shiftISO = useMemo(() => { if (!shiftDate) return ''; const z = (n) => String(n).padStart(2, '0'); return `${shiftDate.getFullYear()}-${z(shiftDate.getMonth() + 1)}-${z(shiftDate.getDate())}` }, [shiftDate])
+
+  // Map the tournament course (Front 9 / Back 9 / Gold) to a real agronomy course
+  // so the mow-direction schedule resolves. Gold → a Gold course; otherwise the
+  // first non-Gold course on the property.
+  const agroCourse = useMemo(() => {
+    const names = (courseInfo?.courses || []).map((c) => c && c.name).filter(Boolean)
+    if (!names.length) return p?.course || ''
+    if (/gold/i.test(p?.course || '')) return names.find((n) => /gold/i.test(n)) || names[0]
+    return names.find((n) => !/gold/i.test(n)) || names[0]
+  }, [courseInfo, p?.course])
+
+  const dirFor = useCallback((job) => directionForJob(courseInfo, agroCourse, job, shiftISO || undefined), [courseInfo, agroCourse, shiftISO])
+  // Distinct mow patterns in play this shift, for the right-panel dials.
+  const mowAreas = useMemo(() => {
+    const seen = new Set(), out = []
+    groups.forEach((g) => { const dir = dirFor(g.assignment); const label = dir && dir.surface && (dir.surface.label || dir.surface.key); if (dir && label && !seen.has(label)) { seen.add(label); out.push({ surface: label, step: dir.step }) } })
+    return out
+  }, [groups, dirFor])
+
+  // Shrink the board to always fit one screen — no scrolling. Laying it out at a
+  // wider width packs the jobs into MORE columns (shorter), then we scale the
+  // whole thing down to the available height. More names/jobs → it shrinks itself.
   const fitWrapRef = useRef(null)
   const fitContentRef = useRef(null)
+  const colsRef = useRef(null)
   useLayoutEffect(() => {
     const fit = () => {
-      const wrap = fitWrapRef.current, content = fitContentRef.current
-      if (!wrap || !content) return
+      const wrap = fitWrapRef.current, content = fitContentRef.current, colEl = colsRef.current
+      if (!wrap || !content || !colEl) return
       const availW = wrap.clientWidth, availH = wrap.clientHeight
       if (!availW || !availH) return
       content.style.transformOrigin = 'top left'
-      let scale = 1
-      for (let i = 0; i < 10; i++) {
-        content.style.width = Math.round(availW / scale) + 'px'
-        const ch = content.scrollHeight
-        const target = Math.min(1, availH / (ch || 1))
-        if (Math.abs(target - scale) < 0.005) { scale = target; break }
-        scale = scale + (target - scale) * 0.7
+      content.style.transform = 'none'
+      content.style.width = availW + 'px'
+      const maxCols = Math.max(1, Math.min(8, Math.floor(availW / 210)))
+      // Use the FEWEST columns whose natural height still fits — so the columns
+      // run as tall as the screen allows and the text stays as big as possible.
+      let picked = maxCols, h = 0
+      for (let cols = 1; cols <= maxCols; cols++) {
+        colEl.style.columnCount = String(cols)
+        h = content.scrollHeight
+        if (h <= availH) { picked = cols; break }
+        picked = cols
       }
-      content.style.width = Math.round(availW / scale) + 'px'
-      if (content.scrollHeight * scale > availH + 1) scale = availH / content.scrollHeight
-      scale = Math.max(0.2, Math.min(1, scale))
-      content.style.width = Math.round(availW / scale) + 'px'
+      colEl.style.columnCount = String(picked)
+      h = content.scrollHeight
+      // If even the max columns overflow, scale the whole board down to fit.
+      let scale = h > availH ? availH / h : 1
+      scale = Math.max(0.15, Math.min(1, scale))
       content.style.transform = `scale(${scale})`
     }
     fit()
     const ro = new ResizeObserver(fit)
     if (fitWrapRef.current) ro.observe(fitWrapRef.current)
     window.addEventListener('resize', fit)
-    const t = setTimeout(fit, 350)
+    const t = setTimeout(fit, 400)
     return () => { ro.disconnect(); window.removeEventListener('resize', fit); clearTimeout(t) }
-  }, [groups, p])
+  }, [groups, mowAreas, p])
 
   if (!p) return <div style={{ minHeight: '100vh', background: C.bg }} />
   if (!p.t) return <div style={{ minHeight: '100vh', background: C.bg, color: C.muted, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Inter, system-ui, sans-serif' }}>This TV link is missing its tournament.</div>
 
-  const shiftDate = (() => { const s = tourn?.startDate || tourn?.start_date; if (!s) return null; const dt = new Date(s + 'T00:00:00'); dt.setDate(dt.getDate() + (p.day - 1)); return dt })()
   const dateStr = shiftDate ? `${DOW[shiftDate.getDay()]}, ${shiftDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}` : `Day ${p.day}`
-
   const alert = tourn?.data?.tvAlert
   const aStyle = alert?.text ? (ALERT[alert.level] || ALERT.info) : null
   const sponsors = (tourn?.data?.sponsors || []).filter((s) => s && s.src)
-  const cols = Math.min(3, Math.max(1, groups.length))
 
   return (
     <div style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: C.bg, color: C.text, fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}>
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         {/* MAIN — the jobs, auto-fit to one screen */}
-        <div ref={fitWrapRef} style={{ flex: 1, minWidth: 0, overflow: 'hidden', padding: '1.2vw 1.4vw' }}>
+        <div ref={fitWrapRef} style={{ flex: 1, minWidth: 0, overflow: 'hidden', padding: '1vw 1.1vw' }}>
           {groups.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '14vh 0', color: C.muted, fontSize: '2vw' }}>No jobs posted for this shift yet.</div>
           ) : (
             <div ref={fitContentRef} style={{ transformOrigin: 'top left' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: '0.8vw' }}>
-                <span style={{ fontSize: 'clamp(16px,1.5vw,26px)', fontWeight: 800, color: C.text }}>{p.course}</span>
-                <span style={{ fontSize: 'clamp(12px,1vw,18px)', color: C.muted }}>{p.half === 'AM' ? 'Morning' : 'Afternoon'}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                <span style={{ fontSize: 22, fontWeight: 800, color: C.text }}>{p.course}</span>
+                <span style={{ fontSize: 15, color: C.muted }}>{p.half === 'AM' ? 'Morning' : 'Afternoon'}</span>
               </div>
-              <div style={{ columnCount: cols, columnGap: '1vw' }}>
-                {groups.map((g, gi) => (
-                  <div key={g.assignment + gi} style={{ breakInside: 'avoid', marginBottom: '0.9vw', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, overflow: 'hidden' }}>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '0.4vw 0.7vw', borderBottom: `1px solid #EEF1F5` }}>
-                      <span style={{ fontSize: 'clamp(14px,1.25vw,22px)', fontWeight: 800, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.assignment}</span>
-                      <span style={{ marginLeft: 'auto', fontSize: 'clamp(11px,0.95vw,17px)', fontWeight: 800, color: C.muted }}>{g.slots.length}</span>
-                    </div>
-                    {g.tools && (
-                      <div style={{ padding: '0.3vw 0.7vw', background: '#F1F7F2', borderBottom: `1px solid ${C.border}`, fontSize: 'clamp(10px,0.85vw,15px)', fontWeight: 700, color: '#2E7D4F' }}>{g.tools}</div>
-                    )}
-                    <div>
-                      {g.slots.map((s) => (
-                        <div key={s.id} style={{ padding: '0.3vw 0.7vw 0.3vw 0.5vw', borderLeft: `4px solid ${s.personName ? C.accent : C.border}`, borderBottom: '1px solid #F1F3F6', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '1px 8px', minWidth: 0 }}>
-                          <span style={{ fontSize: 'clamp(12px,1.1vw,20px)', fontWeight: s.personName ? 600 : 400, fontStyle: s.personName ? 'normal' : 'italic', color: s.personName ? C.text : C.muted }}>{s.personName || 'open'}</span>
-                          {s.area && <span style={{ fontSize: 'clamp(11px,0.9vw,16px)', fontWeight: 600, color: C.muted }}>{s.area}</span>}
+              <div ref={colsRef} style={{ columnCount: 1, columnGap: 12 }}>
+                {groups.map((g, gi) => {
+                  const dir = dirFor(g.assignment)
+                  return (
+                    <div key={g.assignment + gi} style={{ breakInside: 'avoid', marginBottom: 10, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 9, overflow: 'hidden' }}>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '5px 9px', borderBottom: '1px solid #EEF1F5' }}>
+                        <span style={{ fontSize: 16, fontWeight: 800, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.assignment}</span>
+                        <span style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 800, color: C.muted }}>{g.slots.length}</span>
+                      </div>
+                      {dir && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 9px', background: '#F1F7F2', borderBottom: `1px solid ${C.border}` }}>
+                          <MowFlat step={dir.step} size={38} />
+                          <div>
+                            <div style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700, color: '#2E7D4F' }}>Direction of cut</div>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: C.text }}>{stepLabel(dir.step)}</div>
+                          </div>
                         </div>
-                      ))}
+                      )}
+                      {g.tools && (
+                        <div style={{ padding: '3px 9px', background: '#F7F9FB', borderBottom: '1px solid #EEF1F5', fontSize: 11, fontWeight: 700, color: '#44506A' }}>{g.tools}</div>
+                      )}
+                      <div>
+                        {g.slots.map((s) => (
+                          <div key={s.id} style={{ padding: '3px 9px 3px 7px', borderLeft: `4px solid ${s.personName ? C.accent : C.border}`, borderBottom: '1px solid #F1F3F6', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0px 7px', minWidth: 0 }}>
+                            <span style={{ fontSize: 14, fontWeight: s.personName ? 600 : 400, fontStyle: s.personName ? 'normal' : 'italic', color: s.personName ? C.text : C.muted }}>{s.personName || 'open'}</span>
+                            {s.area && <span style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>{s.area}</span>}
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           )}
         </div>
 
-        {/* RIGHT panel — identity, clock, weather, this shift, sponsors */}
+        {/* RIGHT panel — identity, clock, weather, mow patterns, this shift, sponsors */}
         <div style={{ flex: '0 0 22vw', minWidth: 300, maxWidth: 460, background: C.bg, borderLeft: `1px solid ${C.border}`, padding: '1.5vw', display: 'flex', flexDirection: 'column', gap: '0.9vw', overflow: 'hidden' }}>
           <div>
             <div style={{ fontSize: 'clamp(10px,0.8vw,14px)', letterSpacing: '0.1em', textTransform: 'uppercase', color: C.faint, fontWeight: 700 }}>{tourn?.name || 'Tournament'} · Shift board</div>
@@ -186,7 +231,20 @@ export default function ShiftBoardTV() {
               )}
             </div>
           )}
-          <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: '0.7vw', display: 'flex', gap: '0.6vw' }}>
+          {mowAreas.length > 0 && (
+            <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: '0.6vw' }}>
+              <div style={{ fontSize: 'clamp(10px,0.8vw,14px)', letterSpacing: '0.1em', textTransform: 'uppercase', color: C.faint, fontWeight: 700, marginBottom: '0.4vw' }}>Mow patterns</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45vw' }}>
+                {mowAreas.map((m) => (
+                  <div key={m.surface} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <MowFlat step={m.step} size={60} />
+                    <div><div style={{ fontSize: 'clamp(11px,0.95vw,16px)', color: C.muted }}>{cap(m.surface)}</div><div style={{ fontSize: 'clamp(14px,1.2vw,22px)', fontWeight: 800, color: C.text }}>{stepLabel(m.step)}</div></div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: '0.6vw', display: 'flex', gap: '0.6vw' }}>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 'clamp(9px,0.72vw,13px)', color: C.faint, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>On this shift</div>
               <div style={{ fontSize: 'clamp(18px,1.6vw,28px)', fontWeight: 800, color: C.text }}>{filled}<span style={{ color: C.muted, fontWeight: 700 }}>/{totalSlots}</span></div>
@@ -200,7 +258,7 @@ export default function ShiftBoardTV() {
           </div>
           <div style={{ flex: 1 }} />
           {sponsors.length > 0 && (
-            <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: '0.7vw' }}>
+            <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: '0.6vw' }}>
               <div style={{ fontSize: 'clamp(9px,0.72vw,13px)', color: C.faint, textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 700, marginBottom: '0.5vw' }}>Thanks to our sponsors</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.9vw', alignItems: 'center' }}>
                 {sponsors.map((s, i) => <img key={i} src={s.src} alt={s.name || ''} style={{ height: 'clamp(28px,2.6vw,46px)', objectFit: 'contain' }} />)}
