@@ -359,7 +359,7 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
           {tab === 'overview' && <OverviewTab tournament={selected} people={people} onNav={setTab} showToast={showToast} />}
           {tab === 'roster' && <RosterTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
           {tab === 'signups' && <SignupsTab tournament={selected} people={people} showToast={showToast} />}
-          {tab === 'shiftboard' && <ShiftBoardTab tournament={selected} people={people} showToast={showToast} />}
+          {tab === 'shiftboard' && <ShiftBoardTab tournament={selected} people={people} showToast={showToast} onSave={saveTournament} />}
           {tab === 'vendors' && <VendorsTab tournament={selected} onSave={saveTournament} showToast={showToast} />}
           {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} onSave={saveTournament} />}
           {tab === 'updates' && <UpdatesTab tournament={selected} people={people} showToast={showToast} />}
@@ -1434,8 +1434,106 @@ function SignupsTab({ tournament, people, showToast }) {
 const TSB_COURSES = ['Front 9', 'Back 9', 'Gold Course']
 const TSB_DOW = ['', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function ShiftBoardTab({ tournament, people, showToast }) {
+// Admin controls for the live TV board: an alert/note band, a weather toggle,
+// and sponsor logos — all stored on tournament.data and read by ShiftBoardTV.
+function TvDisplayPanel({ tournament, onSave, showToast, onClose }) {
+  const data = tournament?.data || {}
+  const alert = data.tvAlert || {}
+  const [text, setText] = useState(alert.text || '')
+  const [level, setLevel] = useState(alert.level || 'info')
+  const [busy, setBusy] = useState(false)
+  const logoRef = useRef(null)
+  const sponsors = (data.sponsors || []).filter((s) => s && s.src)
+  const weatherOn = data.tvWeather !== false
+
+  // Re-seed the alert fields if the active tournament changes.
+  useEffect(() => { setText(tournament?.data?.tvAlert?.text || ''); setLevel(tournament?.data?.tvAlert?.level || 'info') }, [tournament?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async (patch) => { try { await onSave({ data: { ...(tournament.data || {}), ...patch } }) } catch (e) { console.error(e); showToast?.('Save failed') } }
+  const saveAlert = async () => { await save({ tvAlert: text.trim() ? { text: text.trim(), level, at: new Date().toISOString() } : null }); showToast?.(text.trim() ? 'Alert posted to the TV' : 'Alert cleared') }
+  const clearAlert = async () => { setText(''); await save({ tvAlert: null }); showToast?.('Alert cleared') }
+  const toggleWeather = async () => { await save({ tvWeather: !weatherOn }) }
+
+  const addLogos = async (files) => {
+    setBusy(true)
+    try {
+      const added = []
+      for (const f of files) {
+        if (!/^image\//.test(f.type)) continue
+        const src = await compressImage(f, 500, 0.9, 'image/png')
+        added.push({ id: Math.random().toString(36).slice(2, 9), src, name: f.name.replace(/\.[^.]+$/, '') })
+      }
+      if (added.length) await save({ sponsors: [...sponsors, ...added] })
+    } catch (e) { console.error(e); showToast?.('Could not add that image') }
+    finally { setBusy(false) }
+  }
+  const removeLogo = async (id) => { await save({ sponsors: sponsors.filter((s) => s.id !== id) }) }
+
+  const LVL = [['info', 'Note'], ['warn', 'Heads-up'], ['urgent', 'Alert']]
+
+  return (
+    <div className="rounded-xl p-3.5 space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2"><Tv size={15} style={{ color: 'var(--accent)' }} /><span className="text-[13px] font-bold" style={{ color: 'var(--text)' }}>TV display</span></div>
+        <button onClick={onClose} aria-label="Close"><X size={15} style={{ color: 'var(--muted)' }} /></button>
+      </div>
+
+      {/* Alert / note band */}
+      <div>
+        <p className="text-[11px] font-bold uppercase tracking-wide mb-1.5" style={{ color: 'var(--muted)' }}>Alert / note band</p>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Lightning hold — clear the course. Lunch pushed to 12:30."
+          className="w-full text-sm rounded-md px-3 py-2 mb-2" style={{ background: 'var(--side)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+        <div className="flex flex-wrap items-center gap-2">
+          <div style={{ display: 'inline-flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
+            {LVL.map(([k, lbl]) => (
+              <button key={k} onClick={() => setLevel(k)} style={{ padding: '6px 12px', fontSize: 12, fontWeight: 700, background: level === k ? 'var(--accent)' : 'var(--surface)', color: level === k ? 'var(--on-accent)' : 'var(--text-2)', border: 'none' }}>{lbl}</button>
+            ))}
+          </div>
+          <div className="flex-1" />
+          {(data.tvAlert?.text) && <button onClick={clearAlert} className="text-[12px] font-semibold px-3 py-1.5 rounded-md" style={{ color: 'var(--muted)', border: '1px solid var(--border)' }}>Clear</button>}
+          <button onClick={saveAlert} className="text-[12px] font-bold px-3 py-1.5 rounded-md" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>Post to TV</button>
+        </div>
+      </div>
+
+      {/* Weather tile */}
+      <div className="flex items-center justify-between pt-1" style={{ borderTop: '1px solid var(--border)' }}>
+        <div className="pt-3">
+          <p className="text-[12px] font-bold" style={{ color: 'var(--text)' }}>Weather tile</p>
+          <p className="text-[11px]" style={{ color: 'var(--muted)' }}>Shows the current temp &amp; conditions in the TV header.</p>
+        </div>
+        <button onClick={toggleWeather} className="text-[11px] font-bold px-3 py-1.5 rounded-full mt-3" style={weatherOn ? { background: 'var(--ok-bg)', color: 'var(--ok-fg)' } : { background: 'var(--track)', color: 'var(--muted)' }}>{weatherOn ? 'On' : 'Off'}</button>
+      </div>
+
+      {/* Sponsor logos */}
+      <div className="pt-3" style={{ borderTop: '1px solid var(--border)' }}>
+        <div className="flex items-center justify-between mb-2">
+          <div>
+            <p className="text-[12px] font-bold" style={{ color: 'var(--text)' }}>Sponsor logos</p>
+            <p className="text-[11px]" style={{ color: 'var(--muted)' }}>A strip along the bottom of the TV board.</p>
+          </div>
+          <input ref={logoRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) addLogos(f) }} />
+          <button onClick={() => logoRef.current?.click()} disabled={busy} className="text-[12px] font-bold px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 disabled:opacity-50" style={{ color: 'var(--accent)', border: '1px solid var(--border)' }}><ImageIcon size={13} /> {busy ? 'Adding…' : 'Add logo'}</button>
+        </div>
+        {sponsors.length === 0
+          ? <p className="text-[11px] italic" style={{ color: 'var(--muted)' }}>No logos yet.</p>
+          : (
+            <div className="flex flex-wrap gap-2">
+              {sponsors.map((s) => (
+                <div key={s.id} className="relative rounded-md p-2 flex items-center justify-center" style={{ background: 'var(--side)', border: '1px solid var(--border)', height: 54, width: 96 }}>
+                  <img src={s.src} alt={s.name || ''} style={{ maxHeight: 36, maxWidth: 84, objectFit: 'contain' }} />
+                  <button onClick={() => removeLogo(s.id)} aria-label="Remove" className="absolute -top-1.5 -right-1.5 rounded-full w-5 h-5 flex items-center justify-center" style={{ background: 'var(--bad-fg)', color: '#fff' }}><X size={11} /></button>
+                </div>
+              ))}
+            </div>
+          )}
+      </div>
+    </div>
+  )
+}
+
+function ShiftBoardTab({ tournament, people, showToast, onSave }) {
   const selId = tournament?.id
+  const [tvOpen, setTvOpen] = useState(false)
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [day, setDay] = useState(1)
@@ -1597,10 +1695,13 @@ function ShiftBoardTab({ tournament, people, showToast }) {
           )}
         </div>
         <GhostBtn onClick={printShift} icon={Printer}>PDF</GhostBtn>
+        <GhostBtn onClick={() => setTvOpen((o) => !o)} icon={Bell}>TV display</GhostBtn>
         <a href={`/shift-board?t=${selId}&course=${encodeURIComponent(course)}&day=${day}&half=${half}`} target="_blank" rel="noopener noreferrer"
           className="h-8 px-3 rounded-md text-sm font-semibold inline-flex items-center gap-1.5 no-underline" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
           title="Open this shift on a TV (live)"><Tv size={15} /> TV</a>
       </div>
+
+      {tvOpen && <TvDisplayPanel tournament={tournament} onSave={onSave} showToast={showToast} onClose={() => setTvOpen(false)} />}
 
       {/* Supervisor line */}
       <div className="flex items-center justify-between">
