@@ -568,3 +568,18 @@ Add `"test": "node --test"` to `package.json`, and `.github/workflows/test.yml` 
 - **Make the GitHub repo private.** It holds the FY2026 budget by GL line and the irrigation files.
 - **Turn on Leaked Password Protection** in Supabase → Authentication → Settings.
 - **Set `CRON_SECRET` in Vercel** after section 14 ships.
+- **Recount Daconil Action.** Stock reads −3,780 oz, which is exactly the Blue Fairways Apr 1 sheet (2.1 oz/M × 300,000 sq ft × 6 tanks). That sheet isn't marked sprayed now, so it could deduct again. Set the real number with Inventory Count.
+- **Label the Rough pairs.** The two Rough sheets for Apr 6 and the two for Sep 28 are the Blue and Gold halves of one split, not duplicates. After section 7, open each pair and set the course (7.5 tanks is likely Blue, 9 Gold). Don't delete either.
+
+# Out of scope
+
+- Finance, Mowing tab changes (its files stay put in Part D), Nearmap, Job Board hours and DEACON scraping.
+- The `xlsx` package, which has no fixed version on npm.
+- New features from the first review: offline save, equipment hours/service log, spray edit history, frost delay call and tournament texts. Write those as their own specs when wanted.
+
+## 20. New web address (added Dec 12, 2026)
+
+Jock added congressionalcc.vercel.app as a second address for the Vercel project "jock". The old jock-beige.vercel.app keeps working. Do not change the app's name on screen.
+
+- In Supabase Auth URL settings, set the Site URL to https://congressionalcc.vercel.app and keep https://jock-beige.vercel.app in the allowed redirect URLs, so password reset and sign-in emails link to the new address and old links still work.
+- Search the code for hard-coded "jock-beige" addresses (emails, share links, crew links, cron callbacks) and switch them to the new address.
