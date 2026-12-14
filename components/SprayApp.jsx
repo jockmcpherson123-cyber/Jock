@@ -1894,7 +1894,10 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
       // product's base stock unit first.
       const prod = products.find((p) => p.name === delivery.product)
       if (prod) {
-        const converted = convertUnits(Number(delivery.qty), delivery.unit, prod.unit)
+        const qty = Number(delivery.qty)
+        const converted = (delivery.unit === 'oz' || delivery.unit === 'fl oz')
+          ? ozToStockUnit(qty, prod)
+          : convertUnits(qty, delivery.unit, prod.unit)
         const updated = { ...prod, stock: Math.round(((prod.stock || 0) + converted) * 1000) / 1000 }
         await saveProduct(updated)
       }
@@ -2074,7 +2077,9 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
     for (const ded of deductions) {
       const prod = products.find((pr) => pr.name === ded.name)
       if (!prod) continue
-      const used = convertUnits(ded.total, ded.unit, prod.unit)
+      // Sheet amounts are in oz; convertUnits treats oz as fluid-only, so it
+      // can't cross to a dry product's lbs/kg/g. ozToStockUnit does.
+      const used = (ded.unit === 'oz' || ded.unit === 'fl oz') ? ozToStockUnit(ded.total, prod) : convertUnits(ded.total, ded.unit, prod.unit)
       try {
         // Atomic on the server, so two iPads settling stock at once can't stomp
         // each other. A reversal passes a positive amount (ded.total negated).

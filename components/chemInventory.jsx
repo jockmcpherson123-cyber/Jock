@@ -1726,7 +1726,7 @@ function buildProductMovements(product, { sheets = [], stockDeliveries = [], del
     const area = withSheetSetup(resolveArea(areas, s.area) || {}, s)
     const d = sheetDeductions(s, area).find((x) => x.name === name)
     if (!d) return
-    const used = round2(convertUnits(d.total, d.unit, unit))
+    const used = round2((d.unit === 'oz' || d.unit === 'fl oz') ? ozToStockUnit(d.total, { unit }) : convertUnits(d.total, d.unit, unit))
     if (!used) return
     const when = s.completedAt || s.date || ''
     ev.push({ key: 's' + s.id, ts: when, date: String(when).slice(0, 10), type: 'spray', delta: -used, label: `Sprayed ${used} ${unit}`, note: s.area || '' })
@@ -1747,7 +1747,7 @@ function buildProductMovements(product, { sheets = [], stockDeliveries = [], del
   sheets.filter((s) => s.status === 'approved' && !s.stockDeducted).forEach((s) => {
     const area = withSheetSetup(resolveArea(areas, s.area) || {}, s)
     const d = sheetDeductions(s, area).find((x) => x.name === name)
-    if (d) committed += convertUnits(d.total, d.unit, unit)
+    if (d) committed += (d.unit === 'oz' || d.unit === 'fl oz') ? ozToStockUnit(d.total, { unit }) : convertUnits(d.total, d.unit, unit)
   })
   return { events: ev.reverse(), everCounted, committed: round2(committed) }
 }
