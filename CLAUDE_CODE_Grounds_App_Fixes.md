@@ -120,3 +120,20 @@ Add a `before update` trigger on `public.spray_sheets`:
 1. **Only the function approves.** If `NEW.status = 'approved'`, `OLD.status` isn't, and `current_setting('app.spray_approve', true)` isn't `'on'`, raise "Approve through the Approve button."
 2. **Crew can only log the spray.** If `OLD.status = 'approved'` and the caller isn't a spray manager (section 11):
    - These columns must not change: `sheet_type`, `spray_date`, `area`, `operator`, `status`, `director_sig`, `director_date`, `created_by`.
+   - Only these keys in `data` may change: `completed`, `completedAt`, `completedBy`, `weather`, `tankChecks`, `applicatorSignature`, `applicatorPesticideLicense`, `applicatorFertilizerLicense`, `stockDeducted`, `stockDeductions`, `partialGallons`, `partialStockDeducted`, `tanks`, `tanksManual`.
+   - Check the list against every crew action (`onLogSpray`, `onAssignRig`, `settleStockForSheet`, tank changes). If one needs another key, add it and say why in the commit.
+3. **Edits after approval go back for approval.** If a manager changes `products`, `targets`, `instructions`, `ppe`, `spray_date`, `area`, `sheet_type`, `course`, `sqft`, `galTank`, `waterRate`, `nozzle` or `psi` on an approved sheet that isn't `completed`:
+   - Set `status = 'pending'`.
+   - Clear `director_sig`, `director_date` and `data.directorSignature`.
+   - On a completed sheet those changes are refused with "This spray is logged as done. Reopen it first."
+
+### 4d. App changes
+
+1. `SheetViewer` → `doApprove`: remove the browser PIN compare and call a new `db.approveSheet(sheetId, director, pin, signature)` (`supabase.rpc('approve_spray_sheet', …)`). Show its error in the existing PIN error spot.
+2. `SprayApp` → `approveSheet`: use the returned row instead of `saveSheet(updated)`.
+3. Remove `directorPins` from client state, `fetchSettings` and `saveSettings` (`lib/db.js` ~1125, 1155, 1173), and from `/api/crew`.
+4. Settings → People → `DirectorsEditor`: show "PIN set" or "No PIN yet" from `director_pin_status()`. Keep the PIN box, saving through `set_director_pin` when the field loses focus (not on every keystroke). A non-director sees the status line only.
+
+## 5. Product stock changed safely
+
+1. New function `public.adjust_product_stock(p_name text, p_delta numeric)`, granted to `authenticated`.
