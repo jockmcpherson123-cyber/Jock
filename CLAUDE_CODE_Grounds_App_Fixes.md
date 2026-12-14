@@ -496,3 +496,50 @@ Keys the code reads but **no screen ever writes**, so they're always empty: `add
 Add `"test": "node --test"` to `package.json`, and `.github/workflows/test.yml` running `npm ci && npm test && npm run build` on push. Run database tests on a Supabase branch or local copy first.
 
 **Live area settings:**
+
+- Blue Fairways: 300,000 sq ft per tank, 6 tanks, 1 gal/M, 300 gal.
+- Rough: 300,000 per tank, 17 tanks, 1 gal/M.
+
+### Part A
+
+- [ ] `npm ls next` shows 16.5.1. `npm audit --omit=dev` lists nothing high or critical except `xlsx`. `npm run build` passes, and the 5 existing tests pass.
+- [ ] Signed out: `/` goes to `/login`, a crew `/me/<token>` link opens, `/data?k=<club key>` opens, and `/api/crew` with a wrong key returns 401.
+- [ ] Sign in, delete the auth cookies, reload `/spray`: you land on `/login` with no error page. 7 days after deploy, Vercel shows no new "reading 'role'".
+- [ ] Signed out, `POST /api/turf-advice` returns 401 (also called directly in a node test with no session). Operator: `POST /api/enrich-products` returns 403. Superintendent: Weekly Report email still sends.
+- [ ] Operator: `select director_pins from app_settings` returns `{}`, and `director_pin_hashes` returns no rows.
+- [ ] Director, pending Rough Apr 6, 2026 sheet with 7.5 tanks (Dimension Ultra WP, Tebuconazole 3.6F, Acelepryn Extra):
+  - A wrong PIN shows "That PIN doesn't match — try again" and the sheet stays pending.
+  - The right PIN approves it as Pete Wendt with today's date.
+  - 5 wrong PINs, then a 6th (even correct) try, shows the 15-minute message.
+- [ ] Superintendent: setting that sheet to `approved` through the API is refused with "Approve through the Approve button."
+- [ ] Operator, approved Rough Nov 30, 2026 (Daconil Action):
+  - Weather, tank ticks, signing and marking complete all work.
+  - Changing the rate or spray date through the API is refused.
+- [ ] Superintendent changes the product on approved Blue Fairways Apr 1, 2026: the sheet goes back to pending and the director fields clear.
+- [ ] Settings → People shows "PIN set" for Pete Wendt and never the digits.
+- [ ] Two devices mark the Blue and Gold Rough halves done within seconds: stock drops by both amounts. Operator can't change Daconil's label rate but the stock change works.
+
+### Part B: `lib/__tests__/spray-math.test.mjs` and others
+
+| # | Input | Expected |
+|---|---|---|
+| 1 | `calcAmount(2.1,'oz / M',300000)` | 630 oz per tank |
+| 2 | Blue Fairways, Daconil 2.1 oz/M, `tanks` 6, `tanksManual` false → `sheetDeductions` | 3,780 oz (today 630) |
+| 3 | Rough sheet, no tanks typed → `effectiveTanks` | 17 |
+| 4 | `tankBreakdown(300000,1,300,7.5)` | 7 full, 150 gal partial, 8 to mix, 2,250 gal |
+| 5 | Rough Sep 28, Daconil 2.2 oz/M, 7.5 tanks | 660 per tank, 330 partial, 4,950 total |
+| 6 | Rough Apr 6, Dimension Ultra WP 10 oz/A, 7.5 tanks | 516.5 oz unrounded (shows 517) |
+| 7 | `calcAmount(2.133,'oz / M',300000,true)` × 8 tanks | 40.0 gal |
+| 8 | 517 oz into a lbs product / a kg product | 32.31 lbs / 14.66 kg |
+| 9 | `mixPlan` Daconil stock 50 gal, need 4,950 oz | not short |
+| 10 | Sheet override 320,000 sq ft × 7.5 tanks, 2.2 oz/M | 5,280 oz in both `planAppOz` and `sheetDeductions` |
+| 11 | 4,290 oz Daconil at 320 oz / $240 per case | 13.41 cases, $3,217.50 (matches the spreadsheet); whole cases 14, $3,360 |
+| 12 | `calcAmount(2,'oz/M',100000)`; `calcAmount(2,undefined,1000)`; `calcAmount(-2,'oz / M',1e5)` | 200; null; null |
+| 13 | `programForecastByMonth`, Blue Fairways 2.1 oz/M × 6 tanks, $240 per 320 oz | $2,835.00 |
+| 14 | `todayET()` at 2026-12-12T02:30Z | `2026-12-11` |
+| 15 | `personToData` on a person with two days of check-ins, after changing shirt size | check-ins unchanged |
+
+**Also check by hand:**
+- [ ] Saving a sheet with course "Gold", nozzle and PSI, then reloading, keeps all three.
+- [ ] Tapping "Mark as sprayed" twice quickly deducts once.
+- [ ] A failed settings save shows an error, not "Saved".
