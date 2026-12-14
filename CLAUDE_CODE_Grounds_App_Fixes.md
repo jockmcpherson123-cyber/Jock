@@ -350,3 +350,38 @@ Add `todayET()` (YYYY-MM-DD in America/New_York) and `parseDay('YYYY-MM-DD')` (l
 ## 17. Repo housekeeping
 
 - **Migrations:** only phase44 onward are tracked in Supabase, and two that ran live aren't in the repo: phase50 and `create_tournament_shift_assignments`. Pull their SQL from the live database (`supabase_migrations.schema_migrations`) into `supabase/` so the repo matches what's running.
+- **Unused table:** `program_applications` (1,493 rows) isn't read by the app code. Leave it alone and note it in the README as kept for history, unless Jock says otherwise.
+- **Don't add the budget seed again:** the FY2026 budget seed (`supabase/phase33_seed.sql`) and the irrigation files in `assets/course/` are meant to be private. Once Jock has made the repo private (his step), don't add new copies of these.
+- **Production branch:** production deploys straight from `claude/golf-grounds-management-app-7mc00h`. Say in the final summary that Jock may want production on `main`, with the branch going to previews. Don't change the Vercel setting yourself.
+
+---
+
+# Part D: Clean up leftovers and tidy the code
+
+Do this after Parts A–C are merged and deployed. Parts A–C fix behaviour; Part D should change **nothing the crew sees** except where a step says so. Each step is its own commit, and `npm run build` plus `npm test` pass after every one.
+
+**Rule for every removal:** grep the whole repo (`grep -rna`, because `lib/db.js` contains NUL bytes) right before deleting. If anything other than what's listed here still uses it, keep it and say so in the commit. **Leave the Mowing tab files (including `MowPattern.jsx`, `lib/turfArt.js` and the `mowingRoutes` settings key) and Finance (`BudgetApp`, `lib/budget/**`) exactly as they are, even where they look unused.**
+
+## 18. Leftovers from deleted features
+
+### 18a. Firmness: keep it and create its table
+
+Jock wants to keep Firmness (Dec 11). The tab is in the Data menu (`SprayApp.jsx:297`), but the `greens_firmness` table **doesn't exist in the live database**. It's defined in `supabase/phase28.sql`, which was never applied or was dropped. Because the fetch error is swallowed (`SprayApp.jsx:8719`), the tab is always empty. Firmness entered on the crew Field Data page (`app/api/crew/route.js:189`) or sent to `/api/readings` (`:132`) fails.
+
+1. **Create the table in phase54**, with the same columns as `phase28.sql`:
+   - `id uuid pk default gen_random_uuid()`
+   - `area text not null`
+   - `reading_date date not null`
+   - `firmness numeric`
+   - `unit text not null default 'Gravities'`
+   - `notes text not null default ''`
+   - `created_by uuid references auth.users(id) default auth.uid()`
+   - `created_at timestamptz not null default now()`
+
+   Add the index on `(area, reading_date)`, so it matches what `lib/db.js:404–430`, `/api/crew` and `/api/readings` already write.
+2. **Rules:** turn RLS on.
+   - Any signed-in user may read and insert.
+   - Only `is_spray_manager()` (section 11) may update or delete.
+   - Do **not** copy phase28's open update/delete policies.
+   - The crew page and sensor feed write through the service role, so they don't need a policy.
+3. **Duplicates:** add a unique index on `(area, reading_date, unit)`. Have `/api/crew` and `/api/readings` upsert on it, so a re-sent DEACON file or a second crew tap for the same green and day updates the reading instead of adding a copy. If Greens Speed has the same problem, give it the same index and upsert. Check for existing duplicates in `greens_speeds` first, and stop and report if there are any rather than deleting them.
