@@ -2047,7 +2047,19 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
   async function saveSheet(sheet) {
     setSaving(true)
     try {
-      const saved = await db.saveSheet(sheet)
+      const existing = sheet.id ? sheets.find((s) => s.id === sheet.id) : null
+      let saved
+      if (existing) {
+        // Editing a saved sheet: merge only the editor-owned plan fields so a
+        // manager's save can't wipe crew ticks / weather / signature. Column
+        // changes (area/date/type) are applied without touching the jsonb.
+        saved = await db.patchSheetPlan(sheet)
+        if (sheet.area !== existing.area || sheet.date !== existing.date || sheet.sheetType !== existing.sheetType) {
+          saved = await db.updateSheetColumns(sheet.id, { area: sheet.area, date: sheet.date, sheetType: sheet.sheetType })
+        }
+      } else {
+        saved = await db.saveSheet(sheet)
+      }
       setSheets((prev) => {
         const exists = prev.some((s) => s.id === saved.id)
         const next = exists ? prev.map((s) => (s.id === saved.id ? saved : s)) : [saved, ...prev]
@@ -2057,7 +2069,7 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
       return saved
     } catch (e) {
       console.error('Save failed', e)
-      showToast('Could not save — check your connection')
+      showToast(e?.message || 'Could not save — check your connection')
       setSaving(false)
       return null
     }
@@ -2429,7 +2441,14 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
             }}
             onLogSpray={async (updated, opts = {}) => {
               try {
-                let saved = await db.updateSheet(updated)
+                // opts.patch merges only the named data keys on the server
+                // (data = data || patch), so one iPad's tank ticks / weather /
+                // signature never clobber another's. A whole-row updateSheet is
+                // used only for the terminal sign-off, which carries the
+                // live-synced state and must also write the operator column.
+                let saved = opts.patch
+                  ? await db.patchSheet(updated.id, opts.patch)
+                  : await db.updateSheet(updated)
                 // Deduct stock the moment a sheet becomes "sprayed" (the same
                 // rule the reports use), and put it back if a sprayed sheet is
                 // reopened. Never at approval and never for a future/pending sheet.
@@ -2506,7 +2525,7 @@ function FertSheets({ manage, courseInfo, courseFilter = '' }) {
 
   const blank = () => {
     const a = FERT_AREAS[0]
-    return { area: a.area, product: '', analysis: { n: 0, p: 0, k: 0 }, rate: 4, bag: a.bag, adjustPct: a.adjustPct, pricePerBag: 0, applicator: '', appDate: new Date().toISOString().slice(0, 10), status: 'planned', notes: '', sections: a.sections.map((s) => ({ ...s, actual: '' })) }
+    return { area: a.area, product: '', analysis: { n: 0, p: 0, k: 0 }, rate: 4, bag: a.bag, adjustPct: a.adjustPct, pricePerBag: 0, applicator: '', appDate: localDateISO(), status: 'planned', notes: '', sections: a.sections.map((s) => ({ ...s, actual: '' })) }
   }
 
   async function save(sheet) {
@@ -2639,8 +2658,8 @@ function FertEditor({ sheet, manage, courseInfo, onSave, onDelete, onBack, toast
             <div><label className={lbl}>Price / bag ($)</label><input value={s.pricePerBag} disabled={!manage} inputMode="decimal" onChange={(e) => set({ pricePerBag: e.target.value.replace(/[^\d.]/g, '') })} className={inp} /></div>
             <div><label className={lbl}>Date</label><input type="date" value={s.appDate || ''} disabled={!manage} onChange={(e) => set({ appDate: e.target.value })} className={inp} /></div>
           </div>
-          <div><label className={lbl}>Applicator</label><input value={s.applicator} onChange={(e) => set({ applicator: e.target.value })} className={inp} placeholder="Name" /></div>
-          <div><label className={lbl}>Notes</label><textarea value={s.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={inp} /></div>
+          <div><label className={lbl}>Applicator</label><input value={s.applicator} disabled={!manage} onChange={(e) => set({ applicator: e.target.value })} className={inp} placeholder="Name" /></div>
+          <div><label className={lbl}>Notes</label><textarea value={s.notes} disabled={!manage} onChange={(e) => set({ notes: e.target.value })} rows={2} className={inp} /></div>
           {manage && s.id && (!confirmDel
             ? <button onClick={() => setConfirmDel(true)} className="font-body text-xs font-bold px-3 py-2 rounded-full flex items-center gap-1.5" style={{ color: '#B91C1C', border: '1px solid #F3C6C6' }}><Trash2 size={13} /> Delete sheet</button>
             : <div className="flex items-center gap-2"><span className="font-body text-[12px] text-slate-500">Delete?</span><button onClick={() => onDelete(s.id)} className="font-body text-xs font-bold px-3 py-2 rounded-full text-white" style={{ backgroundColor: '#DC2626' }}>Yes</button><button onClick={() => setConfirmDel(false)} className="font-body text-xs font-bold px-3 py-2 rounded-full text-slate-500 border border-slate-200">Keep</button></div>)}
@@ -2667,7 +2686,7 @@ function FertEditor({ sheet, manage, courseInfo, onSave, onDelete, onBack, toast
                     <td className="px-3 py-1.5 text-right tabular-nums text-slate-600">{fmtNum(r.lbs, 1)}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums font-bold" style={{ color: FOREST }}>{fmtNum(r.bags, 2)}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums text-slate-400">{fmtNum(r.cumBags, 2)}</td>
-                    <td className="px-2 py-1 text-right whitespace-nowrap"><input value={r.actual ?? ''} onChange={(e) => setSection(i, { actual: e.target.value.replace(/[^\d.]/g, '') })} className="w-16 border border-slate-200 rounded px-1.5 py-1 text-right text-[13px] tabular-nums" placeholder="—" />{manage && <button onClick={() => removeSection(i)} className="ml-1.5 text-slate-300 hover:text-red-500 align-middle"><X size={13} /></button>}</td>
+                    <td className="px-2 py-1 text-right whitespace-nowrap"><input value={r.actual ?? ''} disabled={!manage} onChange={(e) => setSection(i, { actual: e.target.value.replace(/[^\d.]/g, '') })} className="w-16 border border-slate-200 rounded px-1.5 py-1 text-right text-[13px] tabular-nums disabled:bg-slate-50 disabled:text-slate-400" placeholder="—" />{manage && <button onClick={() => removeSection(i)} className="ml-1.5 text-slate-300 hover:text-red-500 align-middle"><X size={13} /></button>}</td>
                   </tr>
                 ))}
                 {manage && <tr><td colSpan={6} className="px-3 py-2"><button onClick={addSection} className="font-body text-[12px] font-bold flex items-center gap-1" style={{ color: FERN }}><Plus size={13} /> Add section</button></td></tr>}
@@ -4469,7 +4488,16 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
   const [sprayedBy, setSprayedBy] = useState(sheet.completedBy || sheet.operator || '')
   // The applicator's drawn sign-off signature (data URL).
   const [applicatorSig, setApplicatorSig] = useState(sheet.applicatorSignature || '')
+  // Changing who sprayed invalidates the drawn signature — a signature belongs
+  // to one person, so clear it rather than letting the previous one carry over.
+  const changeSprayedBy = (name) => {
+    if (name !== sprayedBy) setApplicatorSig('')
+    setSprayedBy(name)
+  }
   const licenseFor = applicatorLicenses[sprayedBy] || {}
+  // True while this device is editing the weather, so a remote sync doesn't
+  // overwrite what the user is typing.
+  const wxDirtyRef = useRef(false)
   const [wxLoading, setWxLoading] = useState(false)
   const baseArea = resolveArea(areas, sheet.area) || {}
   const numOr2 = (v, d) => (v !== '' && v != null && !isNaN(Number(v)) ? Number(v) : d)
@@ -4532,8 +4560,11 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
   // tank selection stays local so devices don't fight over it.
   useEffect(() => {
     const unsub = db.subscribeSheet(sheet.id, (fresh) => {
-      setTankChecks(fresh.tankChecks || {})
-      if (fresh.weather) setWx(fresh.weather)
+      // Merge remote tank ticks per key rather than replacing the whole map, so
+      // a tick this device just made isn't dropped by an older snapshot.
+      setTankChecks((prev) => ({ ...prev, ...(fresh.tankChecks || {}) }))
+      // Don't overwrite weather the user is typing right now.
+      if (fresh.weather && !wxDirtyRef.current) setWx(fresh.weather)
       onRemoteSheet?.(fresh)
     })
     return unsub
@@ -4548,9 +4579,10 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
   const allTanksDone = productIds.length > 0 && completedCount === tankCount
 
   // Save the check-off state (broadcasts to the other iPads). No approval needed.
+  // Patch only tankChecks so a weather edit on another iPad isn't clobbered.
   const pushChecks = (next) => {
     setTankChecks(next)
-    onLogSpray?.({ ...sheet, tankChecks: next, weather: wx }, { quiet: true })
+    onLogSpray?.(sheet, { quiet: true, patch: { tankChecks: next } })
   }
   const toggleCheck = (pid) => {
     const c = tankChecks[String(curTank)] || []
@@ -4567,9 +4599,16 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
     setWxLoading(true)
     try {
       const w = await fetchCurrent(location.lat, location.lng)
-      setWx((prev) => ({ ...prev, ...w }))
+      const next = { ...wx, ...w }
+      setWx(next)
+      saveWeather(next)
     } catch { /* ignore */ }
     setWxLoading(false)
+  }
+  // Persist just the weather (patch), so it merges with other iPads' ticks.
+  const saveWeather = (next) => {
+    wxDirtyRef.current = false
+    onLogSpray?.(sheet, { quiet: true, patch: { weather: next } })
   }
   const saveLog = (complete) =>
     onLogSpray?.({
@@ -4582,8 +4621,9 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
       // shows who sprayed it, and "Sprayed by" / operator stay one value.
       operator: complete ? (sprayedBy || sheet.operator || '') : sheet.operator,
       completedAt: complete ? new Date().toISOString() : sheet.completedAt,
-      // Snapshot the signature + license numbers onto the record at sign-off.
-      applicatorSignature: applicatorSig || sheet.applicatorSignature || '',
+      // Save exactly the signature drawn this session — no fallback to an old
+      // one, so a changed applicator never inherits the previous signature.
+      applicatorSignature: applicatorSig,
       applicatorPesticideLicense: complete ? (licenseFor.pesticide || '') : sheet.applicatorPesticideLicense,
       applicatorFertilizerLicense: complete ? (licenseFor.fertilizer || '') : sheet.applicatorFertilizerLicense,
     })
@@ -4597,10 +4637,18 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
       setPinError(e?.message || 'Could not approve — try again.')
     }
   }
-  const reopen = () => onLogSpray?.({ ...sheet, completed: false })
-  // Manual save of the current sheet state (weather, check-offs, signature).
-  const saveNow = () =>
-    onLogSpray?.({ ...sheet, weather: wx, tankChecks, applicatorSignature: applicatorSig || sheet.applicatorSignature || '' })
+  // Reopen a signed-off spray to edit it. Clear the applicator signature so it
+  // has to be drawn again by whoever re-signs.
+  const reopen = () => {
+    setApplicatorSig('')
+    onLogSpray?.({ ...sheet, completed: false, applicatorSignature: '' })
+  }
+  // Manual save of the current sheet state (weather, check-offs, signature) —
+  // patched so it merges with other iPads rather than overwriting their keys.
+  const saveNow = () => {
+    wxDirtyRef.current = false
+    onLogSpray?.(sheet, { patch: { weather: wx, tankChecks, applicatorSignature: applicatorSig } })
+  }
 
   // Print / export this one record — built as isolated HTML so only this sheet
   // is ever output (fixes the "other sheets show up" + blank-PDF bugs).
@@ -5087,11 +5135,11 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
                   </div>
                   <div className="grid grid-cols-2 gap-2 mb-3">
                     {[['temp', 'Temp °F'], ['wind', 'Wind mph'], ['humidity', 'Humidity %'], ['windDir', 'Wind dir']].map(([k, ph]) => (
-                      <input key={k} placeholder={ph} value={wx[k] || ''} onChange={(e) => setWx({ ...wx, [k]: e.target.value })} className="border border-slate-200 rounded-xl px-3 py-2 text-sm font-body" />
+                      <input key={k} placeholder={ph} value={wx[k] || ''} onFocus={() => { wxDirtyRef.current = true }} onChange={(e) => setWx({ ...wx, [k]: e.target.value })} onBlur={() => saveWeather({ ...wx, [k]: wx[k] || '' })} className="border border-slate-200 rounded-xl px-3 py-2 text-sm font-body" />
                     ))}
                   </div>
                   <FieldLabel>Sprayed by</FieldLabel>
-                  <Select value={sprayedBy} onChange={setSprayedBy} options={operators} placeholder="Select…" />
+                  <Select value={sprayedBy} onChange={changeSprayedBy} options={operators} placeholder="Select…" />
                   {sprayedBy && (licenseFor.pesticide || licenseFor.fertilizer) && (
                     <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 font-body text-[11px] text-slate-500">
                       {licenseFor.pesticide && <span>Pesticide Lic: <b className="text-slate-700">{licenseFor.pesticide}</b></span>}
@@ -5112,10 +5160,15 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
                     // disease / nutrition trackers) until every product is checked
                     // into every tank, the weather's filled in, and it's signed.
                     const weatherOk = !!(String(wx.temp).trim() && String(wx.humidity).trim() && String(wx.wind).trim())
+                    // Block sign-off when the applicator's pesticide license has
+                    // lapsed — an expired license can't legally apply a spray.
+                    const licExp = String(licenseFor.pesticideExp || '').trim()
+                    const licExpired = !!(licExp && licExp < localDateISO())
                     const missing = []
                     if (!allTanksDone) missing.push(`tick every product into all ${tankCount} tank${tankCount > 1 ? 's' : ''}`)
                     if (!weatherOk) missing.push('fill in the weather (temp, wind, humidity)')
                     if (!sprayedBy) missing.push('choose who sprayed it')
+                    if (licExpired) missing.push(`renew ${sprayedBy}’s pesticide license — it expired ${licExp}`)
                     if (!applicatorSig) missing.push('add the applicator signature')
                     const canSubmit = missing.length === 0
                     return (
