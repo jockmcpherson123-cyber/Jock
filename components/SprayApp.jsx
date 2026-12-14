@@ -2070,21 +2070,23 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
   // you've sprayed more than the app knows you had, so recount or log a delivery.
   async function deductStock(deductions) {
     if (!deductions || deductions.length === 0) return
-    let nextProducts = [...products]
+    const failed = []
     for (const ded of deductions) {
-      const prod = nextProducts.find((pr) => pr.name === ded.name)
+      const prod = products.find((pr) => pr.name === ded.name)
       if (!prod) continue
       const used = convertUnits(ded.total, ded.unit, prod.unit)
-      const newStock = Math.round(((prod.stock || 0) - used) * 100) / 100
-      const updatedProd = { ...prod, stock: newStock }
-      nextProducts = nextProducts.map((pr) => (pr.name === ded.name ? updatedProd : pr))
       try {
-        await db.upsertProduct(updatedProd)
+        // Atomic on the server, so two iPads settling stock at once can't stomp
+        // each other. A reversal passes a positive amount (ded.total negated).
+        await db.adjustProductStock(ded.name, -used)
       } catch (e) {
         console.error('Stock update failed', e)
+        failed.push(ded.name)
       }
     }
-    setProducts(nextProducts)
+    // Reflect the server's new numbers.
+    try { setProducts(await db.fetchProducts()) } catch { /* keep current on reload failure */ }
+    if (failed.length) showToast(`Couldn't update stock for ${failed.join(', ')}`)
   }
 
   async function approveSheet(sig, signature = '', pin = '') {
