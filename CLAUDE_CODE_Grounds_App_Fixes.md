@@ -187,3 +187,54 @@ Bump `public/sw.js` again (`grounds-v19` → `grounds-v20`) in the last commit o
 - **Dry-product units:** in `deductStock` (`SprayApp.jsx:2080`), `addDelivery` (1900) and `chemInventory.jsx:1729, 1750`, use `ozToStockUnit(total, prod)` when the sheet unit is `oz`, else `convertUnits`.
   - Today 517 oz of a product stocked in lbs would come off as 517 lbs instead of 32.3.
   - All 144 products are in oz now, so nothing is wrong yet.
+- **Short-stock check** (`lib/mix.js:33`, `SprayApp.jsx:4824`):
+  - Convert stock to the sheet's unit before comparing. 50 gal of Daconil against a 4,950 oz need is flagged short today.
+  - Remove the `prod.stockUnit` read (`mix.js:40`). That field doesn't exist.
+- **Record what was deducted:** save `stockDeductions: [{product, amount, unit}]` on the sheet, and reverse exactly that on reopen or delete. Don't recompute it (`SprayApp.jsx:1847, 2111`).
+- **Order of steps:**
+  - Set `stockDeducted: true` only after `adjust_product_stock` succeeds.
+  - On delete, reverse stock only after the delete succeeds (`commitDelete`, 1843).
+- **Double tap:** add a busy flag to "Mark as sprayed" (5108) and Inventory Count Apply.
+- **Errors:** `saveProduct`/`upsertProduct` throw. `addDelivery`, `receiveStockDelivery`, `deleteStockDelivery`, `adjustStock` and Inventory Count Apply show which products failed.
+- **Mix water** (4493): subtract only liquid products (`isDryProduct`).
+
+## 9. Spray sheet record
+
+- **Several iPads at once** (`SprayApp.jsx:4518-4559`):
+  - Add `public.patch_spray_sheet(p_id uuid, p_patch jsonb)`, which does `data = data || p_patch`. It is subject to the section 4c trigger.
+  - Tank ticks send only `{tankChecks: {...}}`, merged per key. Weather sends only weather.
+  - On receive, merge rather than replace, and never overwrite weather someone is typing.
+- **Editor saves** (3985, 2040): save only editor-owned fields through `patch_spray_sheet`, so a manager's save can't wipe crew ticks, signature or weather.
+- **Applicator signature** (4455, 4571, 5102):
+  - Clear it on Reopen and when "Sprayed by" changes.
+  - Save exactly what was drawn, with no fallback to the old one.
+- **Expired license** (5078, 4572): block sign-off with a clear message when the applicator's `pesticideExp` is past.
+- **Fert sheets:**
+  - Date new sheets with `localDateISO()` (2493).
+  - Give crew a Save for Applicator, Notes and Actual used, or make those fields read-only for them (2626, 2645).
+
+## 10. Settings saves
+
+- **Merge on the server:** add `public.patch_course_info(p_patch jsonb)` for managers, which does `course_info = course_info || p_patch`.
+  - Use it for every single-key settings save: SprayApp 836, 846, 2411, 2450, 2457, 6812, 6944, 8761; GreensMap 173, 182, 772; CourseMap 1072, 1134; CommandCenter 87; IrrigationParts 79.
+  - Keep whole-object saves only where a screen owns the whole object.
+- **`saveSettings`** (`db.js:1161`, `SprayApp.jsx:1758`) rethrows. Callers show success only after it resolves. Fix:
+  - `saveTurfCourse` (8758)
+  - OM tests (10860), which shows "Logged N greens" before writing
+  - scouting (8936)
+  - `HomeLanding.saveEvents` (846)
+- **Soil Types:** the `soil_types` column doesn't exist in the live database, so saving fails. Add `alter table app_settings add column if not exists soil_types jsonb default '[]'::jsonb;`.
+- **Course setup screens** (5870, 6005):
+  - Spread the existing course object, so Property Setup keeps `practiceGreens` and Course Info keeps `color`.
+  - Filter on `holes > 0`, not on name.
+- **Area rows** (5793-5830): label the field "Acres per tank" and show a read-only Total (acres × tanks).
+- **License numbers** (6259): save on blur.
+- **Users & Logins** (5506): add Finance to the role dropdown.
+
+## 11. Who can do what (assistant role)
+
+**The mismatch:**
+- The UI treats `assistant` as a manager (`canManage`, `SprayApp.jsx:144`), but the database only lets superintendent and director write.
+- An assistant's deletes "work" and then come back, and their saves fail.
+
+**Default:**
