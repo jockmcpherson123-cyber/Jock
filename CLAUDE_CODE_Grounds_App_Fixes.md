@@ -49,3 +49,49 @@ A review (Dec 10) and a full read-only audit (Dec 11, 2026) of the code, the liv
 ## 1. Update Next.js and the email library
 
 1. In `package.json`, change `"next": "16.2.10"` to `"next": "16.5.1"`. Run `npm install` so `package-lock.json` updates.
+2. Run `npm audit fix` (no `--force`). This should move nodemailer and the indirect packages (postcss, sharp, dompurify, nanoid, source-map-js, baseline-browser-mapping) to fixed versions.
+3. Do not touch `xlsx`. It has no fix on npm.
+4. Read the Next.js 16.3–16.5 upgrade notes in `node_modules/next/dist/docs/`. Fix anything they flag in `proxy.js`, `next.config.mjs` or the route handlers.
+5. Bump the service worker cache in `public/sw.js` (`grounds-v18` → `grounds-v19`).
+
+If the build fails on 16.5.1, stop and report the error. Don't pin a different version without saying why.
+
+## 2. Fix the sign-in crash
+
+**Seen:** Vercel runtime errors, `TypeError: Cannot read properties of null (reading 'role')` in `components/SprayApp.jsx`, route `/[[...slug]]`.
+
+**Cause:** `app/[[...slug]]/page.js` passes `getUser()` straight to `<SprayApp user={user}>`. When the session has lapsed, `getUser()` returns `null`.
+
+**Fix:**
+1. In `app/[[...slug]]/page.js`, if `getUser()` returns `null`, call `redirect('/login')` from `next/navigation` before rendering.
+2. Do the same on any other server page that passes `getUser()` into a component that reads `.role`: `app/board`, `app/command`, `app/data` (keyless), `app/inventory`, `app/part`, `app/rig`, `app/routes`, `app/tv`. Leave the public pages alone: `/me/<token>`, `/handbook`, `/volunteer-signup`, `/shift-board` and the keyed `/data?k=`. For `/tv`, `/part`, `/rig` and `/inventory`, the key-based view must still work signed out (see section 14).
+
+## 3. Login checks inside the server routes
+
+1. Add `lib/requireUser.js` exporting `requireUser({ roles })`.
+   - It calls `getUser()`.
+   - No user: return `Response.json({ error: 'Sign in required' }, { status: 401 })`.
+   - Role not in `roles`: return `Response.json({ error: 'Not allowed for your role' }, { status: 403 })`.
+   - Otherwise return `{ user }`.
+2. Call it at the top of each handler, before reading the body:
+
+| Route | Who may call it |
+|---|---|
+| `/api/analyze-label`, `/api/enrich-products`, `/api/find-docs`, `/api/turf-advice`, `/api/send-report` | assistant, superintendent, director |
+| `/api/translate` | any signed-in user |
+| `/api/turf-brief` | see below |
+
+3. Confirm each route is only called from screens those roles can open. `translate` is used by `lib/translate.js` (CrewBoard, `app/me/page.js`). If a signed-out page relies on it, say so and keep that path working.
+4. **`/api/turf-brief`:** check whether any screen still calls it (`TurfBrief.jsx` is mounted at `SprayApp.jsx:8792`).
+   - If nothing calls it, delete the route.
+   - If something does, guard it as a manager route and cut its cost: `maxRetries: 0`, a `timeout`, at most 3 `pause_turn` loops, one call per user per 10 minutes, and a schema check on the reply.
+   - Give `/api/turf-advice` the same caps. Its UI is commented out but kept for later (`SprayApp.jsx:9486`).
+5. Don't change the routes that already check a key or token: `/api/crew`, `/api/readings`, `/api/part`, `/api/portal-*`, `/api/tournament-public`, `/api/tournament-weather`, `/api/outbox-worker`, `/api/license-check`, `/api/users`, `/api/course-*`, `/api/budget/**`.
+
+## 4. Spray approval checked on the server
+
+### 4a. PINs stored safely
+
+1. New table `public.director_pin_hashes (director_name text primary key, pin_hash text not null, updated_at timestamptz default now())`, with RLS on and **no** policies.
+2. In the migration, copy each PIN from `app_settings.director_pins` into it as `extensions.crypt(pin, extensions.gen_salt('bf'))`. Today that's one, for Pete Wendt. Then set `app_settings.director_pins = '{}'`.
+3. New function `public.set_director_pin(p_director text, p_pin text)`.
