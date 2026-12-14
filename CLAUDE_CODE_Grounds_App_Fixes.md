@@ -415,3 +415,39 @@ Delete each (all have no references today):
 - **SprayApp.jsx:** `FungicideLogCard` :3478, `PgrTimingCard` :3514, `LandMiniSpark` :741, `FlowStep` :5133, `trailingAvg` :9669, `nextStatus` :6574, `idByPath` :366, and the 28 unused imports (Sparkles, UserPlus, GripVertical, Sliders, unitsAreCompatible, calcAmount, sheetBreakdown, lineAmounts, aggregateNPK, npkDiagnostics, rotationByArea, sprayHistory, daysSinceByArea, downloadCSV, productCosts, costCPMA, programForecastByMonth, eiqLoad, MICRONUTRIENTS, NUT_COLS, nutrientReport, productHasAnalysis, PRODUCT_TYPES, UNITS, guessFormulation, InfoChip, duplicateCandidates, formatDate).
 - **Tournament.jsx:** `JobsTab` :2610 (~288 lines), `QrScanner` :148, `ScannerBox` :2473, and unused imports SHIRT_SIZES, byCommittee, dayLong, ClipboardList, AlertTriangle. Then remove the `jsqr` package, whose only user was `QrScanner`.
 - **Other files:** AnnualProgram `groupByDate` :141, `shortName` :218, `DEFAULT_TARGETS` import; GreensMap `Placeholder` :1073; CrewBoard `cbPersonColor` :43, `surfaceKind` import; Weather `RiskCard` :833; WeeklyReport `TrendBars` :57 and the `{false && …}` "AI program read" block :532–555; WettingAgent `TakeReadings` :507; GreensToday `guessReadingMapping`, `formatNumber` imports; CommandCenter `sheetApplied` import. Leave `BudgetApp`'s `Placeholder` (Finance).
+- **lib:** delete `lib/recommendations.js` (never imported). Remove these unused exports: `coursemap/heat.js` heatGrid, `defaults.js` DEFAULT_PRODUCTS, `disease.js` protectionWindow and temperatureBreakdown, `fungicides.js` diseaseIdForTarget, `pests.js` cToF, forecastWatch, gddSummary and pestStages, `pgr.js` isGrowthSuppressing, `soil.js` recommendSummary, `weather.js` skProbability, `tournament.js` dayLong, `calc.js` unitsAreCompatible, `ui.jsx` InfoChip. Keep anything a test file imports.
+- **`lib/db.js`:** `addClipping` :321, `fetchSignups` :1788, `updateSignupStatus` :1797, `deleteSignup` :1802; `lib/coursemap/db.js` `fetchLatestRoundDate` :276, `fetchReadingsForRound` :287.
+- **public/:** the create-next-app starters `file.svg`, `globe.svg`, `next.svg`, `vercel.svg`, `window.svg`, and the unused `icon.svg`.
+
+### 18d. Database leftovers (phase54)
+
+Put these in `supabase/phase54_cleanup.sql`:
+
+- Drop `checkins` (0 rows; check-ins live in `tournament_people.data.checkins`) and `tournament_signups` (0 rows; sign-ups now go to `tournament_people`). Check both are still empty in the migration itself and stop if not.
+- Leave `club_secrets` (holds the Nearmap key, hands off), `forecasts`, `transfers` and `assignments` (empty but still used by code), and `program_applications` (kept for history, section 17).
+
+### 18e. Settings keys
+
+`course_info` holds 39 live keys. In phase54, first copy the record into a new `settings_archive (taken_at, course_info)` table, then remove the keys that only dead code uses: `aiBrief`, `programAdvice`, `adviceInReport`.
+
+Keys the code reads but **no screen ever writes**, so they're always empty: `address`, `emergencyPhone`, `directorName`, `sensorKey`, `location`.
+
+- `address` and `location`: read them from the `app_settings.location` column, where the address really is.
+- `emergencyPhone`: it prints on the spray record (`sheetPrint.js:451`), so add it to Settings → Course Info.
+- `directorName`: use the first name in the Directors list.
+- `sensorKey`: show it in Settings next to the club key with the same "Rotate" button from section 14.
+
+### 18f. Packages and env
+
+- Add `jspdf` and `html2canvas` to `package.json`. They're imported directly (`sheetPrint.js:594, 660`, `WeeklyReport.jsx:343`) but only arrive today because `html2pdf.js` pulls them in.
+- List all 19 environment variable names in `.env.example`, with no values and one comment each saying which feature uses it (it lists 2 today).
+
+## 19. Tidy the structure
+
+**Why it feels all over the place:**
+
+1. **One 12,252-line file holds most of the app.** `SprayApp.jsx` is 22% of all the code and defines 114 screens and cards. When a feature is deleted, its card, route branch, imports and helpers stay behind in that file, because nothing breaks.
+2. **No single home for settings or helpers.** `course_info` is a catch-all record of 39 keys, one of them a 33 KB calendar (`events`), alongside a second settings system (`clubs`, `courses`, `club_settings`). Small helpers are copied file to file: `esc` 11 times, `num` 9, `norm` 8, `money` 5, and `toISOString().slice(0,10)` 42 times in 26 files.
+3. **The menu, the URL list and the router are three separate lists** that drift apart, which is how screens end up reachable by URL but not by menu.
+
+**Plan** (move code, don't change behaviour, one area per commit):
