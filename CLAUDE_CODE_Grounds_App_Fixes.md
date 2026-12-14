@@ -95,3 +95,28 @@ If the build fails on 16.5.1, stop and report the error. Don't pin a different v
 1. New table `public.director_pin_hashes (director_name text primary key, pin_hash text not null, updated_at timestamptz default now())`, with RLS on and **no** policies.
 2. In the migration, copy each PIN from `app_settings.director_pins` into it as `extensions.crypt(pin, extensions.gen_salt('bf'))`. Today that's one, for Pete Wendt. Then set `app_settings.director_pins = '{}'`.
 3. New function `public.set_director_pin(p_director text, p_pin text)`.
+   - Only a `profiles.role = 'director'` caller may use it.
+   - `p_director` must be in `app_settings.directors`, and `p_pin` must be 4–8 digits.
+   - It upserts the hash.
+4. New function `public.director_pin_status()` returns the names with a PIN set, never the PIN.
+5. Grant execute on both to `authenticated`.
+
+### 4b. Approving through one function
+
+New function `public.approve_spray_sheet(p_sheet_id uuid, p_director text, p_pin text, p_signature text)`:
+
+- The caller's role must be `director`.
+- The sheet must exist and not already be `approved`.
+- `p_director` must be in `app_settings.directors`.
+- A PIN must be set for `p_director`, else the error is "Set an approval PIN in Settings → People first." `p_pin` must match it.
+- **Wrong tries:** log failures in `public.pin_attempts (director_name, sheet_id, at)`, with RLS on and no policies. After 5 wrong PINs for that director in 15 minutes, refuse with "Too many wrong PINs. Try again in 15 minutes."
+- On success, first call `set_config('app.spray_approve','on',true)`. Then in one statement set `status = 'approved'`, `director_sig = p_director`, `director_date = now()` and `data = data || jsonb_build_object('directorSignature', p_signature)`.
+- Error texts match today's wording where one exists, e.g. "That PIN doesn't match — try again."
+
+### 4c. Guard on spray sheet changes
+
+Add a `before update` trigger on `public.spray_sheets`:
+
+1. **Only the function approves.** If `NEW.status = 'approved'`, `OLD.status` isn't, and `current_setting('app.spray_approve', true)` isn't `'on'`, raise "Approve through the Approve button."
+2. **Crew can only log the spray.** If `OLD.status = 'approved'` and the caller isn't a spray manager (section 11):
+   - These columns must not change: `sheet_type`, `spray_date`, `area`, `operator`, `status`, `director_sig`, `director_date`, `created_by`.
