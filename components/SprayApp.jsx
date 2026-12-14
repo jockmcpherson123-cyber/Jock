@@ -1689,7 +1689,6 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
   const [grassTypes, setGrassTypes] = useState([])
   const [soilTypes, setSoilTypes] = useState([])
   const [applicatorLicenses, setApplicatorLicenses] = useState({})
-  const [directorPins, setDirectorPins] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState(null)
@@ -1739,7 +1738,6 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
       setGrassTypes(settings.grassTypes || [])
       setSoilTypes(settings.soilTypes || [])
       setApplicatorLicenses(settings.applicatorLicenses || {})
-      setDirectorPins(settings.directorPins || {})
       // Load the current year's program AND any future seasons (e.g. the 2027
       // plan) so the spray calendar shows planned sprays for whatever month you
       // page to — not just the current year. Every application carries its own
@@ -1784,7 +1782,6 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
     if (patch.grassTypes) setGrassTypes(patch.grassTypes)
     if (patch.soilTypes) setSoilTypes(patch.soilTypes)
     if (patch.applicatorLicenses) setApplicatorLicenses(patch.applicatorLicenses)
-    if (patch.directorPins) setDirectorPins(patch.directorPins)
     try {
       await db.saveSettings(patch)
     } catch (e) {
@@ -2090,15 +2087,27 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
     setProducts(nextProducts)
   }
 
-  async function approveSheet(sig, signature = '') {
-    const updated = { ...activeSheet, status: 'approved', directorSig: sig, directorSignature: signature || activeSheet.directorSignature || '', directorDate: new Date().toISOString() }
-    const saved = await saveSheet(updated)
-    if (!saved) return
-    // Stock is NOT deducted here. Approval only makes the sheet live on the
-    // crew's iPads; stock comes off when the spray is actually marked sprayed
-    // (see onLogSpray), so a future-dated or deleted sheet never eats inventory.
-    setActiveSheet(saved)
-    showToast('Approved — now live on all iPads')
+  async function approveSheet(sig, signature = '', pin = '') {
+    // Approval runs through the server function: it checks the director's hashed
+    // PIN, logs wrong tries, and is the only path allowed to set a sheet
+    // 'approved'. It throws with the server's message on a bad PIN, which the
+    // viewer shows in the PIN error spot.
+    setSaving(true)
+    try {
+      const saved = await db.approveSheet(activeSheet.id, sig, pin, signature)
+      setSheets((prev) => {
+        const exists = prev.some((s) => s.id === saved.id)
+        const next = exists ? prev.map((s) => (s.id === saved.id ? saved : s)) : [saved, ...prev]
+        return next.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+      })
+      // Stock is NOT deducted here. Approval only makes the sheet live on the
+      // crew's iPads; stock comes off when the spray is actually marked sprayed
+      // (see onLogSpray), so a future-dated or deleted sheet never eats inventory.
+      setActiveSheet(saved)
+      showToast('Approved — now live on all iPads')
+    } finally {
+      setSaving(false)
+    }
   }
 
   // Pull (or, with sign flipped, return) a sheet's main-tank stock exactly once,
@@ -2387,7 +2396,7 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
           <SheetViewer
             key={activeSheet.id}
             sheet={activeSheet} products={products} areas={areas} directors={directors} operators={operators}
-            applicatorLicenses={applicatorLicenses} directorPins={directorPins}
+            applicatorLicenses={applicatorLicenses}
             location={location} courseInfo={courseInfo}
             manage={manage} approve={canApprove(user.role)}
             onBack={backFromSheet}
@@ -2463,7 +2472,7 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
           <SettingsPage
             areas={areas} operators={operators} directors={directors} targets={targets}
             sheetTypes={sheetTypes} courseInfo={courseInfo} location={location} grassTypes={grassTypes} soilTypes={soilTypes}
-            applicatorLicenses={applicatorLicenses} directorPins={directorPins} canUsers={canManageUsers(user.role)}
+            applicatorLicenses={applicatorLicenses} userRole={user.role} canUsers={canManageUsers(user.role)}
             onSave={async (patch) => { await saveSettings(patch); showToast('Settings updated') }}
           />
         )}
@@ -4433,7 +4442,7 @@ function SignaturePad({ value, onChange }) {
 }
 
 // ── SHEET VIEWER ──────────────────────────────────────────────────────────
-function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove, onAssignRig, onLogSpray, onRemoteSheet, products, areas, directors, operators = [], applicatorLicenses = {}, directorPins = {}, location, courseInfo, manage, approve }) {
+function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove, onAssignRig, onLogSpray, onRemoteSheet, products, areas, directors, operators = [], applicatorLicenses = {}, location, courseInfo, manage, approve }) {
   const sprayers = Array.isArray(courseInfo?.sprayers) ? courseInfo.sprayers : []
   const [rigPick, setRigPick] = useState(false)
   // TEMP (testing): let the manager tick tanks + log sprays too. The crew normally
@@ -4573,12 +4582,14 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
       applicatorFertilizerLicense: complete ? (licenseFor.fertilizer || '') : sheet.applicatorFertilizerLicense,
     })
   // Director approval: verify the PIN (if one is set) before signing off.
-  const doApprove = () => {
+  const doApprove = async () => {
     if (!sig) return
-    const required = directorPins[sig]
-    if (required && dirPin !== required) { setPinError("That PIN doesn't match — try again."); return }
     setPinError('')
-    onApprove(sig, dirSig)
+    try {
+      await onApprove(sig, dirSig, dirPin)
+    } catch (e) {
+      setPinError(e?.message || 'Could not approve — try again.')
+    }
   }
   const reopen = () => onLogSpray?.({ ...sheet, completed: false })
   // Manual save of the current sheet state (weather, check-offs, signature).
@@ -4978,7 +4989,7 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
                   {sig && (
                     <>
                       <div>
-                        <FieldLabel>Approval PIN {directorPins[sig] ? '' : '(none set — add one in Settings → People)'}</FieldLabel>
+                        <FieldLabel>Approval PIN</FieldLabel>
                         <input type="password" inputMode="numeric" value={dirPin} onChange={(e) => { setDirPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinError('') }} className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-body tracking-widest" placeholder="Enter your PIN" />
                         {pinError && <p className="font-body text-[11px] text-red-500 mt-1">{pinError}</p>}
                       </div>
@@ -4988,7 +4999,7 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
                       </div>
                     </>
                   )}
-                  <button onClick={doApprove} disabled={!sig || !dirSig || (directorPins[sig] && !dirPin)} className="w-full py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-40 flex items-center justify-center gap-2" style={{ backgroundColor: FOREST }}>
+                  <button onClick={doApprove} disabled={!sig || !dirSig || !dirPin} className="w-full py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-40 flex items-center justify-center gap-2" style={{ backgroundColor: FOREST }}>
                     <Check size={15} /> Approve
                   </button>
                 </div>
@@ -5360,7 +5371,7 @@ function OnboardingWizard({ courseInfo = {}, grassTypes = [], areas = {}, soilTy
 }
 
 // ── SETTINGS ──────────────────────────────────────────────────────────────
-function SettingsPage({ areas, operators, directors, targets, sheetTypes, courseInfo, location, grassTypes, soilTypes, applicatorLicenses, directorPins, canUsers = false, onSave }) {
+function SettingsPage({ areas, operators, directors, targets, sheetTypes, courseInfo, location, grassTypes, soilTypes, applicatorLicenses, userRole, canUsers = false, onSave }) {
   const [section, setSection] = useState('course')
   // Grasses actually on site (from onboarding) drive the area/turf pickers; the
   // full library is still edited in Lists and offered when nothing's selected.
@@ -5383,7 +5394,7 @@ function SettingsPage({ areas, operators, directors, targets, sheetTypes, course
       {section === 'course' && <CourseInfoSettings courseInfo={courseInfo} grassTypes={grassTypes} onSave={onSave} />}
       {section === 'location' && <LocationSettings location={location} onSave={onSave} />}
       {section === 'aerial' && <AerialSettings />}
-      {section === 'people' && <PeopleSettings operators={operators} directors={directors} applicatorLicenses={applicatorLicenses} directorPins={directorPins} approver={courseInfo?.sprayApprover || ''} onSave={onSave} />}
+      {section === 'people' && <PeopleSettings operators={operators} directors={directors} applicatorLicenses={applicatorLicenses} userRole={userRole} approver={courseInfo?.sprayApprover || ''} onSave={onSave} />}
       {section === 'users' && canUsers && <UsersSettings />}
       {section === 'areas' && <AreasSettings areas={areas} grassTypes={grassChoices} soilTypes={soilTypes} courses={courseInfo?.courses || []} onSave={onSave} />}
       {section === 'sprayers' && <SprayersSettings courseInfo={courseInfo} onSave={onSave} />}
@@ -6116,23 +6127,39 @@ function NameListEditor({ title, items, onSave, accent, presets }) {
   )
 }
 
-function PeopleSettings({ operators, directors, applicatorLicenses = {}, directorPins = {}, approver = '', onSave }) {
+function PeopleSettings({ operators, directors, applicatorLicenses = {}, userRole, approver = '', onSave }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
       <ApplicatorsEditor operators={operators} licenses={applicatorLicenses} onSave={onSave} />
-      <DirectorsEditor directors={directors} pins={directorPins} approver={approver} onSave={onSave} />
+      <DirectorsEditor directors={directors} approver={approver} role={userRole} onSave={onSave} />
     </div>
   )
 }
 
 // Directors / approvers plus a private PIN each types to approve a spray sheet.
-function DirectorsEditor({ directors, pins, approver = '', onSave }) {
+function DirectorsEditor({ directors, approver = '', role, onSave }) {
   const [newName, setNewName] = useState('')
   const [show, setShow] = useState({})
+  const [pinSet, setPinSet] = useState({})  // { name: boolean } — from the server, never the PIN
+  const [draft, setDraft] = useState({})    // typed-but-unsaved PIN per director
+  const [pinMsg, setPinMsg] = useState({})  // per-director "PIN saved" / error
+  const isDirector = role === 'director'
 
-  const setPin = (name, value) => {
-    const digits = value.replace(/\D/g, '').slice(0, 8)
-    onSave({ directorPins: { ...pins, [name]: digits } })
+  const loadStatus = useCallback(() => { db.directorPinStatus().then(setPinSet).catch(() => {}) }, [])
+  useEffect(() => { loadStatus() }, [loadStatus])
+
+  // Save a director's PIN through the server (hashed there); only a director may.
+  const savePin = async (name) => {
+    const digits = (draft[name] || '').replace(/\D/g, '')
+    if (!digits) return
+    try {
+      await db.setDirectorPin(name, digits)
+      setDraft((d) => ({ ...d, [name]: '' }))
+      setPinMsg((m) => ({ ...m, [name]: 'PIN saved' }))
+      loadStatus()
+    } catch (e) {
+      setPinMsg((m) => ({ ...m, [name]: e?.message || 'Could not save that PIN.' }))
+    }
   }
   const addPerson = () => {
     const n = newName.trim()
@@ -6141,9 +6168,7 @@ function DirectorsEditor({ directors, pins, approver = '', onSave }) {
     setNewName('')
   }
   const removePerson = (name) => {
-    const nextPins = { ...pins }
-    delete nextPins[name]
-    onSave({ directors: directors.filter((d) => d !== name), directorPins: nextPins })
+    onSave({ directors: directors.filter((d) => d !== name) })
   }
 
   return (
@@ -6167,20 +6192,28 @@ function DirectorsEditor({ directors, pins, approver = '', onSave }) {
               <p className="font-body text-sm font-bold text-slate-800">{name}</p>
               <button onClick={() => removePerson(name)} className="text-slate-300 hover:text-red-500 transition" aria-label={`Remove ${name}`}><Trash2 size={15} /></button>
             </div>
-            <FieldLabel>Approval PIN {pins[name] ? '' : '(not set)'}</FieldLabel>
-            <div className="relative max-w-[220px]">
-              <input
-                type={show[name] ? 'text' : 'password'}
-                inputMode="numeric"
-                value={pins[name] ?? ''}
-                onChange={(e) => setPin(name, e.target.value)}
-                className="w-full border border-slate-200 rounded-xl px-3 py-2 pr-14 text-sm font-body bg-white tracking-widest"
-                placeholder="4–8 digits"
-              />
-              <button type="button" onClick={() => setShow((s) => ({ ...s, [name]: !s[name] }))} className="absolute right-2 top-1/2 -translate-y-1/2 font-body text-[11px] font-bold" style={{ color: '#92660D' }}>
-                {show[name] ? 'Hide' : 'Show'}
-              </button>
-            </div>
+            <FieldLabel>Approval PIN — {pinSet[name] ? 'PIN set' : 'No PIN yet'}</FieldLabel>
+            {isDirector ? (
+              <>
+                <div className="relative max-w-[220px]">
+                  <input
+                    type={show[name] ? 'text' : 'password'}
+                    inputMode="numeric"
+                    value={draft[name] ?? ''}
+                    onChange={(e) => { setDraft((d) => ({ ...d, [name]: e.target.value.replace(/\D/g, '').slice(0, 8) })); setPinMsg((m) => ({ ...m, [name]: '' })) }}
+                    onBlur={() => savePin(name)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 pr-14 text-sm font-body bg-white tracking-widest"
+                    placeholder={pinSet[name] ? 'Enter a new PIN to change it' : '4–8 digits'}
+                  />
+                  <button type="button" onClick={() => setShow((s) => ({ ...s, [name]: !s[name] }))} className="absolute right-2 top-1/2 -translate-y-1/2 font-body text-[11px] font-bold" style={{ color: '#92660D' }}>
+                    {show[name] ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                {pinMsg[name] && <p className="font-body text-[11px] mt-1" style={{ color: pinMsg[name] === 'PIN saved' ? '#1FA463' : '#DC2626' }}>{pinMsg[name]}</p>}
+              </>
+            ) : (
+              <p className="font-body text-[11px] text-slate-400">Only a director can set their PIN.</p>
+            )}
           </div>
         ))}
         {directors.length === 0 && <p className="font-body text-sm text-slate-400">No directors yet.</p>}
