@@ -404,3 +404,14 @@ The menu (`SprayApp.jsx:273–357`) can't reach these, though the router still r
 | Turf "wetting" | route `'wetting'` :8814, a copy of Greens Map's moisture view | Delete |
 | Field Data hub | `FieldDataHub` :8648 | Delete (crew use `FieldData.jsx`) |
 | Turf Timeline | route `'timeline'` :8876 | Delete |
+| Practices | `PracticesTab` :11777, route `'practices'` | **Keep and link it:** global search already sends "Practice" results there (:2751) and the jump does nothing today. Add "Practices" to the Data menu and to `NAV_PATHS`. |
+
+Also delete the tab bars and `TopNav` that only show when `hideChrome` is false (`SprayApp.jsx:1636, 2336, 2677, 6841, 8766`): every module is now rendered with `hideChrome`, so those branches never show. Then remove the `hideChrome` prop.
+
+### 18c. Dead code inside files
+
+Delete each (all have no references today):
+
+- **SprayApp.jsx:** `FungicideLogCard` :3478, `PgrTimingCard` :3514, `LandMiniSpark` :741, `FlowStep` :5133, `trailingAvg` :9669, `nextStatus` :6574, `idByPath` :366, and the 28 unused imports (Sparkles, UserPlus, GripVertical, Sliders, unitsAreCompatible, calcAmount, sheetBreakdown, lineAmounts, aggregateNPK, npkDiagnostics, rotationByArea, sprayHistory, daysSinceByArea, downloadCSV, productCosts, costCPMA, programForecastByMonth, eiqLoad, MICRONUTRIENTS, NUT_COLS, nutrientReport, productHasAnalysis, PRODUCT_TYPES, UNITS, guessFormulation, InfoChip, duplicateCandidates, formatDate).
+- **Tournament.jsx:** `JobsTab` :2610 (~288 lines), `QrScanner` :148, `ScannerBox` :2473, and unused imports SHIRT_SIZES, byCommittee, dayLong, ClipboardList, AlertTriangle. Then remove the `jsqr` package, whose only user was `QrScanner`.
+- **Other files:** AnnualProgram `groupByDate` :141, `shortName` :218, `DEFAULT_TARGETS` import; GreensMap `Placeholder` :1073; CrewBoard `cbPersonColor` :43, `surfaceKind` import; Weather `RiskCard` :833; WeeklyReport `TrendBars` :57 and the `{false && …}` "AI program read" block :532–555; WettingAgent `TakeReadings` :507; GreensToday `guessReadingMapping`, `formatNumber` imports; CommandCenter `sheetApplied` import. Leave `BudgetApp`'s `Placeholder` (Finance).
