@@ -28,3 +28,24 @@ A review (Dec 10) and a full read-only audit (Dec 11, 2026) of the code, the liv
 **Everyday:**
 - The main page crashes when a sign-in lapses (12 times for 4 people, Nov 27 to Dec 9).
 - Many screens show "Saved" when the database refused the write.
+- A dozen places date entries tomorrow after about 7 pm Eastern.
+- The MDA Record Book button does nothing.
+
+## Golden rules
+
+1. **One source for each number.** Stock, PINs, approval and settings are changed in the database through small functions, never worked out in the browser and written back whole.
+2. **Build only what's here.** Keep the app's own look and wording. No new screens beyond what a section names.
+3. **Hands off:** Finance (including `app/api/budget/**`), the Mowing tab (report crashes only), the Nearmap account and key, Job Board hours/time tracking, DEACON scraping.
+4. **Next.js 16:** read `AGENTS.md` and the relevant guide in `node_modules/next/dist/docs/` before changing routing, `proxy.js` or route handlers. Do not rename `proxy.js`.
+5. **Database changes** go in two tracked migrations, `supabase/phase52_security_fixes.sql` (Part A) and `supabase/phase53_audit_fixes.sql` (Part B). Apply them as Supabase migrations, not pasted into the SQL editor, and commit both. New functions are `security definer`, `set search_path = ''`, with schema-qualified names, and execute is revoked from `anon` and `public`.
+6. **Never delete or rewrite existing records** in a migration (spray, fert, stock, tournament). Data cleanup is listed at the end for Jock.
+7. **Every save succeeds or says it failed.** Every save path either succeeds or shows an error and undoes the on-screen change. No `catch (e) { console.error(e) }` on a user save.
+8. **One commit per numbered section,** with its tests passing.
+
+---
+
+# Part A: Security and stability
+
+## 1. Update Next.js and the email library
+
+1. In `package.json`, change `"next": "16.2.10"` to `"next": "16.5.1"`. Run `npm install` so `package-lock.json` updates.
