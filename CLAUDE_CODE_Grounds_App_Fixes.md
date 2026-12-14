@@ -137,3 +137,53 @@ Add a `before update` trigger on `public.spray_sheets`:
 ## 5. Product stock changed safely
 
 1. New function `public.adjust_product_stock(p_name text, p_delta numeric)`, granted to `authenticated`.
+   - In one statement it runs `data = jsonb_set(data,'{stock}', to_jsonb(round(coalesce((data->>'stock')::numeric,0) + p_delta, 2)))` where `name = p_name`.
+   - It returns the new stock, or null for a missing product.
+2. Drop the policy "product stock updatable by field crew". Keep "products writable by managers".
+3. `deductStock` calls `adjust_product_stock(name, -used)` for each product, then reloads products. A reversal passes a positive amount. Unit conversion is in section 8.
+4. Negative stock is still allowed and shows as it does now.
+
+---
+
+# Part B: Audit fixes
+
+Bump `public/sw.js` again (`grounds-v19` → `grounds-v20`) in the last commit of Part B.
+
+## 6. Spray amounts: one tank count everywhere
+
+**Bug:**
+- The editor uses `effTanks` (the typed count, else `area.tanks`). These places count tanks only when `tanksManual` is true, so otherwise they use 1 tank:
+  - the viewer (`SprayApp.jsx:4467`)
+  - the printed record (`sheetPrint.js:31`)
+  - `lib/calc.js:144 sheetBreakdown`
+  - `lib/mix.js:18`
+  - `lib/sheetHelpers.js:35 sheetDeductions`
+  - `chemInventory.jsx:1749`
+- `area.sqft` is the area **one tank** covers.
+
+**Fix:**
+- **Tank count:** add `effectiveTanks(sheet, area)` in `lib/calc.js`: `Number(sheet.tanks) > 0 ? Number(sheet.tanks) : (Number(area.tanks) || 1)`. Use it in every place above, the editor, and `programForecastByMonth` (`calc.js:940`, which prices one tank today).
+- **Per-M figures** (`calc.js:326`, `reports.jsx:411`, CostReport $/M): divide by `sqft × tanks`.
+- **Missing tanks:** at `calc.js:241, 296, 538`, use `(Number(tanks) || 1)` so a missing `tanks` doesn't make the N-P-K report NaN.
+- **Rounding:** total = `rate × sq ft per tank × tanks`, unrounded. Round only for display (oz whole, gal/lbs 0.1). Today each tank is rounded then multiplied (Greens 0.125 oz/M on 20,000 sq ft shows 3 oz per tank instead of 2.5).
+- **Basis parsing** (`calc.js:86-87`):
+  - Detect per-M with `/\/\s*M\b/i`.
+  - Return `null`, without throwing, when the basis is missing or unknown, or the rate isn't above 0. A negative rate adds stock today.
+- **`buildProgramSheet`** (`SprayApp.jsx:2207, 2219`):
+  - Keep the plan's unit when converting to per acre (`basis.replace('/ M','/ A')`).
+  - Fall back to `rateOzA` with an `/ A` basis when `rateOzM` is blank.
+
+## 7. Save the whole sheet
+
+- **Missing fields:** `lib/db.js sheetToRow` (240–270) and `rowToSheet` (190–238) drop `course`, `sqft`, `galTank`, `waterRate`, `nozzle`, `psi` and `_sourceAppIds`. Add them all.
+- **Water rate:** when `sheet.sqft` is set, work the water rate from it (`calc.js:123`, `sheetHelpers.js:75`). Today Rough at 320,000 sq ft per tank × 7.5 tanks mixes 4,950 oz of Daconil where Early Order ordered 5,280.
+- **Course label:** show the course (Blue / Gold) on the sheet card, viewer and printout.
+- **Program split** (`SprayApp.jsx:2258, 2374, 3292`):
+  - Call `markApplicationsLinked` right after both halves save, so the planned spray leaves "From the Program".
+  - Disable the Create button while it runs. A double tap makes two more pending sheets today.
+
+## 8. Stock
+
+- **Dry-product units:** in `deductStock` (`SprayApp.jsx:2080`), `addDelivery` (1900) and `chemInventory.jsx:1729, 1750`, use `ozToStockUnit(total, prod)` when the sheet unit is `oz`, else `convertUnits`.
+  - Today 517 oz of a product stocked in lbs would come off as 517 lbs instead of 32.3.
+  - All 144 products are in oz now, so nothing is wrong yet.
