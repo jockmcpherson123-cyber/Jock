@@ -11,9 +11,26 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import Anthropic from '@anthropic-ai/sdk'
+import { createClient } from '@supabase/supabase-js'
+import { requireUser } from '@/lib/requireUser'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
+
+// The crew board (/me, /tv) is a signed-out page that carries the club key, so
+// this route authorizes on EITHER a valid club key OR a signed-in session.
+async function keyAuthorized(k) {
+  if (!k) return false
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) return false
+  try {
+    const admin = createClient(url, key)
+    const { data } = await admin.from('app_settings').select('course_info').eq('id', 1).maybeSingle()
+    const partsKey = data?.course_info?.partsKey
+    return !!partsKey && partsKey === k
+  } catch { return false }
+}
 
 const LANG_NAMES = { es: 'Spanish', pt: 'Portuguese', ht: 'Haitian Creole', vi: 'Vietnamese', zh: 'Chinese (Simplified)', fr: 'French', ko: 'Korean', en: 'English' }
 
@@ -25,6 +42,12 @@ export async function POST(request) {
 
   let body
   try { body = await request.json() } catch { return Response.json({ error: 'Bad request.' }, { status: 400 }) }
+
+  // Authorize: a valid club key (the signed-out crew board) or a signed-in user.
+  if (!(await keyAuthorized(body?.k))) {
+    const { error } = await requireUser({})
+    if (error) return error
+  }
 
   // items: [{ text, lang }] — cap the batch and skip anything without a known,
   // non-English target language.
