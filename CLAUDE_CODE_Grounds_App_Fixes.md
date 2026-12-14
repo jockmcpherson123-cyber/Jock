@@ -293,3 +293,26 @@ Add `todayET()` (YYYY-MM-DD in America/New_York) and `parseDay('YYYY-MM-DD')` (l
   - Add `portal_expires_at` (default event end + 2 days), checked in `portal_bundle`, `lead_bundle`, `mark_seen` and every portal route.
 - **Volunteer sign-up** (`app/api/tournament-public/route.js`):
   - Add a hidden honeypot field, a per-IP limit (5 per hour), an email check and a body size cap.
+  - New sign-ups wait as "pending" for the desk to approve before they reach the roster or get mail.
+  - Give the same reply for new and duplicate emails.
+  - Stop sending database error text to the browser (also `portal-seen:237`).
+- **Check-in:**
+  - A manual check-in after the phone reported a far location is saved as `needsReview` for the desk.
+  - Write check-ins through a SQL function that updates only the check-in key.
+- **Public paths** (`proxy.js:62-80`):
+  - Add exact matches for `/tv`, `/routes`, `/part`, `/rig`, `/inventory`, `/api/part` and `/api/readings`. Those routes check the club key themselves.
+  - Add `/api/license-check`, which is the daily Vercel cron. Like `/api/outbox-worker`, it has no session, so today the proxy likely sends it to `/login` and the license-expiry email never goes out. It must check `CRON_SECRET` itself.
+  - Change `startsWith('/me')` to `pathname === '/me' || pathname.startsWith('/me/')`.
+- **Email:**
+  - The browser no longer calls `/api/outbox-worker`. A server route calls it with `CRON_SECRET` after queueing.
+  - Re-queue rows stuck in `sending` for over 5 minutes.
+- **Late flags** (`lib/tournament.js:156`): use the tournament's own shift times in New York time. An AM person isn't late for PM.
+- **TV board** (`ShiftBoardTV.jsx:44`): follow the current day and half unless the URL pins one.
+- **Badge codes:** add a unique index on `(tournament_id, code)` and retry on conflict.
+
+## 15. Field data, irrigation and weather
+
+- **Rain** (`lib/weather.js:185, 262`): keep missing days as `null`, not 0, and skip nulls when merging. Today a forecast's rain gets overwritten by an unpublished archive day and frozen at 0.
+- **Crew moisture** (`FieldData.jsx:180` + `crew/route.js:242`): send `{pointId, value}` pairs.
+- **`/api/readings`:**
+  - Accept a CSV `values` string ("18;21;19").
