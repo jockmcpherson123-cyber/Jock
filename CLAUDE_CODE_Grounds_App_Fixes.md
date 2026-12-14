@@ -238,3 +238,35 @@ Bump `public/sw.js` again (`grounds-v19` → `grounds-v20`) in the last commit o
 - An assistant's deletes "work" and then come back, and their saves fail.
 
 **Default:**
+- Add `public.is_spray_manager()` (assistant, superintendent, director). Use it in the write policies for spray_sheets, fert_sheets, products and settings, and in the section 4c trigger.
+- Approval stays director-only through `approve_spray_sheet`.
+- If Jock would rather assistants only view, drop `assistant` from `canManage` instead.
+
+**Also:**
+- Every delete in `db.js` adds `.select()` and treats 0 rows as an error.
+- Use one `canApprove` from a shared helper. Today `SprayApp.jsx:145` (director) and `GreensToday.jsx:28` (superintendent or director) disagree. If Greens Today's approval is a different thing, rename it.
+
+## 12. Dates in Eastern time
+
+Add `todayET()` (YYYY-MM-DD in America/New_York) and `parseDay('YYYY-MM-DD')` (local midnight) to `lib/dates.js`, and replace:
+
+- **UTC "today"** (`toISOString().slice(0,10)`):
+  - fert sheet default (`SprayApp.jsx:2493`)
+  - `Weather.jsx:146`
+  - `GreensMap.jsx:205`
+  - `TurfBrief.jsx:39`
+  - `app/api/readings/route.js:38-40` (also reject a bad or future date)
+  - the Backup Binder cutoff
+- **Moisture round dates:** `String(startedAt).slice(0,10)` at `SprayApp.jsx:1340, 1435`. Format in New York time.
+- **Month labels:** `new Date('YYYY-MM-01')` in `reports.jsx:279`.
+- **Timestamps saved with no zone,** which Postgres reads as UTC, so a 2 pm round shows as 10 am "morning": `GreensToday.jsx:582`, `app/api/crew/route.js:236`, `WettingAgent.jsx:266`. Build a real New York instant first.
+
+## 13. Reports and printing
+
+- **MDA Record Book** (`sheetPrint.js:324`):
+  - `areas` is an object, so use `areas[s.area]`.
+  - The Size column is sq ft × tanks.
+  - Remove the silent catch in `reports.jsx:63`.
+- **Backup Binder** (`reports.jsx:74`): add `import * as db from '@/lib/db'`.
+- **Season PDF** (`sheetPrint.js:243`):
+  - Count only sprayed sheets (`sheetApplied`).
