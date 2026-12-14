@@ -451,3 +451,48 @@ Keys the code reads but **no screen ever writes**, so they're always empty: `add
 3. **The menu, the URL list and the router are three separate lists** that drift apart, which is how screens end up reachable by URL but not by menu.
 
 **Plan** (move code, don't change behaviour, one area per commit):
+
+1. **One nav file.** Move the menu (`SprayApp.jsx:273–345`), `NAV_PATHS` (:357) and the router switch into `lib/nav.js`, one entry per screen with its id, label, menu group, URL path, roles and component. The menu, URLs and global search all read from it. Add a test that every entry has a component and a path, and that no component is routed without an entry. Give the crew pages (To Spray, Records, Inventory, Documents) URLs so a refresh keeps them where they were.
+2. **Split `SprayApp.jsx` by menu group** into folders, moving each component unchanged:
+   - `components/home/`
+   - `components/spray/` (sheets, fert, inventory, library)
+   - `components/data/` (moisture, speeds, clippings, scouting, GDD, soil, practices)
+   - `components/irrigation/`
+   - `components/resources/`
+   - `components/settings/`
+   - `components/crew/`
+
+   Target: `SprayApp.jsx` keeps only the app shell and reads `lib/nav.js`, under 1,000 lines. Then do the same for `Tournament.jsx` (40 components → `components/tournament/`) and `reports.jsx` (14 → `components/reports/`). Rename the lowercase files to match (`chemInventory` → `spray/Inventory.jsx`), and move `sheetPrint.js` (HTML builders) to `lib/print/`. Don't move `BudgetApp.jsx` or any Mowing file.
+3. **Shared helpers:**
+   - `lib/format.js`: `esc`, `num`, `money`, `round1`, `round2`, `fmtDate`, `monthLabel`.
+   - `lib/dates.js`: `todayET`, `addDaysISO`, `daysBetween` (built on section 12).
+   - Replace every copy, file by file.
+   - Server-only code goes in `lib/server/`: one `supabaseAdmin()` for the 12 routes that each build their own service-role client, `clubKey.js` for the `keyOk`/settings code copied between `/api/crew` and `/api/readings`, and one shared `rowToTask`.
+   - All three email paths (`lib/email.js`, `send-report`'s own copy, `license-check`'s raw fetch) use `lib/email.js`.
+   - The four nearly identical `/api/course-*` routes share one handler.
+4. **Split the data layer:** `lib/db.js` (2,177 lines) becomes `lib/db/spray.js`, `data.js`, `tournament.js`, `settings.js` and so on, re-exported from `lib/db/index.js` so existing `import * as db from '@/lib/db'` lines keep working. Remove the two NUL bytes at line 929 (use `'\u0000'` in the string instead) so normal search tools can read the file.
+5. **Settings home:**
+   - Move `events` (the calendar) into its own `events` table and `rainDaily` into a `rain_daily` table, with a one-time copy in a migration and the old keys kept until the copy is checked.
+   - Add `lib/settingsKeys.js` listing every `course_info` key that's left, the screen that owns it and what it holds.
+   - Settings reads and writes go only through helpers in `lib/db/settings.js` that use `patch_course_info`.
+   - Leave `clubs`/`courses`/`club_settings` as they are for now. Write in `lib/settingsKeys.js` which system is used for what.
+6. **Catch leftovers automatically:** add `knip` (or ESLint with `no-unused-vars` and unused-file checks) to the CI workflow from the Tests section, so the next deleted feature that leaves a file, export, import or package behind fails the check.
+7. **Deleting a feature from now on:** add this checklist to `AGENTS.md`, so Claude Code does it every time. Remove the:
+   - nav entry
+   - component and its folder
+   - its `lib/db` functions
+   - its API route
+   - its settings keys (via the archive step)
+   - its table (only if empty, else ask)
+   - its env vars
+   - its packages
+
+   Then run knip.
+
+---
+
+# Tests
+
+Add `"test": "node --test"` to `package.json`, and `.github/workflows/test.yml` running `npm ci && npm test && npm run build` on push. Run database tests on a Supabase branch or local copy first.
+
+**Live area settings:**
