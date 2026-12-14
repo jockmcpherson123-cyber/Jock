@@ -385,3 +385,22 @@ Jock wants to keep Firmness (Dec 11). The tab is in the Data menu (`SprayApp.jsx
    - Do **not** copy phase28's open update/delete policies.
    - The crew page and sensor feed write through the service role, so they don't need a policy.
 3. **Duplicates:** add a unique index on `(area, reading_date, unit)`. Have `/api/crew` and `/api/readings` upsert on it, so a re-sent DEACON file or a second crew tap for the same green and day updates the reading instead of adding a copy. If Greens Speed has the same problem, give it the same index and upsert. Check for existing duplicates in `greens_speeds` first, and stop and report if there are any rather than deleting them.
+4. **Errors:** in `SprayApp.jsx:8719`, replace `.catch(() => {})` with an error message on the tab, so a missing table or failed load is visible next time.
+5. **Paging:** read with paging past 1,000 rows, like section 15 does for clippings and speeds.
+6. **Fix the file:** update `supabase/phase28.sql` to match, so the repo describes the live table.
+7. **Keep using the existing pieces:** the menu item, `FirmnessPage` (8591), the firmness line on the data summary (10593), the crew Field Data firmness entry, and `fetchGreensFirmness`. Wire `addGreensFirmness`, `updateGreensFirmness` and `deleteGreensFirmness` (today unused) into `FirmnessPage`, so a manager can add, fix or delete a reading by hand, the same way Greens Speed works. If Greens Speed has no hand-edit, give Firmness a simple add row and delete button only.
+
+### 18b. Screens nobody can reach
+
+The menu (`SprayApp.jsx:273–357`) can't reach these, though the router still renders them:
+
+| What | Where | Do |
+|---|---|---|
+| GPS Coverage | `GpsCoverage.jsx` (405 lines), `sel.m === 'coverage'` at :516 | Delete |
+| AI Turf Brief | `TurfBrief.jsx`, turf route `'brief'` :8790, `/api/turf-brief` | Delete all three, and the `aiBrief` settings key (18e) |
+| AI Program Advice | `ProgramAdvice.jsx`, commented-out render :9485–9488, `adviceContext` :9463–9474, `/api/turf-advice` | Delete all (git history keeps it), and the `programAdvice` and `adviceInReport` keys |
+| Spray Dashboard | `Dashboard` :3040 (301 lines), `homeMode` always false | Delete; the Home landing replaced it |
+| Turf Dashboard | `TurfDashboard` :12092 (153 lines) | Delete |
+| Turf "wetting" | route `'wetting'` :8814, a copy of Greens Map's moisture view | Delete |
+| Field Data hub | `FieldDataHub` :8648 | Delete (crew use `FieldData.jsx`) |
+| Turf Timeline | route `'timeline'` :8876 | Delete |
