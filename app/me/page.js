@@ -57,7 +57,7 @@ function Me() {
   useEffect(() => {
     let cancelled = false
     const forced = { [person]: { ...(crew[person] || {}), lang: es ? 'es' : (crew[person]?.lang || 'en') } }
-    loadTranslations(tasks, forced).then((m) => { if (!cancelled) setTx(m) }).catch(() => {})
+    loadTranslations(tasks, forced, { k }).then((m) => { if (!cancelled) setTx(m) }).catch(() => {})
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks, lang])

@@ -19,11 +19,14 @@
 //  server-side — never expose them with a NEXT_PUBLIC_ prefix.
 // ════════════════════════════════════════════════════════════════════════
 import nodemailer from 'nodemailer'
+import { requireUser } from '@/lib/requireUser'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
 export async function POST(request) {
+  const { error } = await requireUser({ roles: ['assistant', 'superintendent', 'director'] })
+  if (error) return error
   const gmailUser = process.env.GMAIL_USER
   const gmailPass = process.env.GMAIL_APP_PASSWORD
   const resendKey = process.env.RESEND_API_KEY

@@ -11,6 +11,12 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import Anthropic from '@anthropic-ai/sdk'
+import { requireUser } from '@/lib/requireUser'
+
+// Best-effort per-user throttle: one AI program-read per 10 minutes (per server
+// instance). Keeps a stray loop or double-tap from running up the AI bill.
+const RECENT = new Map()
+const THROTTLE_MS = 10 * 60 * 1000
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -76,6 +82,11 @@ function extractJson(text) {
 }
 
 export async function POST(request) {
+  const { user, error } = await requireUser({ roles: ['assistant', 'superintendent', 'director'] })
+  if (error) return error
+  const now = Date.now()
+  if (now - (RECENT.get(user.id) || 0) < THROTTLE_MS) return Response.json({ error: 'You just ran this — give it a few minutes.' }, { status: 429 })
+  RECENT.set(user.id, now)
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return Response.json({ error: 'AI is not set up yet. Add ANTHROPIC_API_KEY in your hosting settings, then redeploy.' }, { status: 503 })
 
@@ -84,7 +95,7 @@ export async function POST(request) {
   const context = body?.context
   if (!context || typeof context !== 'object') return Response.json({ error: 'Missing course data.' }, { status: 400 })
 
-  const client = new Anthropic({ apiKey })
+  const client = new Anthropic({ apiKey, maxRetries: 0, timeout: 60000 })
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
   const messages = [{
     role: 'user',

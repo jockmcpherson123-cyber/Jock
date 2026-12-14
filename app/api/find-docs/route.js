@@ -7,11 +7,14 @@
 // is unavailable, the scanner still works; this just returns empty URLs.
 
 import Anthropic from '@anthropic-ai/sdk'
+import { requireUser } from '@/lib/requireUser'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 export async function POST(request) {
+  const { error } = await requireUser({ roles: ['assistant', 'superintendent', 'director'] })
+  if (error) return error
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return Response.json({ error: 'AI is not set up yet.' }, { status: 503 })
 
