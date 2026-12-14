@@ -270,3 +270,26 @@ Add `todayET()` (YYYY-MM-DD in America/New_York) and `parseDay('YYYY-MM-DD')` (l
 - **Backup Binder** (`reports.jsx:74`): add `import * as db from '@/lib/db'`.
 - **Season PDF** (`sheetPrint.js:243`):
   - Count only sprayed sheets (`sheetApplied`).
+  - Pass the season's fert sheets into `aggregateNPK`.
+- **Product usage** (`calc.js:651`): convert each line to oz before adding. This feeds Reorder and Deliveries Used/Left.
+- **Weekly report:**
+  - Print each rate with its own basis (`WeeklyReport.jsx:580`, 218).
+  - Choose the program by next Monday's year (169).
+- **Dashboard growth regulator** (`SprayApp.jsx:12093`): use the GDD tab's saved `gddTarget`/`gddLead`, not a fixed 360.
+- **Clippings** (9435, 12139): use `clipLitres(c)`.
+- **Spray budget card in Reports** (`reports.jsx:607`): hide it when the selected season isn't this year. This is not the Finance section.
+
+## 14. Tournament and crew portal
+
+- **Check-ins wiped:**
+  - `db.js:1495 personToData` (used at 1606): start from `...p.data` and override only edited fields.
+  - `lib/tournament.js:146 dayCheck`: ignore the old flat `checkedInAt` when a `checkins` map exists.
+- **Lead Crew tab** (`supabase/phase51.sql:110`): read `checkins->date->'AM'->>'in'` / `'PM'` by shift, falling back to the old `->>'in'`. Ship the new `lead_bundle` in phase53.
+- **Club key** (`app/api/crew/route.js:27`):
+  - Return an allow-list of the fields each public view needs. Never return `sensorKey`, time off, report emails, `sprayBudget` or AI notes.
+  - Add a manager "Rotate key" button in Settings that makes a new `partsKey` and warns that printed QR codes must be reprinted.
+- **Portal links:**
+  - Blank `outbox.body` once sent, and limit outbox reads to managers.
+  - Add `portal_expires_at` (default event end + 2 days), checked in `portal_bundle`, `lead_bundle`, `mark_seen` and every portal route.
+- **Volunteer sign-up** (`app/api/tournament-public/route.js`):
+  - Add a hidden honeypot field, a per-IP limit (5 per hour), an email check and a body size cap.
