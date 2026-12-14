@@ -316,3 +316,37 @@ Add `todayET()` (YYYY-MM-DD in America/New_York) and `parseDay('YYYY-MM-DD')` (l
 - **Crew moisture** (`FieldData.jsx:180` + `crew/route.js:242`): send `{pointId, value}` pairs.
 - **`/api/readings`:**
   - Accept a CSV `values` string ("18;21;19").
+  - Write moisture to `moisture_rounds`, not the settings blob.
+  - Cap readings per request.
+  - Make the inserts one transaction.
+- **DEACON re-import** (`lib/coursemap/greens.js:226`, `db.js:162`):
+  - Normalise `takenAt` to ISO UTC and round lat/lon in the duplicate key.
+  - Add a unique index and upsert.
+- **Paging past 1,000 rows:**
+  - `coursemap/db.js:202`: moisture, newest first, ids in chunks of 100, check `error`.
+  - `fetchReadingKeys`.
+  - `db.js:315` clippings and `db.js:374` green speeds.
+- **TurfBrief thresholds** (`TurfBrief.jsx:101-105`): count a rain day at 0.1 in or more and heat at 82 °F or more (today 2 in and 28 °F).
+- **Silent saves:**
+  - CourseMap 1096/1105/1111.
+  - `upsertWateringDay` (`coursemap/db.js:338`).
+  - IrrigationParts 264/266.
+  - `ensureKey` (79) must not return a key that failed to save.
+- **IrrigationParts stock** (63): +/- uses an atomic increment function.
+- **StimpCam** (77): stop the camera if the sheet closed before it started.
+- **`geocalib.js:82`:** multiply residuals by cos(latitude).
+
+## 16. Database tidy-up (phase53)
+
+- Index the 43 unindexed foreign keys the Supabase advisor lists, and drop the 27 it reports unused.
+- Rewrite the 4 flagged policies to use `(select auth.uid())`.
+- Revoke `execute` on `has_budget()` and `has_budget_admin()` from `anon`. Don't otherwise change the budget functions.
+- Add `set search_path = ''` to the existing security definer functions, with schema-qualified names.
+
+---
+
+# Part C: From the first review
+
+## 17. Repo housekeeping
+
+- **Migrations:** only phase44 onward are tracked in Supabase, and two that ran live aren't in the repo: phase50 and `create_tournament_shift_assignments`. Pull their SQL from the live database (`supabase_migrations.schema_migrations`) into `supabase/` so the repo matches what's running.
