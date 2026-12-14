@@ -8,7 +8,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import {
-  tankBreakdown, sheetLineAmts, sprayRateGalAc,
+  tankBreakdown, effectiveTanks, sheetLineAmts, sprayRateGalAc,
   productCosts, eiqLoad, aggregateNPK, rotationByArea, fmtDate, sheetBreakdown, lineAmounts,
 } from '@/lib/calc'
 import { sortByMixOrder } from '@/lib/defaults'
@@ -28,12 +28,9 @@ export function sheetRecordHTML(sheet, area = {}, products = [], sheetTargets = 
 
   // Whole-area model: the total already covers the entire area (full tanks + the
   // derived partial), so it needs no extra add-on. Amt/tank shows one full tank.
-  const manualTanksR = sheet.tanksManual && Number(sheet.tanks) > 0 ? Number(sheet.tanks) : null
-  const bdR = tankBreakdown(area.sqft, area.waterRate, area.galTank, manualTanksR)
+  const bdR = tankBreakdown(area.sqft, area.waterRate, area.galTank, effectiveTanks(sheet, area))
   const hasPartial = bdR.remainderGal > 0.05 && area.galTank
-  const perTankSqftR = manualTanksR && bdR.sqftPerTank > 0
-    ? bdR.sqftPerTank
-    : (bdR.sqftPerTank > 0 ? Math.min(area.sqft || bdR.sqftPerTank, bdR.sqftPerTank) : (area.sqft || 0))
+  const perTankSqftR = bdR.sqftPerTank > 0 ? bdR.sqftPerTank : (area.sqft || 0)
   const rows = sortByMixOrder((sheet.products || []).filter((p) => p.product), (p) => products.find((pr) => pr.name === p.product), courseInfo.mixOrder).map((p) => {
     const prodInfo = products.find((pr) => pr.name === p.product) || {}
     const { amt, unit, total } = sheetLineAmts(parseFloat(p.rate), p.basis, bdR, perTankSqftR, p.forceGal)

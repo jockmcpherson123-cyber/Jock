@@ -64,7 +64,7 @@ import {
   Upload,
 } from 'lucide-react'
 import {
-  uid, convertUnits, unitsAreCompatible, calcAmount, amtPerTankTotal, tankBreakdown, sheetBreakdown, lineAmounts, sheetLineAmts, fmtDate, aggregateNPK, npkDiagnostics, rotationByArea, rotationWarnings,
+  uid, convertUnits, unitsAreCompatible, calcAmount, amtPerTankTotal, tankBreakdown, sheetBreakdown, effectiveTanks, lineAmounts, sheetLineAmts, fmtDate, aggregateNPK, npkDiagnostics, rotationByArea, rotationWarnings,
   productUsage, sprayHistory, daysSinceByArea, downloadCSV, productCosts, costCPMA, programForecastByMonth, productStockValue, areaRate, sprayRateGalAc, productRateForN, eiqLoad, measureOut, areaInCourse, isPesticideType,
   MICRONUTRIENTS, NUTRIENTS as NUT_COLS, nutrientReport, productHasAnalysis, productNutrientReady, nutrientGapReason,
 } from '@/lib/calc'
@@ -4475,9 +4475,8 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
   const productIds = sheet.products.filter((p) => p.product).map((p) => p.id)
   // Full tanks + the leftover partial — never rounded. e.g. 6 tanks + 45 gal.
   // Honor a hand-set tank count so the split, per-tank amounts and label match.
-  const manualTanksV = sheet.tanksManual && Number(sheet.tanks) > 0 ? Number(sheet.tanks) : null
-  const bd = tankBreakdown(area.sqft, area.waterRate, area.galTank, manualTanksV)
-  const tankCount = manualTanksV ? bd.tanksToMix : (sheet.tanks || bd.tanksToMix || 1)
+  const bd = tankBreakdown(area.sqft, area.waterRate, area.galTank, effectiveTanks(sheet, area))
+  const tankCount = bd.tanksToMix || 1
   const tanksLabel = (bd.fullTanks > 0 || bd.remainderGal > 0)
     ? `${bd.fullTanks} tank${bd.fullTanks === 1 ? '' : 's'}${bd.remainderGal > 0 ? ` + ${bd.remainderGal} gal` : ''}`
     : (sheet.tanks ? `${sheet.tanks}` : '—')
