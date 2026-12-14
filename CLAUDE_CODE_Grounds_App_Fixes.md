@@ -543,3 +543,28 @@ Add `"test": "node --test"` to `package.json`, and `.github/workflows/test.yml` 
 - [ ] Saving a sheet with course "Gold", nozzle and PSI, then reloading, keeps all three.
 - [ ] Tapping "Mark as sprayed" twice quickly deducts once.
 - [ ] A failed settings save shows an error, not "Saved".
+- [ ] MDA Record Book and Backup Binder open with data, and SOPs appear in the binder.
+- [ ] Soil Types saves.
+- [ ] An assistant login can edit and delete a pending sheet but can't approve.
+- [ ] The lead Crew tab shows an AM check-in.
+- [ ] A signed-out phone opens `/tv?k=<key>`.
+### Part D
+
+- [ ] Before and after each move, the menu shows the same items in the same order for each role (compare a printed list from `lib/nav.js` with today's menu).
+- [ ] Every URL in `NAV_PATHS` today still opens the same screen.
+- [ ] knip (or ESLint) reports no unused files, exports or packages, apart from Mowing and Finance files listed as ignored.
+- [ ] `settings_archive` holds the old `course_info` before the three keys are removed.
+- [ ] Firmness: a crew member enters 142 Gravities for Blue Greens on the Field Data page, and it shows on the Firmness tab. Entering it again for the same green and day updates it instead of adding a second row.
+- [ ] Firmness: POST `{"type":"firmness","area":"Blue Greens","date":"2026-12-11","value":142}` to `/api/readings?k=<key>` saves one reading. An operator login can't delete it; a superintendent can.
+- [ ] Global search → a Practice result opens Practices.
+- [ ] Settings → Course Info saves an emergency phone, and it prints on a spray record.
+
+- [ ] Supabase security advisor shows no new warnings after both migrations. Re-run it and include the result in the final summary.
+
+---
+
+# For Jock (not code)
+
+- **Make the GitHub repo private.** It holds the FY2026 budget by GL line and the irrigation files.
+- **Turn on Leaked Password Protection** in Supabase → Authentication → Settings.
+- **Set `CRON_SECRET` in Vercel** after section 14 ships.
