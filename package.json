@@ -20,7 +20,7 @@
     "leaflet": "^1.9.4",
     "leaflet-imageoverlay-rotated": "^0.2.1",
     "lucide-react": "^1.25.0",
-    "next": "16.2.10",
+    "next": "16.5.1",
     "nodemailer": "^9.0.5",
     "page-flip": "^2.0.7",
     "pdfjs-dist": "^4.10.38",
