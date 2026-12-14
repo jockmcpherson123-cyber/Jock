@@ -39,3 +39,35 @@ begin
 end $$;
 revoke execute on function public.patch_spray_sheet(uuid, jsonb) from anon, public;
 grant execute on function public.patch_spray_sheet(uuid, jsonb) to authenticated;
+
+-- ── §10. Settings saves ─────────────────────────────────────────────────────
+-- The Soil Types column never existed in the live database, so saving it failed.
+alter table public.app_settings add column if not exists soil_types jsonb default '[]'::jsonb;
+
+-- Merge-save single keys of course_info (course_info = course_info || patch), so
+-- two screens saving different keys don't overwrite each other's whole blob.
+-- Managers only.
+create or replace function public.patch_course_info(p_patch jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_info jsonb;
+begin
+  if not public.is_spray_manager() then
+    return jsonb_build_object('error', 'Only a manager can change settings.');
+  end if;
+  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then
+    return jsonb_build_object('error', 'Nothing to save.');
+  end if;
+  update public.app_settings
+     set course_info = coalesce(course_info, '{}'::jsonb) || p_patch,
+         updated_at = now()
+   where id = 1
+   returning course_info into v_info;
+  if not found then
+    insert into public.app_settings (id, course_info, updated_at)
+    values (1, p_patch, now())
+    returning course_info into v_info;
+  end if;
+  return jsonb_build_object('ok', true, 'course_info', v_info);
+end $$;
+revoke execute on function public.patch_course_info(jsonb) from anon, public;
+grant execute on function public.patch_course_info(jsonb) to authenticated;

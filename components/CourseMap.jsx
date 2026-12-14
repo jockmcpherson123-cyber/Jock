@@ -1068,9 +1068,8 @@ export default function CourseMap({ user, manage }) {
       const tf = fitSimilarity(points, IMAGE_H)
       const r = fitResiduals(points, tf, IMAGE_H)
       const cal = { imageW: IMAGE_W, imageH: IMAGE_H, points, transform: tf, avgErrorM: r.avgErrorM, updatedAt: new Date().toISOString() }
-      const nextCourse = { ...courseInfo, mapCalibration: cal }
-      await db.saveSettings({ courseInfo: nextCourse })
-      setCourseInfo(nextCourse)
+      const merged = await db.patchCourseInfo({ mapCalibration: cal })
+      setCourseInfo(merged)
       setMsg('Calibration saved — the overlay is now placed on the map.')
       setMode('map')
     } catch (e) { console.error(e); setMsg('Could not save — try again.') } finally { setSaving(false) }
@@ -1131,7 +1130,7 @@ export default function CourseMap({ user, manage }) {
     catch (e) { console.error(e); setMsg('Could not save.') }
   }
   async function persistRemoved(list) {
-    try { const ci = { ...courseInfoRefL.current, removedPipes: list }; await db.saveSettings({ courseInfo: ci }); setCourseInfo(ci) } catch (e) { console.error(e) }
+    try { const merged = await db.patchCourseInfo({ removedPipes: list }); setCourseInfo(merged) } catch (e) { console.error(e) }
   }
   // Point-to-segment distance in screen pixels.
   const segDistPx = (p, a, b) => {

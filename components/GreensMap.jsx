@@ -170,7 +170,7 @@ export default function GreensMap({ user, nav }) {
   const saveAreaColor = async (areaId, color) => {
     if (!areaId) return
     setAreaColors((prev) => ({ ...prev, [areaId]: color }))
-    try { const s = await db.fetchSettings(); const ci = { ...(s.courseInfo || {}), areaColors: { ...(s.courseInfo?.areaColors || {}), [areaId]: color } }; await db.saveSettings({ courseInfo: ci }) } catch (e) { console.error(e) }
+    try { const s = await db.fetchSettings(); await db.patchCourseInfo({ areaColors: { ...(s.courseInfo?.areaColors || {}), [areaId]: color } }) } catch (e) { console.error(e) }
   }
   const saveTypeColor = async (type, color) => {
     if (!type) return
@@ -179,7 +179,7 @@ export default function GreensMap({ user, nav }) {
       const s = await db.fetchSettings()
       const tc = { ...(s.courseInfo?.typeColors || {}) }
       if (color) tc[type] = color; else delete tc[type]
-      await db.saveSettings({ courseInfo: { ...(s.courseInfo || {}), typeColors: tc } })
+      await db.patchCourseInfo({ typeColors: tc })
     } catch (e) { console.error(e) }
   }
   // Effective default colour for a type: the user's saved default, else the built-in.
@@ -769,7 +769,7 @@ function WettingAgentPane({ onGoGreens }) {
   }, [])
   const saveCourse = async (patch) => {
     setState((st) => (st ? { ...st, courseInfo: { ...(st.courseInfo || {}), ...patch } } : st))
-    try { const s = await db.fetchSettings(); await db.saveSettings({ courseInfo: { ...(s.courseInfo || {}), ...patch } }) } catch (e) { console.error(e) }
+    try { await db.patchCourseInfo(patch) } catch (e) { console.error(e) }
   }
   if (!state) return <p className="font-body text-[13px] py-10 text-center" style={{ color: INK_3 }}>Loading…</p>
   return <WettingAgent daily={state.daily} areas={state.areas} courseInfo={state.courseInfo} location={state.location} onSaveCourse={saveCourse} onAppNav={() => onGoGreens && onGoGreens()} />

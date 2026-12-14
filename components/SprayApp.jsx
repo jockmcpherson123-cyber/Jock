@@ -833,17 +833,17 @@ function HomeLanding({ clubName, onPickId }) {
     ciRef.current = nextCi
     setData((d) => (d ? { ...d, settings: { ...d.settings, courseInfo: nextCi } } : d))
     ;(async () => {
-      try { const fresh = await db.fetchSettings(); const merged = { ...(fresh.courseInfo || {}), rainDaily }; ciRef.current = merged; await db.saveSettings({ courseInfo: merged }) } catch (e) { console.error(e) }
+      try { const merged = await db.patchCourseInfo({ rainDaily }); ciRef.current = merged } catch (e) { console.error(e) }
     })()
   }, [wx.season, wx.forecast])
 
   const saveEvents = async (next) => {
+    const prev = events
     setEvents(next)
-    let ci = ciRef.current || {}
-    try { const fresh = await db.fetchSettings(); ci = fresh.courseInfo || ci } catch { /* ignore */ }
-    ci = { ...ci, events: next }
-    ciRef.current = ci
-    try { await db.saveSettings({ courseInfo: ci }) } catch (e) { console.error(e) }
+    // Merge just the events key server-side so a calendar edit never clobbers
+    // another screen's course_info; roll back the optimistic update on failure.
+    try { await db.patchCourseInfo({ events: next }) }
+    catch (e) { console.error(e); setEvents(prev) }
   }
 
   if (!data) return <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: CREAM }}><Loader2 className="animate-spin text-slate-300" size={26} /></div>
@@ -1771,6 +1771,27 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
   }
 
   async function saveSettings(patch) {
+    // Fast path: a course_info-only save (the common "overlay one key onto the
+    // whole blob" pattern) is sent to the server as a MERGE of just the changed
+    // keys, so two screens saving different keys never clobber each other. We
+    // fall back to the whole-object write below when a key was removed (a merge
+    // can't delete keys) or another settings section changes in the same save.
+    const otherKeys = Object.keys(patch).filter((k) => k !== 'courseInfo')
+    if (patch.courseInfo && otherKeys.length === 0) {
+      const next = patch.courseInfo
+      const cur = courseInfo || {}
+      const removedKey = Object.keys(cur).some((k) => !(k in next))
+      if (!removedKey) {
+        const delta = {}
+        for (const k of Object.keys(next)) {
+          if (JSON.stringify(next[k]) !== JSON.stringify(cur[k])) delta[k] = next[k]
+        }
+        setCourseInfo(next) // optimistic
+        if (Object.keys(delta).length === 0) return
+        await patchCourseInfo(delta)
+        return
+      }
+    }
     // Update local state immediately for a responsive feel.
     if (patch.areas) setAreas(patch.areas)
     if (patch.operators) setOperators(patch.operators)
@@ -1787,6 +1808,22 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
     } catch (e) {
       console.error(e)
       showToast('Could not save settings')
+      throw e // rethrow so callers only show success after the write resolves
+    }
+  }
+
+  // Merge-save one or more single keys of course_info on the server (so two
+  // screens saving different keys never clobber each other's whole blob). Local
+  // state is set from the authoritative merged result the server returns.
+  async function patchCourseInfo(patch) {
+    try {
+      const merged = await db.patchCourseInfo(patch)
+      setCourseInfo(merged)
+      return merged
+    } catch (e) {
+      console.error(e)
+      showToast(e?.message || 'Could not save settings')
+      throw e
     }
   }
 
@@ -2436,7 +2473,7 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
                 assignedAt: new Date().toISOString(),
               }
               const rigMix = { ...(courseInfo.rigMix || {}), [rigId]: snap }
-              await saveSettings({ courseInfo: { ...courseInfo, rigMix } })
+              await patchCourseInfo({ rigMix })
               showToast('Set as this sprayer’s current mix')
             }}
             onLogSpray={async (updated, opts = {}) => {
@@ -2482,14 +2519,14 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
         {route === 'invcount' && manage && (
           <InventoryAudit products={products} onSaveProduct={saveProduct} userName={user?.fullName || user?.email || ''} />
         )}
-        {route === 'chemguide' && <ChemistryGuide courseInfo={courseInfo} products={products} grassTypes={grassTypes} manage={manage} onSave={async (chemGuide) => { await saveSettings({ courseInfo: { ...courseInfo, chemGuide } }) }} />}
+        {route === 'chemguide' && <ChemistryGuide courseInfo={courseInfo} products={products} grassTypes={grassTypes} manage={manage} onSave={async (chemGuide) => { await patchCourseInfo({ chemGuide }) }} />}
         {route === 'inventory' && !manage && (
           <Inventory products={products} deliveries={deliveries} onAddDelivery={addDelivery} />
         )}
         {route === 'documents' && !manage && (
           <DocumentsLibrary products={products} manage={manage} onSaveProduct={manage ? saveProduct : undefined} />
         )}
-        {route === 'weather' && <Weather location={location} courseInfo={courseInfo} products={products} manage={manage} onSaveRain={async (rainOverrides) => { await saveSettings({ courseInfo: { ...courseInfo, rainOverrides } }); showToast('Rainfall saved') }} onGoToSettings={() => manage && setRoute('settings')} />}
+        {route === 'weather' && <Weather location={location} courseInfo={courseInfo} products={products} manage={manage} onSaveRain={async (rainOverrides) => { await patchCourseInfo({ rainOverrides }); showToast('Rainfall saved') }} onGoToSettings={() => manage && setRoute('settings')} />}
         {route === 'program' && manage && <AnnualProgram areas={scopeAreas(areas)} allAreas={areas} products={products} sheets={visibleSheets} location={location} courseInfo={courseInfo} onProductsChanged={reloadProducts} onCreateSheet={createSheetFromProgram} courseFilter={course} />}
         {route === 'reports' && manage && <Reports sheets={sheets} products={products} areas={areas} courseInfo={courseInfo} fertSheets={fertSheets} programApps={programApps} onSaveSettings={saveSettings} applicatorLicenses={applicatorLicenses} location={location} stockDeliveries={stockDeliveries} deliveries={deliveries} onAddSpareNextYear={addSpareNextYear} />}
         {route === 'fert' && <FertSheets manage={manage} courseInfo={courseInfo} courseFilter={course} />}
@@ -5578,6 +5615,7 @@ function UsersSettings() {
                   <option value="assistant">Assistant Superintendent</option>
                   <option value="superintendent">Superintendent</option>
                   <option value="director">Director</option>
+                  <option value="finance">Finance</option>
                 </select>
                 <button onClick={() => resetPw(u)} disabled={busy} className="font-body text-[11px] font-semibold px-2.5 py-1.5 rounded-full border border-slate-200 text-slate-600 disabled:opacity-50">Reset password</button>
                 <button onClick={() => remove(u)} disabled={busy} className="text-red-400 p-1.5 ml-auto disabled:opacity-50" title="Remove user"><Trash2 size={15} /></button>
@@ -5880,7 +5918,7 @@ function CourseAreaRows({ courses, aMap, setAMap, grassTypes = [], soilTypes = [
                         <MultiSelect selected={a.grasses || []} options={grassTypes} onToggle={(g) => setArea(n, { grasses: (a.grasses || []).includes(g) ? (a.grasses || []).filter((x) => x !== g) : [...(a.grasses || []), g] })} placeholder="Grass…" />
                       </div>
                       <div>
-                        <span className="font-body text-[9.5px] font-bold uppercase tracking-wide block mb-0.5" style={{ color: INK_3 }}>Acres</span>
+                        <span className="font-body text-[9.5px] font-bold uppercase tracking-wide block mb-0.5" style={{ color: INK_3 }}>Acres per tank</span>
                         <input inputMode="decimal" defaultValue={acres} onBlur={(e) => { const ac = e.target.value; setArea(n, { acres: ac, sqft: ac ? Math.round(Number(ac) * 43560) : 0 }) }} className="w-full rounded-lg px-2.5 py-2 text-sm font-body tnum" style={{ border: `1px solid ${HAIR}`, backgroundColor: 'white' }} />
                       </div>
                       <div>
@@ -5937,7 +5975,9 @@ function PropertySetup({ courseInfo, areas, grassTypes = [], soilTypes = [], onS
   const removeCourse = (i) => setCourses((p) => (p.length > 1 ? p.filter((_, j) => j !== i) : p))
 
   const save = () => {
-    const clean = courses.map((c) => ({ name: c.name.trim(), holes: Number(c.holes) || 0, color: c.color })).filter((c) => c.name)
+    // Spread each existing course so keys this screen doesn't edit (practiceGreens)
+    // survive. Keep a course when it has holes, not merely a name.
+    const clean = courses.map((c) => ({ ...c, name: c.name.trim(), holes: Number(c.holes) || 0, color: c.color })).filter((c) => c.holes > 0)
     onSave({ courseInfo: { ...courseInfo, courses: clean, holes: clean.reduce((s, c) => s + c.holes, 0) }, areas: aMap })
     setSaved(true); setTimeout(() => setSaved(false), 2200)
   }
@@ -6072,7 +6112,8 @@ function CourseInfoSettings({ courseInfo, grassTypes = [], onSave }) {
   }
 
   const save = () => {
-    const cleanCourses = courses.map((c) => ({ name: String(c.name || '').trim(), holes: Number(c.holes) || 0, practiceGreens: (c.practiceGreens || []).map((x) => String(x).trim()).filter(Boolean) })).filter((c) => c.holes > 0)
+    // Spread each existing course so keys this screen doesn't edit (color) survive.
+    const cleanCourses = courses.map((c) => ({ ...c, name: String(c.name || '').trim(), holes: Number(c.holes) || 0, practiceGreens: (c.practiceGreens || []).map((x) => String(x).trim()).filter(Boolean) })).filter((c) => c.holes > 0)
     onSave({ courseInfo: { ...draft, courses: cleanCourses, holes: cleanCourses.reduce((s, c) => s + c.holes, 0), onboarded: true } })
   }
 
@@ -6312,10 +6353,14 @@ function computeLicenseAlerts(licenses) {
 function LicenseField({ label, placeholder, num, img, exp, onNum, onImg, onExp }) {
   const st = licenseStatus(exp)
   const stColor = st ? (st.level === 'expired' ? '#B91C1C' : st.level === 'soon' ? '#92660D' : FERN) : '#94A3B8'
+  // Hold the number locally and only save on blur, so a full settings write
+  // isn't fired on every keystroke.
+  const [numDraft, setNumDraft] = useState(num ?? '')
+  useEffect(() => { setNumDraft(num ?? '') }, [num])
   return (
     <div>
       <FieldLabel>{label} #</FieldLabel>
-      <input value={num ?? ''} onChange={(e) => onNum(e.target.value)} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-body bg-white" placeholder={placeholder} />
+      <input value={numDraft} onChange={(e) => setNumDraft(e.target.value)} onBlur={() => { if (numDraft !== (num ?? '')) onNum(numDraft) }} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-body bg-white" placeholder={placeholder} />
       <div className="mt-1.5">
         <FieldLabel>Expiry date</FieldLabel>
         <input type="date" value={exp ?? ''} onChange={(e) => onExp(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-sm font-body bg-white" style={{ borderColor: st && st.level !== 'ok' ? stColor : '#E2E8F0' }} />
@@ -6899,9 +6944,8 @@ function WhiteboardModule({ user, nav, hideChrome }) {
   const crewMembers = courseInfo.crewMembers || []
   const roster = [...new Set([...operators, ...crewMembers])]
   const saveCourse = async (patch) => {
-    const next = { ...courseInfo, ...patch }
-    setSettings((s) => ({ ...s, courseInfo: next }))
-    try { await db.saveSettings({ courseInfo: next }) } catch (e) { console.error(e) }
+    setSettings((s) => ({ ...s, courseInfo: { ...courseInfo, ...patch } })) // optimistic
+    try { const merged = await db.patchCourseInfo(patch); setSettings((s) => ({ ...s, courseInfo: merged })) } catch (e) { console.error(e) }
   }
   const active = WB_SECTIONS.find((s) => s.key === section) || WB_SECTIONS[0]
   // Build the TV-board URL, carrying the Job Board's selected day (and course).
@@ -8848,9 +8892,16 @@ function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav })
   }
   // Save a patch onto courseInfo (e.g. tuned PGR curve targets) and persist.
   async function saveTurfCourse(patch) {
-    const next = { ...(turf.courseInfo || {}), ...patch }
-    setTurf((t) => ({ ...t, courseInfo: next }))
-    try { await db.saveSettings({ courseInfo: next }) } catch (e) { console.error(e) }
+    const prev = turf.courseInfo || {}
+    setTurf((t) => ({ ...t, courseInfo: { ...prev, ...patch } })) // optimistic
+    try {
+      const merged = await db.patchCourseInfo(patch) // merge just these keys
+      setTurf((t) => ({ ...t, courseInfo: merged }))
+    } catch (e) {
+      console.error(e)
+      setTurf((t) => ({ ...t, courseInfo: prev })) // roll back
+      throw e // rethrow so callers show success only after the write resolves
+    }
   }
 
   return (
@@ -9014,6 +9065,7 @@ function ScoutingTab({ scouting = [], areas = {}, courseInfo = {}, onAdd, onUpda
   const areaKeys = Object.keys(areas)
   const [form, setForm] = useState({ area: areaKeys[0] || '', date: localDateISO(), kind: 'Disease', target: '', severity: '', notes: '', photo: '' })
   const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   const [filter, setFilter] = useState('All')
   const [selected, setSelected] = useState(null) // observation open in the detail/edit modal
   const fileRef = useRef(null)
@@ -9027,9 +9079,9 @@ function ScoutingTab({ scouting = [], areas = {}, courseInfo = {}, onAdd, onUpda
 
   const save = async () => {
     if (!form.area && areaKeys.length) { /* allow blank if no areas */ }
-    setBusy(true)
+    setBusy(true); setErr('')
     try { await onAdd(form); setForm({ area: form.area, date: localDateISO(), kind: form.kind, target: '', severity: '', notes: '', photo: '' }) }
-    catch (e) { console.error(e) }
+    catch (e) { console.error(e); setErr('Could not save this observation — check your connection and try again.') }
     setBusy(false)
   }
 
@@ -9063,6 +9115,7 @@ function ScoutingTab({ scouting = [], areas = {}, courseInfo = {}, onAdd, onUpda
           )}
           <button onClick={save} disabled={busy} className="ml-auto font-body text-sm font-bold px-5 py-2.5 rounded-full text-white disabled:opacity-50" style={{ backgroundColor: FOREST }}>{busy ? 'Saving…' : 'Log it'}</button>
         </div>
+        {err && <p className="font-body text-[12px] text-red-600 mt-2">{err}</p>}
       </Card>
 
       <div className="flex gap-1.5 overflow-x-auto pb-1 mt-4">
@@ -10950,12 +11003,18 @@ function OrganicMatterTab({ courseInfo = {}, onSaveCourse, courseFilter = '' }) 
   const hasAny = (g) => { const v = vals[g] || {}; return [v.d02, v.d24, v.d46].some((x) => x !== '' && x != null) }
   const entries = selected.filter(hasAny)
 
-  const save = () => {
+  const save = async () => {
     if (!entries.length) return
     const rows = entries.map((g) => ({ id: uid(), area: g, date, method, d02: omNum(vals[g].d02), d24: omNum(vals[g].d24), d46: omNum(vals[g].d46), notes }))
-    onSaveCourse({ om: [...om, ...rows] })
-    setVals({}); setNotes('')
-    setMsg({ type: 'ok', text: `Logged ${rows.length} green${rows.length !== 1 ? 's' : ''}.` })
+    setMsg(null)
+    try {
+      await onSaveCourse({ om: [...om, ...rows] })
+      setVals({}); setNotes('')
+      setMsg({ type: 'ok', text: `Logged ${rows.length} green${rows.length !== 1 ? 's' : ''}.` })
+    } catch (e) {
+      console.error(e)
+      setMsg({ type: 'err', text: 'Could not save — check your connection and try again.' })
+    }
   }
   const updateRow = (id, patch) => onSaveCourse({ om: om.map((r) => (r.id === id ? { ...r, ...patch } : r)) })
   const removeRow = (id) => onSaveCourse({ om: om.filter((r) => r.id !== id) })

@@ -84,7 +84,7 @@ export default function CommandCentre() {
     setCommand(nextCommand)
     const ci = { ...(ciRef.current || {}), command: nextCommand }
     ciRef.current = ci
-    try { await db.saveSettings({ courseInfo: ci }) } catch (e) { console.error(e) }
+    try { await db.patchCourseInfo({ command: nextCommand }) } catch (e) { console.error(e) }
   }
   function patchCourse(name, patch) {
     const cur = command || {}

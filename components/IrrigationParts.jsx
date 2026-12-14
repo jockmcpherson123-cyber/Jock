@@ -75,8 +75,7 @@ export default function IrrigationParts({ manage = false }) {
     let key = info?.partsKey
     if (!key) {
       key = (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, '')
-      const next = { ...info, partsKey: key }
-      try { await db.saveSettings({ courseInfo: next }); setCourseInfo(next) } catch (e) { console.error(e) }
+      try { const merged = await db.patchCourseInfo({ partsKey: key }); setCourseInfo(merged) } catch (e) { console.error(e) }
     }
     return key
   }
