@@ -16,6 +16,7 @@ import {
   rotationByArea, sprayHistory, NUTRIENTS as NUT_COLS,
 } from '@/lib/calc'
 import { localDateISO, parseDay } from '@/lib/dates'
+import * as db from '@/lib/db'
 import { computeFert } from '@/lib/fert'
 import { suggestedAnnualN } from '@/lib/soil'
 import { sheetApplied } from '@/lib/applied'
@@ -50,20 +51,26 @@ export function Reports({ sheets, products, areas, courseInfo = {}, fertSheets =
   const npkData = aggregateNPK(seasonSheets, products, areas, seasonFert)
   const [pdfBusy, setPdfBusy] = useState(false)
   const makeSeasonReport = async () => {
-    setPdfBusy(true)
+    setPdfBusy(true); setExportErr('')
     try {
       const safeClub = (courseInfo.clubName || 'Club').replace(/[^a-z0-9]+/gi, '-')
-      await pdfRecordHTML(seasonReportHTML(sheets, products, areas, courseInfo, reportYear), `Season-Report_${safeClub}_${reportYear}.pdf`)
-    } catch (e) { console.error(e) }
+      await pdfRecordHTML(seasonReportHTML(sheets, products, areas, courseInfo, reportYear, fertSheets), `Season-Report_${safeClub}_${reportYear}.pdf`)
+    } catch (e) { console.error(e); setExportErr('Could not build the Season PDF. Try again, and if it keeps failing, screenshot this and send it over.') }
     setPdfBusy(false)
   }
   const [mdaBusy, setMdaBusy] = useState(false)
+  const [exportErr, setExportErr] = useState('')
   const makeMdaRecord = async () => {
-    setMdaBusy(true)
+    setMdaBusy(true); setExportErr('')
     try {
       const safeClub = (courseInfo.clubName || 'Club').replace(/[^a-z0-9]+/gi, '-')
       await pdfRecordHTML(mdaRecordBookHTML(sheets, products, areas, courseInfo, location, applicatorLicenses, reportYear), `MDA-Record_${safeClub}_${reportYear}.pdf`)
-    } catch (e) { console.error(e) }
+    } catch (e) {
+      // Don't swallow it — a failed record book must tell the user, not silently
+      // produce nothing.
+      console.error(e)
+      setExportErr('Could not build the MDA Record Book. Try again, and if it keeps failing, screenshot this and send it over.')
+    }
     setMdaBusy(false)
   }
   const [binderBusy, setBinderBusy] = useState(false)
@@ -176,6 +183,7 @@ export function Reports({ sheets, products, areas, courseInfo = {}, fertSheets =
             <ShieldCheck size={14} /> {mdaBusy ? 'Building…' : 'MDA Record Book'}
           </button>
         </div>
+        {exportErr && <p className="font-body text-[12px] text-red-600 mt-2 w-full">{exportErr}</p>}
       </div>
 
       <div className="rounded-2xl border p-3.5 mb-1 flex items-center justify-between gap-3 flex-wrap" style={{ backgroundColor: '#F5FAF6', borderColor: '#D8E6DC' }}>
@@ -191,7 +199,7 @@ export function Reports({ sheets, products, areas, courseInfo = {}, fertSheets =
       {report === 'nutrientfull' && <NutrientFullReport sheets={seasonSheets} products={products} areas={areas} fertSheets={seasonFert} year={reportYear} courseInfo={courseInfo} />}
       {report === 'nitrogen' && <NitrogenReport sheets={seasonSheets} products={products} areas={areas} fertSheets={seasonFert} />}
       {report === 'reorder' && <ReorderReport sheets={seasonSheets} products={products} areas={areas} />}
-      {report === 'cost' && <CostReport sheets={seasonSheets} products={products} areas={areas} courseInfo={courseInfo} programApps={programApps} onSaveSettings={onSaveSettings} />}
+      {report === 'cost' && <CostReport sheets={seasonSheets} products={products} areas={areas} courseInfo={courseInfo} programApps={programApps} onSaveSettings={onSaveSettings} reportYear={reportYear} />}
       {report === 'impact' && <ImpactReport sheets={seasonSheets} products={products} areas={areas} />}
       {report === 'rotation' && <RotationReport sheets={seasonSheets} products={products} />}
       {report === 'usage' && <ProductUsageReport sheets={seasonSheets} products={products} areas={areas} />}
@@ -581,7 +589,7 @@ function RotationReport({ sheets, products }) {
 // How much of each product actually went out (from approved/completed sheets).
 // ── COST / BUDGET REPORT ────────────────────────────────────────────────────
 // What the program has actually cost, from applied amounts × case pricing.
-function CostReport({ sheets, products, areas, courseInfo = {}, programApps = [], onSaveSettings }) {
+function CostReport({ sheets, products, areas, courseInfo = {}, programApps = [], onSaveSettings, reportYear }) {
   const [view, setView] = useState('product') // 'product' | 'area' | 'month'
   const data = productCosts(sheets, products, areas)
   const cpma = costCPMA(sheets, products, areas)
@@ -620,6 +628,10 @@ function CostReport({ sheets, products, areas, courseInfo = {}, programApps = []
   const paceLabel = paceRatio == null ? '' : paceRatio > 1.1 ? 'Over pace' : paceRatio < 0.9 ? 'Under budget' : 'On pace'
   const paceColor = paceRatio == null ? FERN : paceRatio > 1.1 ? '#DC2626' : paceRatio < 0.9 ? FERN : '#92660D'
   const overBudget = budget > 0 && spentThisYear > budget
+  // The budget tracker benchmarks THIS year's spend/pace, so it's meaningless
+  // when a past season is selected — hide it then. (This is the reports budget
+  // read-out, not the Finance section.)
+  const isThisYear = String(reportYear) === String(nowY)
 
   const [editBudget, setEditBudget] = useState(false)
   const [budgetDraft, setBudgetDraft] = useState('')
@@ -678,7 +690,8 @@ function CostReport({ sheets, products, areas, courseInfo = {}, programApps = []
         )}
       </div>
 
-      {/* Annual budget tracker */}
+      {/* Annual budget tracker — only for the current year */}
+      {isThisYear && (
       <div className="bg-white rounded-2xl border border-black/5 shadow-sm p-4 mb-4">
         <div className="flex items-center justify-between gap-3 mb-2">
           <div className="min-w-0">
@@ -733,6 +746,7 @@ function CostReport({ sheets, products, areas, courseInfo = {}, programApps = []
           </div>
         )}
       </div>
+      )}
 
       {/* Cost per 1,000 sq ft / acre — month- and year-to-date (Playbooks "CPMA") */}
       {(cpma.ytd.total > 0 || cpma.mtd.total > 0) && (

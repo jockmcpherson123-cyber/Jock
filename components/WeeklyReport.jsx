@@ -166,7 +166,9 @@ export default function WeeklyReport({ daily = [], clippings = [], practices = [
         // year's first (ignoring status, which can point elsewhere), then an
         // explicitly active one, then the newest — so a spray planned for next
         // week on the calendar also lands on this report.
-        const curYear = new Date().getFullYear()
+        // The report covers NEXT week, so pick the program for next Monday's
+        // year — in late December that's next year's program, not this year's.
+        const curYear = weekWindows().nextMon.getFullYear()
         const active = progs.find((p) => Number(p.year) === curYear)
           || progs.find((p) => p.status === 'active')
           || [...progs].sort((a, b) => Number(b.year || 0) - Number(a.year || 0))[0]
@@ -215,8 +217,10 @@ export default function WeeklyReport({ daily = [], clippings = [], practices = [
         lines.forEach((p, i) => add(s.date, s.area, {
           id: `${s.id}:${i}`,
           product: p.product,
-          rateOzM: p.basis === 'oz / M' ? p.rate : undefined,
-          rateOzA: p.basis === 'oz / A' ? p.rate : undefined,
+          // Carry the rate with its OWN basis (oz/M, oz/A, lbs/A, …) instead of
+          // dropping every basis but the two hard-coded ones.
+          rate: p.rate,
+          basis: p.basis || '',
           target: p.target || (s.targets || []).join(', '),
         }))
       })
@@ -577,7 +581,7 @@ export default function WeeklyReport({ daily = [], clippings = [], practices = [
                           <span className="font-body text-[11.5px] font-bold text-slate-800">{a.product}</span>
                           {a.type && <span className="font-body text-[8px] font-bold uppercase tracking-wide ml-1.5" style={{ color: typeColor(a.type) }}>{a.type}</span>}
                         </td>
-                        <td className="px-2.5 py-0.5 font-body text-[10px] text-slate-500 whitespace-nowrap tabular-nums align-top">{a.rateOzM ? `${round(a.rateOzM, 2)} oz/M` : a.rateOzA ? `${round(a.rateOzA, 2)} oz/A` : ''}</td>
+                        <td className="px-2.5 py-0.5 font-body text-[10px] text-slate-500 whitespace-nowrap tabular-nums align-top">{(a.rate != null && a.rate !== '') ? `${round(Number(a.rate), 2)} ${a.basis || ''}`.trim() : a.rateOzM ? `${round(a.rateOzM, 2)} oz/M` : a.rateOzA ? `${round(a.rateOzA, 2)} oz/A` : ''}</td>
                         <td className="px-2.5 py-0.5 font-body text-[10px] text-slate-500 align-top">{a.target || ''}</td>
                       </tr>
                     ))}

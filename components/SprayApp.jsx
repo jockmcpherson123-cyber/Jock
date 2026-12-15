@@ -8927,7 +8927,7 @@ function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav })
       <div className={`${PAGE} pb-24 pt-6`}>
         {route === 'dashboard' && (
           loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
-          : <TurfDashboard daily={daily} sheets={turf.sheets} products={turf.products} areas={scopeAreas(turf.areas)} clippings={clippings} soilTests={soilTests} practices={practices} speeds={speeds} soilSeries={soilSeries} hasLocation={turf.location?.lat != null} onGo={setRoute} />
+          : <TurfDashboard daily={daily} sheets={turf.sheets} products={turf.products} areas={scopeAreas(turf.areas)} clippings={clippings} soilTests={soilTests} practices={practices} speeds={speeds} soilSeries={soilSeries} courseInfo={turf.courseInfo || {}} hasLocation={turf.location?.lat != null} onGo={setRoute} />
         )}
         {route === 'knowledge' && <KnowledgeTab courseInfo={turf.courseInfo} products={turf.products} />}
         {route === 'brief' && (
@@ -9576,8 +9576,8 @@ function GddPgrTab({ daily, sheets, products, areas, hasLocation, courseInfo = {
   // average every greens clipping reading logged on a given day → one point/day
   const clipByDay = {}
   ;(clippings || [])
-    .filter((c) => c.date && c.volume != null && c.volume !== '' && !isNaN(Number(c.volume)) && areaSurface(c.area) === 'green' && (!wantTok || courseTok(c.area) === wantTok))
-    .forEach((c) => { (clipByDay[c.date] = clipByDay[c.date] || []).push(Number(c.volume)) })
+    .filter((c) => c.date && clipLitres(c) != null && areaSurface(c.area) === 'green' && (!wantTok || courseTok(c.area) === wantTok))
+    .forEach((c) => { (clipByDay[c.date] = clipByDay[c.date] || []).push(clipLitres(c)) }) // litres, so mL readings don't dwarf L ones
   const clipDaily = Object.keys(clipByDay).sort().map((date) => ({ date, value: clipByDay[date].reduce((a, b) => a + b, 0) / clipByDay[date].length }))
   // GDD-since-last-greens-spray on each of those same days
   const gddDaily = clipDaily.map(({ date }) => {
@@ -12240,8 +12240,15 @@ function TimingTab({ soilSeries, hasLocation, products = [] }) {
 // The Turf Performance home — an at-a-glance roll-up of everything the other
 // tabs track (GDD, growth-reg timing, clippings, soil, practices), each tile
 // tappable to jump into the detail tab.
-function TurfDashboard({ daily = [], sheets = [], products = [], areas = {}, clippings = [], soilTests = [], practices = [], speeds = [], soilSeries = [], hasLocation, onGo }) {
-  const PGR_TARGET = 360 // classic greens reapply target (base 32°F)
+function TurfDashboard({ daily = [], sheets = [], products = [], areas = {}, clippings = [], soilTests = [], practices = [], speeds = [], soilSeries = [], courseInfo = {}, hasLocation, onGo }) {
+  // Use the GDD tab's saved target/lead (stored in °C-days) rather than a fixed
+  // number. The dashboard accumulates GDD in °F-days (base 32°F), so convert
+  // the °C target with ×1.8 (0°C ≡ 32°F; 200 °C-days = 360 °F-days, the old
+  // default). "Soon" starts once within the saved lead window.
+  const gddTargetC = Number(courseInfo.gddTarget) > 0 ? Number(courseInfo.gddTarget) : 200
+  const gddLeadC = courseInfo.gddLead != null ? Number(courseInfo.gddLead) : 20
+  const PGR_TARGET = Math.round(gddTargetC * 1.8)
+  const PGR_SOON = Math.round(Math.max(0, gddTargetC - gddLeadC) * 1.8)
   const gddSeries = gddFromDaily(daily)
   const seasonGdd = gddSeries.length ? gddSeries[gddSeries.length - 1].acc : 0
   const seasonDays = gddSeries.length
@@ -12280,7 +12287,7 @@ function TurfDashboard({ daily = [], sheets = [], products = [], areas = {}, cli
   })
   const pgrRows = Object.keys(areaHasPGR).map((area) => {
     const gdd = gddSince(daily, lastByArea[area], 32)
-    return { area, gdd, status: gdd >= PGR_TARGET ? 'due' : gdd >= PGR_TARGET * 0.8 ? 'soon' : 'ok' }
+    return { area, gdd, status: gdd >= PGR_TARGET ? 'due' : gdd >= PGR_SOON ? 'soon' : 'ok' }
   }).sort((a, b) => b.gdd - a.gdd)
   const dueCount = pgrRows.filter((r) => r.status === 'due').length
   const soonCount = pgrRows.filter((r) => r.status === 'soon').length
@@ -12290,7 +12297,8 @@ function TurfDashboard({ daily = [], sheets = [], products = [], areas = {}, cli
   const clipsSorted = [...clippings].sort((a, b) => (a.date || '').localeCompare(b.date || ''))
   const lastClip = clipsSorted[clipsSorted.length - 1]
   const prevSameArea = lastClip ? clipsSorted.filter((c) => c.area === lastClip.area && c.date < lastClip.date).pop() : null
-  const clipDir = lastClip && prevSameArea ? (lastClip.volume > prevSameArea.volume ? 'up' : lastClip.volume < prevSameArea.volume ? 'down' : 'flat') : null
+  // Compare in litres so a mL reading vs an L one doesn't flip the direction.
+  const clipDir = lastClip && prevSameArea ? ((clipLitres(lastClip) ?? 0) > (clipLitres(prevSameArea) ?? 0) ? 'up' : (clipLitres(lastClip) ?? 0) < (clipLitres(prevSameArea) ?? 0) ? 'down' : 'flat') : null
 
   const lastSoil = [...soilTests].sort((a, b) => (a.date || '').localeCompare(b.date || '')).pop()
   const lastPractice = [...practices].filter((p) => p.date).sort((a, b) => a.date.localeCompare(b.date)).pop()

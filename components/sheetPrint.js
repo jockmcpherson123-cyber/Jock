@@ -234,13 +234,17 @@ export function recordGaps(sheet, area = {}, products = [], sheetTargets = []) {
 // Build a one-tap board report for a whole season: spend, environmental impact
 // (EIQ), resistance rotation, nutrients, and the full application log — all from
 // the sprays already on record. Returns an HTML body for the shared PDF pipeline.
-export function seasonReportHTML(allSheets, products, areas, courseInfo = {}, year) {
-  const sheets = (allSheets || []).filter((s) => String(s.date || '').slice(0, 4) === String(year))
+export function seasonReportHTML(allSheets, products, areas, courseInfo = {}, year, fertSheets = []) {
+  // Count only sheets actually sprayed (approved + logged done), not planned or
+  // pending ones, so the season totals match what went down.
+  const sheets = (allSheets || []).filter((s) => sheetApplied(s) && String(s.date || '').slice(0, 4) === String(year))
+  const seasonFert = (fertSheets || []).filter((f) => String(f.appDate || '').slice(0, 4) === String(year))
   const cost = productCosts(sheets, products, areas)
   const eiq = eiqLoad(sheets, products, areas)
-  const npk = aggregateNPK(sheets, products, areas)
+  // Nutrients include the season's granular fertiliser, not just sprays.
+  const npk = aggregateNPK(sheets, products, areas, seasonFert)
   const rot = rotationByArea(sheets, products)
-  const done = sheets.filter((s) => s.status === 'approved' || s.completed)
+  const done = sheets
 
   const money = (n) => `$${(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   const num = (n) => (n || 0).toLocaleString('en-US')
@@ -318,9 +322,6 @@ export function mdaRecordBookHTML(allSheets, products, areas, courseInfo = {}, l
   const sheets = (allSheets || [])
     .filter((s) => sheetApplied(s) && String(s.date || '').slice(0, 4) === String(year))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
-  const areaByName = {}
-  ;(areas || []).forEach((a) => { areaByName[a.area] = a })
-
   const FOR = '#16291F', MUT = '#8A8984', GLD = '#C9A84C'
   const TH = 'border:1px solid #16291F;padding:5px 6px;text-align:left;font-size:8.5px;text-transform:uppercase;letter-spacing:.02em;color:#fff;background:#16291F'
   const TD = 'border:1px solid #CBD2CC;padding:4px 6px;font-size:9.5px;vertical-align:top'
@@ -328,9 +329,11 @@ export function mdaRecordBookHTML(allSheets, products, areas, courseInfo = {}, l
 
   const rows = []
   sheets.forEach((s) => {
-    const area = areaByName[s.area] || {}
-    const sqft = area.sqft
-    const sizeStr = sqft ? `${Number(sqft).toLocaleString()} ft² (${(sqft / 43560).toFixed(2)} ac)` : '—'
+    // `areas` is the settings object keyed by area name — look it up directly.
+    const area = (areas || {})[s.area] || {}
+    // Size is the WHOLE area treated: per-tank sq ft x the sheet's tanks.
+    const whole = Number(area.sqft || 0) * effectiveTanks(s, area)
+    const sizeStr = area.sqft ? `${whole.toLocaleString()} ft² (${(whole / 43560).toFixed(2)} ac)` : '—'
     const applicator = s.completedBy || s.operator || ''
     const lic = s.applicatorPesticideLicense || applicatorLicenses[applicator]?.pesticide || ''
     const dateStr = s.date ? fmtDate(s.date) : '—'
