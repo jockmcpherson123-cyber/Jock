@@ -37,3 +37,22 @@ create policy "firmness deletable by managers" on public.greens_firmness
 -- existing duplicates, so add the matching unique key (no unit column here).
 -- Applied LAST, after the upsert code is live, so a plain insert can't error.
 create unique index if not exists greens_speeds_area_date_uq on public.greens_speeds (area, reading_date);
+
+-- ── §18d. Drop the two empty legacy tables ──────────────────────────────────
+-- Check-ins now live in tournament_people.data.checkins and sign-ups go to
+-- tournament_people, so `checkins` and `tournament_signups` are unused.
+-- NOT YET APPLIED: this is a destructive DROP, so it needs the Supabase
+-- confirmation prompt answered (it timed out unanswered on the first attempt).
+-- The guard only drops if still empty, so a surprise row stops it rather than
+-- losing data. (Leave club_secrets, forecasts, transfers, assignments and
+-- program_applications — empty-but-used or kept for history, per §17/§18d.)
+do $$
+declare n_checkins bigint; n_signups bigint;
+begin
+  select count(*) into n_checkins from public.checkins;
+  select count(*) into n_signups from public.tournament_signups;
+  if n_checkins <> 0 then raise exception 'checkins is not empty (% rows) — not dropping', n_checkins; end if;
+  if n_signups <> 0 then raise exception 'tournament_signups is not empty (% rows) — not dropping', n_signups; end if;
+  drop table public.checkins;
+  drop table public.tournament_signups;
+end $$;
