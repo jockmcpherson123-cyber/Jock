@@ -329,3 +329,77 @@ begin
 end; $$;
 revoke execute on function public.mark_seen(text, uuid) from public, anon, authenticated;
 grant  execute on function public.mark_seen(text, uuid) to service_role;
+
+-- ── §16. Database tidy-up ───────────────────────────────────────────────────
+-- Cover every unindexed foreign key the Supabase advisor flagged (43).
+create index if not exists actuals_import_batch_id_fkey_ix on public.actuals (import_batch_id);
+create index if not exists area_history_changed_by_fkey_ix on public.area_history (changed_by);
+create index if not exists area_history_club_id_fkey_ix on public.area_history (club_id);
+create index if not exists areas_course_id_fkey_ix on public.areas (course_id);
+create index if not exists areas_updated_by_fkey_ix on public.areas (updated_by);
+create index if not exists budget_audit_user_id_fkey_ix on public.budget_audit (user_id);
+create index if not exists budget_years_approved_by_fkey_ix on public.budget_years (approved_by);
+create index if not exists clippings_created_by_fkey_ix on public.clippings (created_by);
+create index if not exists club_settings_default_imagery_id_fkey_ix on public.club_settings (default_imagery_id);
+create index if not exists course_shapes_created_by_fkey_ix on public.course_shapes (created_by);
+create index if not exists crew_tasks_created_by_fkey_ix on public.crew_tasks (created_by);
+create index if not exists cultural_practices_created_by_fkey_ix on public.cultural_practices (created_by);
+create index if not exists fert_sheets_created_by_fkey_ix on public.fert_sheets (created_by);
+create index if not exists forecasts_created_by_fkey_ix on public.forecasts (created_by);
+create index if not exists greens_speeds_created_by_fkey_ix on public.greens_speeds (created_by);
+create index if not exists imagery_course_id_fkey_ix on public.imagery (course_id);
+create index if not exists imagery_uploaded_by_fkey_ix on public.imagery (uploaded_by);
+create index if not exists import_batches_uploaded_by_fkey_ix on public.import_batches (uploaded_by);
+create index if not exists irrigation_features_created_by_fkey_ix on public.irrigation_features (created_by);
+create index if not exists irrigation_parts_created_by_fkey_ix on public.irrigation_parts (created_by);
+create index if not exists line_notes_author_id_fkey_ix on public.line_notes (author_id);
+create index if not exists moisture_readings_area_id_fkey_ix on public.moisture_readings (area_id);
+create index if not exists moisture_readings_course_id_fkey_ix on public.moisture_readings (course_id);
+create index if not exists moisture_rounds_area_id_fkey_ix on public.moisture_rounds (area_id);
+create index if not exists moisture_targets_course_id_fkey_ix on public.moisture_targets (course_id);
+create index if not exists playbook_items_created_by_fkey_ix on public.playbook_items (created_by);
+create index if not exists program_applications_linked_sheet_id_fkey_ix on public.program_applications (linked_sheet_id);
+create index if not exists scouting_created_by_fkey_ix on public.scouting (created_by);
+create index if not exists soil_tests_created_by_fkey_ix on public.soil_tests (created_by);
+create index if not exists spray_sheets_created_by_fkey_ix on public.spray_sheets (created_by);
+create index if not exists target_exceptions_area_id_fkey_ix on public.target_exceptions (area_id);
+create index if not exists target_exceptions_target_id_fkey_ix on public.target_exceptions (target_id);
+create index if not exists tournament_people_created_by_fkey_ix on public.tournament_people (created_by);
+create index if not exists tournament_shift_assignments_person_id_fkey_ix on public.tournament_shift_assignments (person_id);
+create index if not exists tournaments_created_by_fkey_ix on public.tournaments (created_by);
+create index if not exists transfers_decided_by_fkey_ix on public.transfers (decided_by);
+create index if not exists transfers_from_line_id_fkey_ix on public.transfers (from_line_id);
+create index if not exists transfers_requested_by_fkey_ix on public.transfers (requested_by);
+create index if not exists transfers_to_line_id_fkey_ix on public.transfers (to_line_id);
+create index if not exists watering_day_approved_by_fkey_ix on public.watering_day (approved_by);
+create index if not exists watering_day_club_id_fkey_ix on public.watering_day (club_id);
+create index if not exists watering_plan_chosen_by_fkey_ix on public.watering_plan (chosen_by);
+create index if not exists watering_plan_course_id_fkey_ix on public.watering_plan (course_id);
+
+-- The 4 RLS policies that re-evaluated auth per row — wrapped in (select ...).
+drop policy if exists "forecasts insertable" on public.forecasts;
+create policy "forecasts insertable" on public.forecasts for insert to authenticated
+  with check ((select public.has_budget()) and (created_by = (select auth.uid())));
+drop policy if exists "transfers requestable" on public.transfers;
+create policy "transfers requestable" on public.transfers for insert to authenticated
+  with check ((select public.has_budget()) and (requested_by = (select auth.uid())) and (status = 'pending'::text));
+drop policy if exists "line_notes insertable" on public.line_notes;
+create policy "line_notes insertable" on public.line_notes for insert to authenticated
+  with check ((select public.has_budget()) and (author_id = (select auth.uid())));
+drop policy if exists "budget_audit insertable" on public.budget_audit;
+create policy "budget_audit insertable" on public.budget_audit for insert to authenticated
+  with check ((select public.has_budget()) and (user_id = (select auth.uid())));
+
+-- Budget helpers shouldn't be callable by anon; the spray guard is a trigger
+-- function nothing should call directly.
+revoke execute on function public.has_budget() from anon;
+revoke execute on function public.has_budget_admin() from anon;
+revoke execute on function public.spray_sheets_guard() from anon, authenticated, public;
+
+-- NOT done here, deliberately: dropping the advisor's "unused" indexes (the
+-- list now includes pin_attempts_dir_at_idx, which backs the §4 PIN lockout,
+-- and the composite area/date indexes back real low-traffic query patterns —
+-- dropping them is net-negative and easily deferred), and the blanket
+-- `set search_path=''` rewrite of pre-existing / Finance security-definer
+-- functions (their bodies aren't in this repo and Finance is hands-off; the
+-- functions added in phase52/53 already set search_path).
