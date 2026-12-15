@@ -103,10 +103,7 @@ import { loadTranslations, readTranslations, txGet } from '@/lib/translate'
 import { logout } from '@/app/actions/auth'
 import AnnualProgram from '@/components/AnnualProgram'
 import WeeklyReport from '@/components/WeeklyReport'
-import TurfBrief from '@/components/TurfBrief'
-import ProgramAdvice from '@/components/ProgramAdvice'
 import StimpCam from '@/components/StimpCam'
-import GpsCoverage from '@/components/GpsCoverage'
 import ProductPerformance from '@/components/ProductPerformance'
 import BudgetApp from '@/components/BudgetApp'
 import GreensMap from '@/components/GreensMap'
@@ -296,6 +293,7 @@ const SECTIONS_MANAGER = [
       { id: 'clippings', label: 'Clipping Yields', m: 'turf', r: 'clippings', follow: true, noAll: true },
       { id: 'firmness', label: 'Firmness', m: 'turf', r: 'firmness', follow: true, noAll: true },
       { id: 'scouting', label: 'Scouting', m: 'turf', r: 'scouting', follow: true, noAll: true },
+      { id: 'practices', label: 'Practices', m: 'turf', r: 'practices', follow: true, noAll: true },
       { id: 'gdd', label: 'GDD & Growth', m: 'turf', r: 'gdd', follow: true, noAll: true },
       { id: 'soil', label: 'Soil Tests', m: 'turf', r: 'soil', follow: true, noAll: true },
     ] },
@@ -357,7 +355,7 @@ const SECTIONS_CREW = [
 const NAV_PATHS = {
   home: '/', jobboard: '/home/job-board', weekly: '/home/weekly-report', weather: '/home/weather', season: '/home/season-reports',
   'spray-home': '/spray', program: '/spray/annual-program', sheets: '/spray/sheets', fert: '/spray/fert-sheets', invcount: '/spray/inventory', chemicals: '/spray/chemical-library',
-  'data-home': '/data', wetting: '/data/moisture', speed: '/data/green-speeds', clippings: '/data/clipping-yields', firmness: '/data/firmness', scouting: '/data/scouting', gdd: '/data/gdd', soil: '/data/soil-tests',
+  'data-home': '/data', wetting: '/data/moisture', speed: '/data/green-speeds', clippings: '/data/clipping-yields', firmness: '/data/firmness', scouting: '/data/scouting', practices: '/data/practices', gdd: '/data/gdd', soil: '/data/soil-tests',
   'irr-home': '/irrigation', greenstoday: '/irrigation/greens-today', irrmap: '/irrigation/map', parts: '/irrigation/parts',
   'res-home': '/resources', reference: '/resources/reference', training: '/resources/training', playbook: '/resources/playbook', coursemap: '/resources/course-map', chemguide: '/resources/chemistry-guide', timing: '/resources/soil-temp-timing',
   'mech-home': '/mechanical', hoc: '/mechanical/height-of-cut',
@@ -508,13 +506,12 @@ export default function SprayApp({ user, initialPath = '/' }) {
             {sel.m === 'budget' ? <BudgetApp user={user} />
               : sel.m === 'land' ? <LandingModule nav={nav} sections={sections} onPickId={pickId} onGo={gotoFocus} clubName={clubName || user.clubName} course={sel.follow ? course : ''} courses={courses} user={user} />
               : sel.m === 'greensmap' ? <GreensMap user={user} nav={nav} />
-              : sel.m === 'spray' ? <SprayOpsModule user={user} nav={nav} hideChrome homeMode={!!sel.home} course={sel.follow ? course : ''} />
-              : sel.m === 'turf' ? <TurfPerformanceModule user={user} nav={nav} hideChrome course={sel.follow ? course : ''} onAppNav={pickId} />
-              : sel.m === 'playbook' ? <PlaybookModule user={user} manage={manage} hideChrome />
+              : sel.m === 'spray' ? <SprayOpsModule user={user} nav={nav} course={sel.follow ? course : ''} />
+              : sel.m === 'turf' ? <TurfPerformanceModule user={user} nav={nav} course={sel.follow ? course : ''} onAppNav={pickId} />
+              : sel.m === 'playbook' ? <PlaybookModule user={user} manage={manage} />
               : sel.m === 'tournament' ? <Tournament />
-              : sel.m === 'map' ? <IrrigationModule user={user} manage={manage} nav={nav} hideChrome />
-              : sel.m === 'coverage' ? <GpsCoverage user={user} />
-              : <WhiteboardModule user={user} nav={nav} hideChrome />}
+              : sel.m === 'map' ? <IrrigationModule user={user} manage={manage} nav={nav} />
+              : <WhiteboardModule user={user} nav={nav} />}
           </div>
         </div>
       </div>
@@ -1628,31 +1625,20 @@ function ResourcesLanding({ clubName, onPickId, pages = [] }) {
 
 // ── IRRIGATION MODULE ─────────────────────────────────────────────────────
 // The irrigation map plus its parts stockroom, behind a small Map / Parts toggle.
-function IrrigationModule({ user, manage, nav, hideChrome }) {
+function IrrigationModule({ user, manage, nav }) {
   const [view, setView] = useState(nav?.route || 'map')
   useEffect(() => { if (nav?.route) setView(nav.route) }, [nav])
   return (
     <div>
-      {!hideChrome && (
-        <div style={{ backgroundColor: '#F4F6F4', borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
-          <div className={`${PAGE} py-2 flex gap-2`}>
-            {[['map', 'Map', MapPin], ['parts', 'Parts', Package]].map(([k, label, Icon]) => (
-              <button key={k} onClick={() => setView(k)} className="font-body text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition" style={view === k ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: '#64748B', border: '1px solid rgba(0,0,0,0.08)' }}>
-                <Icon size={13} /> {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       {view === 'map' ? <CourseMap user={user} manage={manage} /> : <IrrigationParts manage={manage} />}
     </div>
   )
 }
 
 // ── SPRAY OPS MODULE ──────────────────────────────────────────────────────
-function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
+function SprayOpsModule({ user, nav, course = '' }) {
   const manage = canManage(user.role)
-  const [route, setRoute] = useState(nav?.route || (canManage(user.role) ? 'dashboard' : 'tospray'))
+  const [route, setRoute] = useState(nav?.route || (canManage(user.role) ? 'list' : 'tospray'))
   // Re-sync the internal route when the sidebar picks a Spray-Ops screen.
   useEffect(() => { if (nav?.route) setRoute(nav.route) }, [nav])
   const [sheets, setSheets] = useState([])
@@ -2398,26 +2384,10 @@ function SprayOpsModule({ user, nav, hideChrome, homeMode, course = '' }) {
         />
       )}
 
-      {!hideChrome && <TopNav route={route} setRoute={setRoute} onNew={newSheet} courseInfo={courseInfo} manage={manage} />}
-
       {/* License expiry now lives in Home › Needs attention and Spray Program ›
           Alerts, so the old banner is no longer shown on every page. */}
 
       <div className={`${PAGE} pb-24`}>
-        {route === 'dashboard' && (
-          <Dashboard
-            sheets={visibleSheets} pending={pending} approved={approved} todaySheets={todaySheets} products={products} areas={scopeAreas(areas)}
-            manage={manage} programApps={course ? programApps.filter((a) => inCourse(a.area)) : programApps} location={location} courseInfo={courseInfo}
-            applicatorLicenses={applicatorLicenses} onGoSettings={() => setRoute('settings')}
-            homeMode={homeMode}
-            onOpen={openSheet}
-            onNew={newSheet}
-            onSeeAll={() => setRoute('list')}
-            onCreateFromProgram={createSheetFromProgram}
-            onGoWeather={() => setRoute('weather')}
-            onGo={(r) => setRoute(r)}
-          />
-        )}
         {route === 'list' && (
           <SheetList sheets={visibleSheets} allSheets={sheets} products={products} manage={manage} variant="manage" onOpen={openSheet} onNew={newSheet} onDelete={removeSheet} onImportHistory={importHistory} />
         )}
@@ -2746,42 +2716,6 @@ function FertEditor({ sheet, manage, courseInfo, onSave, onDelete, onBack, toast
 }
 
 // ── TOP NAV ───────────────────────────────────────────────────────────────
-function TopNav({ route, setRoute, onNew, courseInfo, manage }) {
-  const items = manage
-    ? [['dashboard', 'Dashboard'], ['list', 'All Sheets'], ['fert', 'Fert Sheets'], ['program', 'Annual Program'], ['weather', 'Weather'], ['reports', 'Reports'], ['chemicals', 'Chemical Library'], ['settings', 'Settings']]
-    : [['tospray', 'To Spray'], ['records', 'Records'], ['fert', 'Fert Sheets'], ['inventory', 'Inventory'], ['documents', 'Labels & SDS'], ['weather', 'Weather']]
-
-  return (
-    <div style={{ backgroundColor: FOREST }} className="text-white">
-      <div className={`${PAGE} pt-5 pb-4`}>
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <p className="font-display text-[10px] tracking-[0.25em] uppercase" style={{ color: GOLD }}>{courseInfo?.clubName || 'Golf Club'}</p>
-            <h1 className="font-display text-2xl font-semibold mt-0.5">{courseInfo?.deptName || 'Grounds Operations'}</h1>
-          </div>
-          {manage && (
-            <button onClick={onNew} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5" style={{ backgroundColor: FOREST, color: 'white' }}>
-              <Plus size={14} /> New Sheet
-            </button>
-          )}
-        </div>
-        <div className="flex gap-1 font-body text-sm overflow-x-auto no-scrollbar [&>*]:shrink-0">
-          {items.map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setRoute(key)}
-              className="px-3.5 py-1.5 rounded-full font-medium transition whitespace-nowrap"
-              style={route === key ? { backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' } : { color: 'rgba(255,255,255,0.5)' }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 // Global search — one box, reachable from anywhere, that spans every record:
 // products, spray sheets, greens speed, clippings, soil tests, scouting and
 // practices. A result jumps to the right screen (and deep-opens a sheet).
@@ -3107,319 +3041,6 @@ function ComplianceCard({ products = [], sheets = [], licenses = {}, onGoSetting
       </div>
     </section>
   )
-}
-
-function Dashboard({ sheets, pending, approved, todaySheets, products, areas, onOpen, onNew, onSeeAll, manage, programApps = [], onCreateFromProgram, location, courseInfo, onGoWeather, onGo, homeMode, applicatorLicenses = {}, onGoSettings }) {
-  // Home is a read-only overview — the create-a-spray-sheet affordances live on
-  // the Annual Program and Spray Sheets screens, not here.
-  const create = manage && !homeMode
-  // Low on stock, or over-used into the negative (which always needs attention,
-  // threshold or not — it means more went out than the app knew you had).
-  const lowStock = (products || []).filter((p) => (Number(p.stock) || 0) < 0 || (p.lowStockThreshold > 0 && (p.stock || 0) <= p.lowStockThreshold))
-  const today = localDateISO()
-
-  // ── Live weather for the spray-window strip + season GDD for PGR timing.
-  // Best-effort: the dashboard still renders everything else if this fails.
-  const hasLocation = location?.lat != null
-  const [wx, setWx] = useState(() => {
-    const cached = readWxCache(location?.lat, location?.lng, today)
-    return { current: null, todayWindow: null, season: cached?.season || [], breakdownTemps: cached?.breakdownTemps || [], forecast: [] }
-  })
-  useEffect(() => {
-    if (!hasLocation) return
-    let cancelled = false
-    // On a location change, drop the previous location's readings first so we
-    // never show (e.g.) DC's soil temp or GDD under a Chicago location while the
-    // refetch lands — reseed from this location's own cache if we have it.
-    const cached = readWxCache(location.lat, location.lng, today)
-    setWx({ current: null, todayWindow: null, season: cached?.season || [], breakdownTemps: cached?.breakdownTemps || [], forecast: [] })
-    // Fire all four independently and in parallel — each updates the dashboard as
-    // soon as it lands. (They used to run one-after-another, so Growth-Reg timing,
-    // which needs the season data, had to wait behind the other calls — the lag
-    // the crew saw before the PGR card filled in.)
-    ;(async () => {
-      try {
-        const data = await fetchWeather(location.lat, location.lng)
-        const daily = dailyFromHourly(data)
-        // US courses: NWS blend (NBM) so forecast highs match the phone. No-op elsewhere.
-        const nbm = await fetchNbmForecast(location.lat, location.lng)
-        let todayRow = daily.find((d) => d.date === today) || daily[0] || null
-        const nbmToday = nbm.find((d) => d.date === today)
-        if (todayRow && nbmToday) todayRow = { ...todayRow, tMax: nbmToday.tMax, tMin: nbmToday.tMin }
-        // The daily block carries the next ~14 days too — kept for projecting the
-        // Growth-Reg reapply date from upcoming weather.
-        const forecast = overlayForecastTemps(dailyFromForecastBlock(data), nbm)
-        if (!cancelled) setWx((w) => ({ ...w, todayWindow: todayRow ? { ...todayRow, spray: sprayWindow(todayRow) } : null, forecast }))
-      } catch { /* ignore */ }
-    })()
-    ;(async () => { try { const c = await fetchCurrent(location.lat, location.lng); if (!cancelled) setWx((w) => ({ ...w, current: c })) } catch { /* ignore */ } })()
-    ;(async () => { try { const s = await fetchSeasonDaily(location.lat, location.lng); if (!cancelled) { setWx((w) => ({ ...w, season: s })); writeWxCache(location.lat, location.lng, today, { season: s }) } } catch { /* ignore */ } })()
-    ;(async () => { try { const bt = await fetchBreakdownTemps(location.lat, location.lng); if (!cancelled) { setWx((w) => ({ ...w, breakdownTemps: bt })); writeWxCache(location.lat, location.lng, today, { breakdownTemps: bt }) } } catch { /* ignore */ } })()
-    return () => { cancelled = true }
-  }, [hasLocation, location?.lat, location?.lng, today])
-
-  // ── Recent fungicide sprays, per area — a plain record of what went down and
-  // what it covers, newest first (the superintendent judges coverage himself).
-  const fungLog = manage ? fungicideLogByArea(sheets, products) : []
-
-  // ── Soil-temp application timing — nudge when a window opens (toggle, per device).
-  const soilNow = currentSoilTemp(wx.breakdownTemps)
-  const soilTrendDir = soilTrend(wx.breakdownTemps)
-  const openWins = manage && soilNow != null ? openWindows(soilNow, soilTrendDir) : []
-  const [timingNudge, setTimingNudge] = useState(() => {
-    if (typeof window === 'undefined') return true
-    try { const v = window.localStorage.getItem('soilTimingNudge'); return v === null ? true : v === '1' } catch { return true }
-  })
-  const toggleTimingNudge = () => setTimingNudge((v) => {
-    const nv = !v
-    try { window.localStorage.setItem('soilTimingNudge', nv ? '1' : '0') } catch { /* ignore */ }
-    return nv
-  })
-
-  // ── PGR reapply timing — the classic Primo/Anuew model: 200 GDD, base 0°C.
-  // The daily temps are °F, so we accumulate GDD base 32°F and convert to °C
-  // (÷1.8) for display against the familiar 200 target.
-  const PGR_TARGET = 200 // GDD, base 0°C
-  const pgrRows = (() => {
-    if (!manage || !wx.season.length) return []
-    // Growth suppression comes from true PGRs AND DMI (FRAC 3) fungicides, which
-    // also regulate growth — so both reset the "GDD since suppression" clock.
-    const supMap = suppressionMap(products)
-    if (Object.keys(supMap).length === 0) return []
-    // A future-dated sheet (marked sprayed but planned ahead) hasn't gone out
-    // yet, so it must not reset the growth-reg clock until its own date.
-    const todayIso = localDateISO()
-    const lastByArea = {}
-    const areaHasPGR = {} // only areas actually running a PGR program get tracked
-    ;(sheets || [])
-      .filter((s) => sheetApplied(s) && s.date && s.date <= todayIso)
-      .forEach((s) => {
-        const sup = (s.products || []).filter((p) => supMap[p.product])
-        if (sup.length === 0) return
-        if (sup.some((p) => supMap[p.product] === 'pgr')) areaHasPGR[s.area] = true
-        const dmiOnly = sup.every((p) => supMap[p.product] === 'dmi')
-        if (!lastByArea[s.area] || s.date > lastByArea[s.area].date) lastByArea[s.area] = { date: s.date, products: sup.map((p) => p.product), dmiOnly }
-      })
-    // Only show areas with a real PGR program. A DMI fungicide (e.g. on the rough)
-    // regulates growth, so it shifts the clock where you already run a PGR — but
-    // it should NOT create a growth-reg task for a fungicide-only area.
-    return Object.keys(lastByArea).filter((area) => areaHasPGR[area]).map((area) => {
-      const last = lastByArea[area]
-      const gddF = gddSince(wx.season, last.date, 32)
-      const gdd = gddF == null ? null : Math.round(gddF / 1.8) // °F-GDD → °C-GDD
-      const pct = gdd != null && PGR_TARGET > 0 ? Math.min(100, Math.round((gdd / PGR_TARGET) * 100)) : 0
-      const status = gdd == null ? 'none' : gdd >= PGR_TARGET ? 'due' : gdd >= PGR_TARGET * 0.8 ? 'soon' : 'ok'
-      // Projected reapply date from the upcoming forecast — remaining °C-GDD is
-      // converted back to °F (×1.8) because the forecast walker works in °F.
-      const est = gdd == null ? null : projectGddReachDate((PGR_TARGET - gdd) * 1.8, wx.forecast, 32, today)
-      return { area, last, gdd, pct, status, est }
-    }).sort((a, b) => (b.gdd ?? -1) - (a.gdd ?? -1))
-  })()
-  const pgrAlerts = pgrRows.filter((r) => r.status === 'due' || r.status === 'soon').length
-
-  // Planned applications coming up in the next 7 days that haven't been turned
-  // into a spray sheet yet, grouped into one card per area + day.
-  const horizon = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
-  const upcomingGroups = (() => {
-    const due = (programApps || []).filter((a) => !a.linkedSheetId && a.plannedDate && a.plannedDate >= today && a.plannedDate <= horizon)
-    const map = {}
-    due.forEach((a) => {
-      const key = `${a.plannedDate}|${a.area}`
-      if (!map[key]) map[key] = { date: a.plannedDate, area: a.area, items: [] }
-      map[key].items.push(a)
-    })
-    return Object.values(map).sort((x, y) => x.date.localeCompare(y.date))
-  })()
-
-  const attention = []
-  if (pending.length > 0) attention.push({ label: `${pending.length} awaiting approval`, tone: 'warn' })
-  if (pgrAlerts > 0) attention.push({ label: `${pgrAlerts} PGR reapply due`, tone: 'warn' })
-  if (lowStock.length > 0) attention.push({ label: `${lowStock.length} product${lowStock.length > 1 ? 's' : ''} low on stock`, tone: 'bad' })
-
-  // The consolidated "needs you today" list — same signals, one prioritized place.
-  const plural = (n) => (n === 1 ? '' : 's')
-  const pgrDue = pgrRows.filter((r) => r.status === 'due').length
-  const pgrSoon = pgrRows.filter((r) => r.status === 'soon').length
-  const todayItems = []
-  if (pending.length) todayItems.push({ key: 'appr', tone: 'warn', Icon: ClipboardList, label: `${pending.length} sheet${plural(pending.length)} awaiting approval`, sub: 'Not live on the crew’s iPads until you approve', cta: 'Review', action: onGo ? () => onGo('list') : undefined })
-  if (create && upcomingGroups.length) todayItems.push({ key: 'plan', tone: 'gold', Icon: Calendar, label: `${upcomingGroups.length} planned spray day${plural(upcomingGroups.length)} in the next 7 days`, sub: 'Turn the program into spray sheets — see below' })
-  if (pgrDue || pgrSoon) todayItems.push({ key: 'pgr', tone: pgrDue ? 'warn' : 'info', Icon: TrendingUp, label: [pgrDue && `${pgrDue} PGR reapply due`, pgrSoon && `${pgrSoon} coming soon`].filter(Boolean).join(' · '), sub: 'Growth-regulator timing — details below' })
-  if (openWins.length) todayItems.push({ key: 'soil', tone: 'good', Icon: Thermometer, label: `${openWins.length} soil-temp window${plural(openWins.length)} open`, sub: openWins.map((w) => w.label).join(', ') })
-  if (lowStock.length) todayItems.push({ key: 'stock', tone: 'bad', Icon: AlertTriangle, label: `${lowStock.length} product${plural(lowStock.length)} low on stock`, sub: lowStock.slice(0, 3).map((p) => p.name).join(', ') + (lowStock.length > 3 ? '…' : ''), cta: 'Order', action: onGo ? () => onGo('chemicals') : undefined })
-
-  return (
-    <div className="pt-6 space-y-6">
-      {manage && (
-        <div className="flex justify-between items-center gap-2 -mb-2">
-          {onNew ? (
-            <button onClick={onNew} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 text-white" style={{ backgroundColor: FOREST }}>
-              <Plus size={14} /> New spray sheet
-            </button>
-          ) : <span />}
-          <a href="/command" target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: '#E2E8F0', backgroundColor: 'white' }} title="Open the wide Command Center on a monitor or shop TV">
-            <BarChart3 size={13} /> Command Center ↗
-          </a>
-        </div>
-      )}
-
-      {/* Morning briefing — spray window (the action list lives in TodayList below) */}
-      {manage && (
-        <SprayWindowStrip current={wx.current} today={wx.todayWindow} hasLocation={hasLocation} attention={[]} onGoWeather={onGoWeather} />
-      )}
-
-      {/* Needs you today — one prioritized action list */}
-      {manage && <TodayList items={todayItems} />}
-
-      {/* Stats cluster — one connected instrument panel, scans across full width */}
-      <div className="paper-card stat-cluster grid grid-cols-4 overflow-hidden">
-        <StatCard icon={<ClipboardList size={16} />} label="Pending Approval" value={pending.length} accent={pending.length > 0 ? '#B45309' : FERN} onClick={onGo ? () => onGo('list') : undefined} />
-        <StatCard icon={<ShieldCheck size={16} />} label="Approved" value={approved.length} accent={FERN} onClick={onGo ? () => onGo('list') : undefined} />
-        <StatCard icon={<Droplet size={16} />} label="Today" value={todaySheets.length} accent={GOLD} onClick={onGo ? () => onGo('list') : undefined} />
-        <StatCard icon={<AlertTriangle size={16} />} label="Low Stock" value={lowStock.length} accent={lowStock.length > 0 ? '#DC2626' : FERN} onClick={onGo ? () => onGo(manage ? 'chemicals' : 'inventory') : undefined} />
-      </div>
-
-      {/* Wide split — the day's work in a broad main column, quick-glance boxes
-          off to the side so information scans across instead of down. */}
-      <div className="lg:grid lg:grid-cols-3 lg:gap-6 lg:items-start space-y-6 lg:space-y-0">
-        {/* ── MAIN column ─────────────────────────────────────────────── */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Calendar — upcoming (planned) and past (actual) sprays at a glance.
-              Tapping a day's entry opens its sheet: a saved sheet opens as-is; a
-              planned program day opens as an editable draft (nothing persists until
-              saved, so Home stays a safe read-only overview). */}
-          <SprayCalendar
-            sheets={sheets}
-            products={products}
-            programApps={manage ? programApps : []}
-            onOpenSheet={onOpen}
-            onCreateFromProgram={manage ? onCreateFromProgram : undefined}
-          />
-
-          {/* Compliance completeness — paperwork gaps across the whole library */}
-          {manage && <ComplianceCard products={products} sheets={sheets} licenses={applicatorLicenses} onGoSettings={onGoSettings} />}
-
-          {/* Product performance — one unified residual tracker (days + GDD), by area */}
-          {manage && (
-            <ProductPerformance sheets={sheets} products={products} daily={wx.season} location={location} courseInfo={courseInfo} />
-          )}
-
-          {/* From the Program — turn the plan into spray sheets */}
-          {create && upcomingGroups.length > 0 && (
-            <section>
-              <SectionHeader title="From the Program" subtitle="Planned in the next 7 days — tap to start a spray sheet" />
-              <div className="space-y-2">
-                {upcomingGroups.map((g) => (
-                  <div key={`${g.date}|${g.area}`} className="paper-card p-4 flex items-center justify-between gap-3" style={{ borderColor: '#E8CE92' }}>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-body text-[11px] font-bold flex items-center gap-1 tnum" style={{ color: '#92660D' }}>
-                          <Calendar size={11} />{new Date(g.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                        </span>
-                        <span className="font-body text-sm font-semibold truncate" style={{ color: FOREST }}>{g.area}</span>
-                      </div>
-                      <p className="font-body text-[11px] truncate" style={{ color: INK_3 }}>
-                        {g.items.map((a) => a.product).join(', ')}
-                      </p>
-                    </div>
-                    <button onClick={() => onCreateFromProgram(g.items)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full text-white shrink-0 flex items-center gap-1.5" style={{ backgroundColor: FOREST }}>
-                      <Plus size={13} /> Create sheet
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {pending.length > 0 && (
-            <section>
-              <SectionHeader title="Awaiting Approval" subtitle="Sent to the Director — not yet live on iPads" />
-              <div className="space-y-2">
-                {pending.map((s) => <SheetRow key={s.id} sheet={s} onClick={() => onOpen(s)} highlight />)}
-              </div>
-            </section>
-          )}
-
-          {sheets.length === 0 && (
-            <EmptyState onNew={onNew} manage={create} />
-          )}
-        </div>
-
-        {/* ── SIDEBAR — quick-glance boxes ────────────────────────────── */}
-        <div className="space-y-4">
-          {/* 5-day forecast — a normal weather strip with little sun/cloud pics */}
-          {manage && hasLocation && wx.forecast.length > 0 && (
-            <ForecastStrip forecast={wx.forecast} today={today} onGoWeather={onGoWeather} />
-          )}
-
-          {/* Rain — a little year-to-date box; taps through to the full tracker */}
-          {manage && hasLocation && wx.season.length > 0 && (() => {
-            const rain = buildRainYear(wx.season, wx.forecast, courseInfo?.rainOverrides || {}, today, courseInfo?.rainDaily || {})
-            return (
-              <button onClick={onGoWeather} className="w-full paper-card p-4 text-left transition">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: '#E8EEF6' }}>
-                    <CloudRain size={16} style={{ color: '#3A6187' }} />
-                  </div>
-                  <p className="eyebrow">Rain · {rain.year}</p>
-                </div>
-                <p className="font-display text-2xl font-bold leading-none tnum" style={{ color: FOREST }}>{rain.ytd.toFixed(2)}"</p>
-                <p className="font-body text-[11px] mt-0.5" style={{ color: INK_3 }}>year to date</p>
-                <div className="mt-2.5 pt-2.5 flex items-center justify-between" style={{ borderTop: `1px solid ${HAIR}` }}>
-                  <span className="font-body text-[11px]" style={{ color: INK_3 }}>Last 30 days ›</span>
-                  <span className="font-body text-sm font-bold tnum" style={{ color: INK_2 }}>{rain.last30.toFixed(2)}"</span>
-                </div>
-              </button>
-            )
-          })()}
-
-          {/* Soil-temp timing nudge — a window is open based on current soil temp */}
-          {manage && timingNudge && openWins.length > 0 && (
-            <div className="rounded-[10px] p-4" style={{ backgroundColor: '#EEF4EF', border: `1px solid #CFE0D5` }}>
-              <div className="flex items-start justify-between gap-2 mb-1.5">
-                <p className="font-body text-sm font-bold flex items-center gap-1.5" style={{ color: FERN }}>
-                  <Sprout size={15} /> Soil <span className="tnum">{soilNow}°F</span> — good timing
-                </p>
-                <button onClick={toggleTimingNudge} className="font-body text-[10px] font-bold shrink-0" style={{ color: INK_3 }} title="Turn off this nudge">Hide</button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {openWins.map((w) => (
-                  <span key={w.id} className="font-body text-[11px] font-semibold px-2.5 py-1 rounded-md" style={{ backgroundColor: PAPER, color: FERN, border: `1px solid #DCE8E0` }}>{w.label}</span>
-                ))}
-              </div>
-              <p className="font-body text-[10px] mt-2" style={{ color: INK_3 }}>Based on your current 2&quot; soil temperature. See Turf → Timing for the full list.</p>
-            </div>
-          )}
-
-          {/* Low stock — running low, order soon */}
-          {manage && lowStock.length > 0 && (
-            <div className="paper-card overflow-hidden" style={{ borderColor: '#E9C9C2' }}>
-              <p className="eyebrow px-4 pt-3.5 pb-1 flex items-center gap-1.5" style={{ color: '#C0392B' }}><AlertTriangle size={12} /> Low Stock</p>
-              {lowStock.map((p) => (
-                <div key={p.name} className="flex items-center justify-between px-4 py-2.5" style={{ borderTop: `1px solid ${HAIR}` }}>
-                  <span className="font-body text-sm truncate mr-2" style={{ color: INK_2 }}>{p.name}</span>
-                  <span className="font-body text-xs font-bold tnum shrink-0" style={{ color: '#C0392B' }}>{(Number(p.stock) || 0) < 0 ? `short ${Math.abs(p.stock)} ${p.unit} — recount` : `${p.stock} ${p.unit} left`}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// One cell of the instrument-panel stat cluster (the wrapping .paper-card and
-// hairline dividers live in the Dashboard grid).
-function StatCard({ icon, label, value, accent, onClick }) {
-  const inner = (
-    <>
-      <div className="flex items-center gap-1.5 mb-2" style={{ color: accent }}>{icon}{onClick && <ChevronRight size={13} className="ml-auto" style={{ color: INK_3 }} />}</div>
-      <p className="font-display text-3xl font-semibold tnum" style={{ color: FOREST }}>{value}</p>
-      <p className="font-body text-[11px] mt-0.5 leading-tight" style={{ color: INK_3 }}>{label}</p>
-    </>
-  )
-  if (onClick) return <button onClick={onClick} className="p-4 text-left w-full transition hover:bg-black/[0.02] active:bg-black/[0.04]">{inner}</button>
-  return <div className="p-4">{inner}</div>
 }
 
 // Morning briefing strip: live conditions + today's 6am–noon spray window, plus
@@ -6918,7 +6539,7 @@ function parseCsv(text, fields) {
 // Shell for the Whiteboard: a side menu (persistent rail on wide screens, a
 // slide-out drawer on iPad/phone) that switches between the daily board, the
 // efficiency trends, and the two lists that feed the board (equipment, jobs).
-function WhiteboardModule({ user, nav, hideChrome }) {
+function WhiteboardModule({ user, nav }) {
   const manage = canManage(user.role)
   const [settings, setSettings] = useState({ operators: [], areas: {}, courseInfo: {} })
   const [section, setSection] = useState(nav?.route || 'workboard')
@@ -6974,38 +6595,6 @@ function WhiteboardModule({ user, nav, hideChrome }) {
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: CREAM }}>
-      {!hideChrome && (
-        <div style={{ backgroundColor: FOREST }} className="text-white">
-          <div className={`${PAGE} pt-5 pb-4 flex items-center gap-3`}>
-            <button onClick={() => setDrawer(true)} className="md:hidden w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.12)' }} aria-label="Open menu"><Menu size={18} /></button>
-            <div className="min-w-0">
-              <p className="font-display text-[10px] tracking-[0.25em] uppercase" style={{ color: GOLD }}>{courseInfo.clubName || 'Golf Club'}</p>
-              <h1 className="font-display text-2xl font-semibold mt-0.5 truncate">{active.label}</h1>
-            </div>
-            <div className="ml-auto flex items-center gap-1.5 shrink-0">
-              {manage && (
-                <button onClick={() => setQrOpen(true)} className="font-body text-[11px] font-bold px-3 py-2 rounded-full flex items-center gap-1.5" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title="Print QR codes so the crew can see the board & routes on their phones">
-                  <QrCode size={13} /> <span className="hidden sm:inline">Crew QR</span>
-                </button>
-              )}
-              {courses.length >= 2 ? (
-                <>
-                  <span className="font-body text-[10px] font-bold uppercase tracking-wide hidden sm:inline" style={{ color: 'rgba(255,255,255,0.5)' }}>TV</span>
-                  {courses.map((c) => (
-                    <a key={c.name} href={boardHref(c.name)} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title={`Open the ${c.name} board for a shop TV`}>{c.name}</a>
-                  ))}
-                  <a href={boardHref("")} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-2.5 py-2 rounded-full shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title="Open the whole-property board">All</a>
-                </>
-              ) : (
-                <a href={boardHref("")} target="_blank" rel="noopener noreferrer" className="font-body text-[11px] font-bold px-3 py-2 rounded-full flex items-center gap-1.5" style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' }} title="Open the live board for the shop TV">
-                  <BarChart3 size={13} /> TV board
-                </a>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {drawer && (
         <div className="md:hidden fixed inset-0 z-50 flex" onClick={() => setDrawer(false)}>
           <div className="absolute inset-0" style={{ backgroundColor: 'rgba(22,41,31,0.5)' }} />
@@ -7019,8 +6608,7 @@ function WhiteboardModule({ user, nav, hideChrome }) {
         </div>
       )}
 
-      {hideChrome && (
-        <div className={`${PAGE} pt-4 flex items-center gap-1.5`}>
+      <div className={`${PAGE} pt-4 flex items-center gap-1.5`}>
           <button onClick={() => setDrawer(true)} className="md:hidden font-body text-[11px] font-bold px-3 py-2 rounded-full flex items-center gap-1.5" style={{ backgroundColor: PAPER, color: FOREST, border: `1px solid ${HAIR}` }} aria-label="Sections"><Menu size={15} /> Sections</button>
           <div className="ml-auto flex items-center gap-1.5">
             {manage && (
@@ -7043,7 +6631,6 @@ function WhiteboardModule({ user, nav, hideChrome }) {
             )}
           </div>
         </div>
-      )}
 
       <div className={`${PAGE} pb-24 pt-5 md:flex md:gap-6`}>
         <aside className="hidden md:block w-52 shrink-0">
@@ -8815,46 +8402,8 @@ function FirmnessPage({ firmness = [], courseInfo = {}, courseFilter = '', areas
   )
 }
 
-function FieldDataHub({ clippings, speeds, firmness = [], practices = [], scouting, daily, turf, saveTurfCourse, course = '', onClip, onClipDel, onSpeed, onSpeedUpd, onSpeedDel, onScout, onScoutUpd, onScoutDel }) {
-  const [tab, setTab] = useState('moisture')
-  const [qrOpen, setQrOpen] = useState(false)
-  const tabs = [['moisture', 'Moisture'], ['clippings', 'Clipping Yields'], ['speed', 'Greens Speed'], ['scouting', 'Scouting']]
-
-  // The course comes from the global course bar; scope the area pickers to it.
-  const cTok = (s) => String(s || '').trim().split(/\s+/)[0].toLowerCase()
-  const areas = !course ? turf.areas : Object.fromEntries(Object.entries(turf.areas || {}).filter(([name]) => cTok(name) === cTok(course)))
-
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-3 flex-wrap mb-1">
-        <div>
-          <h2 className="font-display text-lg font-semibold" style={{ color: INK }}>Field Data</h2>
-          <p className="font-body text-xs" style={{ color: INK_3 }}>Everything the crew records on morning rounds — in one place.</p>
-        </div>
-        <button onClick={() => setQrOpen(true)} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 text-white" style={{ backgroundColor: FOREST }}>
-          <QrCode size={14} /> Crew QR
-        </button>
-      </div>
-
-      <div className="flex gap-1.5 mt-4 mb-4 flex-wrap">
-        {tabs.map(([k, lab]) => (
-          <button key={k} onClick={() => setTab(k)} className="font-body text-sm font-bold px-4 py-2 rounded-full transition"
-            style={tab === k ? { backgroundColor: FOREST, color: 'white' } : { backgroundColor: 'white', color: INK_2, border: `1px solid ${HAIR}` }}>{lab}</button>
-        ))}
-      </div>
-
-      {tab === 'moisture' && <WettingAgent key={course || 'all'} daily={daily} areas={areas} courseInfo={turf.courseInfo} location={turf.location} onSaveCourse={saveTurfCourse} initialView="read" courseFilter={course} />}
-      {tab === 'clippings' && <ClippingsTab key={course || 'all'} clippings={clippings} areas={areas} courseInfo={turf.courseInfo} onSaveCourse={saveTurfCourse} onAddMany={onClip} onDelete={onClipDel} courseFilter={course} />}
-      {tab === 'speed' && <GreensSpeedTab key={course || 'all'} speeds={speeds} firmness={firmness} practices={practices} courseInfo={turf.courseInfo} onSaveCourse={saveTurfCourse} onAddMany={onSpeed} onUpdate={onSpeedUpd} onDelete={onSpeedDel} courseFilter={course} />}
-      {tab === 'scouting' && <ScoutingTab key={course || 'all'} scouting={scouting} areas={areas} courseInfo={turf.courseInfo} onAdd={onScout} onUpdate={onScoutUpd} onDelete={onScoutDel} courseFilter={course} />}
-
-      {qrOpen && <DataQRModal courseInfo={turf.courseInfo} saveCourse={saveTurfCourse} onClose={() => setQrOpen(false)} />}
-    </div>
-  )
-}
-
-function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav }) {
-  const [route, setRoute] = useState(nav?.route || 'dashboard')
+function TurfPerformanceModule({ user, nav, course = '', onAppNav }) {
+  const [route, setRoute] = useState(nav?.route || 'report')
   useEffect(() => { if (nav?.route) setRoute(nav.route) }, [nav])
   // Scope the areas passed to each tab to the selected course, so the course bar
   // filters what the agronomy screens show and enter. Honors each area's Course
@@ -8944,34 +8493,8 @@ function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav })
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: CREAM }}>
-      {!hideChrome && (
-        <div style={{ backgroundColor: FOREST }} className="text-white">
-          <div className={`${PAGE} pt-5 pb-4`}>
-            <div className="mb-4">
-              <p className="font-display text-[10px] tracking-[0.25em] uppercase" style={{ color: GOLD }}>{turf.courseInfo?.clubName || 'Golf Club'}</p>
-              <h1 className="font-display text-2xl font-semibold mt-0.5">Turf Performance</h1>
-            </div>
-            <div className="flex gap-1 font-body text-sm overflow-x-auto">
-              {[['dashboard', 'Dashboard'], ['report', 'Weekly Report'], ['gdd', 'Growing Degree Days'], ['timing', 'Timing'], ['soil', 'Soil Tests'], ['clippings', 'Clipping Yields'], ['practices', 'Practices'], ['speed', 'Greens Speed'], ['hoc', 'Height of Cut'], ['scouting', 'Scouting'], ['timeline', 'Timeline'], ['knowledge', 'Reference']].map(([key, label]) => (
-                <button key={key} onClick={() => setRoute(key)} className="px-3.5 py-1.5 rounded-full font-medium transition whitespace-nowrap" style={route === key ? { backgroundColor: 'rgba(255,255,255,0.12)', color: 'white' } : { color: 'rgba(255,255,255,0.5)' }}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
       <div className={`${PAGE} pb-24 pt-6`}>
-        {route === 'dashboard' && (
-          loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
-          : <TurfDashboard daily={daily} sheets={turf.sheets} products={turf.products} areas={scopeAreas(turf.areas)} clippings={clippings} soilTests={soilTests} practices={practices} speeds={speeds} soilSeries={soilSeries} courseInfo={turf.courseInfo || {}} hasLocation={turf.location?.lat != null} onGo={setRoute} />
-        )}
         {route === 'knowledge' && <KnowledgeTab courseInfo={turf.courseInfo} products={turf.products} />}
-        {route === 'brief' && (
-          loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
-          : <TurfBrief daily={daily} clippings={clippings} speeds={speeds} soilTests={soilTests} sheets={turf.sheets} practices={practices} products={turf.products} areas={turf.areas} courseInfo={turf.courseInfo} course={course} location={turf.location} onSaveCourse={saveTurfCourse} />
-        )}
         {route === 'report' && (
           loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
           : <WeeklyReport daily={daily} clippings={clippings} practices={practices} speeds={speeds} areas={turf.areas} courseInfo={turf.courseInfo} onSaveCourse={saveTurfCourse} userEmail={user?.email} userName={user?.fullName} courseFilter={course} />
@@ -8991,24 +8514,6 @@ function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav })
               areas={turf.areas} scopedAreas={scopeAreas(turf.areas)} hasLocation={turf.location?.lat != null}
               courseInfo={turf.courseInfo} course={course}
               onSaveTargets={(pgrTargets) => saveTurfCourse({ pgrTargets })} onSaveCourse={saveTurfCourse} />
-        )}
-        {route === 'wetting' && (
-          loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
-          : <WettingAgent daily={daily} areas={scopeAreas(turf.areas)} courseInfo={turf.courseInfo} location={turf.location} onSaveCourse={saveTurfCourse} courseFilter={course} onAppNav={onAppNav} />
-        )}
-        {route === 'data' && (
-          loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
-          : <FieldDataHub
-              clippings={clippings} speeds={speeds} firmness={firmness} practices={practices} scouting={scouting} daily={daily} turf={turf} saveTurfCourse={saveTurfCourse} course={course}
-              onClip={async (list) => { await db.addClippings(list); await reloadClippings() }}
-              onClipDel={async (id) => { await db.deleteClipping(id); await reloadClippings() }}
-              onSpeed={async (list) => { await db.addGreensSpeeds(list); await reloadSpeeds() }}
-              onSpeedUpd={async (id, patch) => { await db.updateGreensSpeed(id, patch); await reloadSpeeds() }}
-              onSpeedDel={async (id) => { await db.deleteGreensSpeed(id); await reloadSpeeds() }}
-              onScout={async (s) => { await db.addScouting(s); await reloadScouting() }}
-              onScoutUpd={async (id, patch) => { await db.updateScouting(id, patch); await reloadScouting() }}
-              onScoutDel={async (id) => { await db.deleteScouting(id); await reloadScouting() }}
-            />
         )}
         {route === 'clippings' && (
           loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
@@ -9055,16 +8560,6 @@ function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav })
               onAdd={async (s) => { await db.addScouting(s); await reloadScouting() }}
               onUpdate={async (id, patch) => { await db.updateScouting(id, patch); await reloadScouting() }}
               onDelete={async (id) => { await db.deleteScouting(id); await reloadScouting() }} />
-        )}
-        {route === 'timeline' && (
-          loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
-          : <div>
-              <h2 className="font-display text-lg font-semibold text-slate-900 mb-1">Season Timeline</h2>
-              <p className="font-body text-xs text-slate-400 mb-3">Everything you did this season on one dated line — sprays, topdressing, aeration and scouting. Overlay the story behind the trends.</p>
-              <div className="bg-white rounded-2xl border border-black/5 p-4 shadow-sm">
-                <SeasonTimeline sheets={turf.sheets} practices={practices} scouting={scouting} courseFilter={course} />
-              </div>
-            </div>
         )}
       </div>
     </div>
@@ -9642,22 +9137,6 @@ function GddPgrTab({ daily, sheets, products, areas, hasLocation, courseInfo = {
     }
   }
 
-  // Context for the AI "program read": last 3 weeks of greens clip yield, the
-  // growth-reg GDD status per surface, recent regulating sprays, rainfall, and
-  // the forecast (rain can flush growth and wash a fresh PGR off, so it matters).
-  const adviceContext = () => {
-    const cut = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10)
-    const clip3wk = clipDaily.filter((d) => d.date >= cut)
-    const forecast = (daily || []).filter((d) => d.date >= todayIso && d.tMax != null).slice(0, 10).map((d) => ({ date: d.date, hi: d.tMax, lo: d.tMin, precip: d.precip ?? 0 }))
-    const recentRain = (daily || []).filter((d) => d.date >= cut && d.date <= todayIso && d.precip != null && Number(d.precip) > 0).map((d) => ({ date: d.date, precip: Math.round(Number(d.precip) * 100) / 100 }))
-    const rainSince = (start) => start ? Math.round((daily || []).filter((d) => d.date > start && d.date <= todayIso).reduce((s, d) => s + (Number(d.precip) || 0), 0) * 100) / 100 : null
-    const growthReg = areaRows.filter((r) => r.gdd != null).map((r) => ({ area: r.area, gddC: r.gdd, reapplyAt, target, status: r.status, projReapply: r.est?.date || null, daysToReapply: r.est?.days ?? null, lastSpray: r.last?.date || null, lastProducts: r.last?.products || [], rainSinceSprayIn: rainSince(r.last?.date) }))
-    const fracOf = (name) => { const p = (products || []).find((x) => x?.name === name); return p?.frac || p?.fracGroup || null }
-    const recentSprays = (sheets || []).filter((s) => appliedByDate(s) && s.date >= cut).sort((a, b) => String(b.date).localeCompare(a.date)).slice(0, 12).map((s) => ({ date: s.date, area: s.area, products: (s.products || []).map((p) => ({ name: p.product, frac: fracOf(p.product), kind: supMap[p.product] || null })).filter((p) => p.name) }))
-    const grasses = [...new Set([...(courseInfo?.siteGrasses || []), ...Object.values(areas || {}).flatMap((a) => a?.grasses || [])])]
-    return { course: course || null, grasses, target, lead, reapplyAt, note: 'clip values are volume as logged (rising = more growth); precip in inches', clipDailyLast3wk: clip3wk, forecast, recentRain, growthReg, recentSprays }
-  }
-
   return (
     <div className="space-y-4">
       <SectionHeader title="GDD & Growth" subtitle="Season heat and growth-regulator timing — when to re-apply, by surface" />
@@ -9666,11 +9145,6 @@ function GddPgrTab({ daily, sheets, products, areas, hasLocation, courseInfo = {
         <p className="font-display text-3xl font-bold mt-0.5">{Math.round(seasonGdd).toLocaleString()}</p>
         <p className="font-body text-[11px] opacity-70 mt-0.5">Accumulated since Jan 1 · {seasonDays} days of weather{forecastGdd > 0 ? ` · +${forecastGdd} forecast next 7 days` : ''}</p>
       </div>
-
-      {/* Parked for now — the "Program read · AI" card is hidden. The
-          ProgramAdvice component and /api/turf-advice remain; restore by
-          uncommenting this line (and the Weekly Report echo in WeeklyReport.jsx). */}
-      {/* <ProgramAdvice getContext={adviceContext} courseInfo={courseInfo} onSaveCourse={onSaveCourse} /> */}
 
       {/* Running total — season heat accumulating over the year */}
       {gddSeries.length >= 2 && (
@@ -10330,50 +9804,6 @@ function GuidesEditor({ metric, courseInfo, onSaveCourse, unit = '', title = 'Gu
 
 // Season timeline (shape ③): the things you DID — sprays, topdressing, aeration
 // and scouting — as color-coded markers on one dated timeline.
-function SeasonTimeline({ sheets = [], practices = [], scouting = [], courseFilter = '' }) {
-  const [wrapRef, W] = useMeasuredWidth(560)
-  const cTok = (s) => String(s || '').trim().split(/\s+/)[0].toLowerCase()
-  const inC = (a) => !courseFilter || cTok(a) === cTok(courseFilter)
-  const pm = (p, re) => re.test(String(p.practice || ''))
-  const lanes = [
-    { type: 'Sprays', color: '#eb6834', dates: (sheets || []).filter((s) => sheetApplied(s) && s.date && inC(s.area)).map((s) => s.date) },
-    { type: 'Topdress', color: '#1baf7a', dates: (practices || []).filter((p) => p.date && inC(p.area) && pm(p, /topdress|sand/i)).map((p) => p.date) },
-    { type: 'Aeration', color: '#2a78d6', dates: (practices || []).filter((p) => p.date && inC(p.area) && pm(p, /aer|vent|tine|core|verti/i)).map((p) => p.date) },
-    { type: 'Scouting', color: '#4a3aa7', dates: (scouting || []).filter((s) => s.date && inC(s.area)).map((s) => s.date) },
-  ].filter((l) => l.dates.length)
-  if (!lanes.length) return <div ref={wrapRef} className="bg-white rounded-2xl border border-black/5 p-8 text-center text-slate-400 font-body text-sm">No sprays, cultural practices or scouting logged yet — they’ll appear here on a season timeline.</div>
-  const allMs = lanes.flatMap((l) => l.dates.map((d) => chartMs(d))).filter((t) => !isNaN(t))
-  const tMin = Math.min(...allMs), tMax = Math.max(...allMs)
-  const H = 40 + lanes.length * 42, padL = 78, padR = 16, padT = 14, padB = 22, plotW = W - padL - padR
-  const X = (t) => padL + (tMax === tMin ? plotW / 2 : ((t - tMin) / (tMax - tMin)) * plotW)
-  const laneH = (H - padT - padB) / lanes.length
-  const monthTicks = []
-  { const d = new Date(tMin); d.setDate(1); if (d.getTime() < tMin) d.setMonth(d.getMonth() + 1); while (d.getTime() <= tMax) { monthTicks.push(d.getTime()); d.setMonth(d.getMonth() + 1) } }
-  return (
-    <div ref={wrapRef}>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} style={{ display: 'block', overflow: 'visible' }}>
-        {monthTicks.map((t, i) => (
-          <g key={`m${i}`}>
-            <line x1={X(t)} x2={X(t)} y1={padT} y2={H - padB} stroke="#EDF0ED" strokeWidth="1" />
-            <text x={X(t)} y={H - 7} textAnchor="middle" fontSize="8.5" fill="#9AA6A0">{MONTHS_SHORT[new Date(t).getMonth()]}</text>
-          </g>
-        ))}
-        {lanes.map((l, li) => {
-          const cy = padT + li * laneH + laneH / 2
-          return (
-            <g key={l.type}>
-              <text x={padL - 10} y={cy + 4} textAnchor="end" fontSize="11" fontWeight="700" fill="#16291F">{l.type}</text>
-              <line x1={padL} x2={W - padR} y1={cy} y2={cy} stroke="#E4E1D4" strokeWidth="1" />
-              {l.dates.map((d, i) => <circle key={i} cx={X(chartMs(d))} cy={cy} r="4.5" fill={l.color} stroke="#fff" strokeWidth="1.5" />)}
-              <text x={W - padR} y={cy - 8} textAnchor="end" fontSize="9" fontWeight="700" fill={l.color}>{l.dates.length}×</text>
-            </g>
-          )
-        })}
-      </svg>
-    </div>
-  )
-}
-
 const GREEN_EXTRAS = ['Practice Green', 'Putting Green', 'Chipping Green', 'Short Game Green', 'Nursery Green']
 // Course/hole-aware greens list for the pickers. Zero or one course → plain
 // "Green 1..N" from the configured hole count; several courses → course-prefixed
@@ -12280,167 +11710,6 @@ function TimingTab({ soilSeries, hasLocation, products = [] }) {
 // The Turf Performance home — an at-a-glance roll-up of everything the other
 // tabs track (GDD, growth-reg timing, clippings, soil, practices), each tile
 // tappable to jump into the detail tab.
-function TurfDashboard({ daily = [], sheets = [], products = [], areas = {}, clippings = [], soilTests = [], practices = [], speeds = [], soilSeries = [], courseInfo = {}, hasLocation, onGo }) {
-  // Use the GDD tab's saved target/lead (stored in °C-days) rather than a fixed
-  // number. The dashboard accumulates GDD in °F-days (base 32°F), so convert
-  // the °C target with ×1.8 (0°C ≡ 32°F; 200 °C-days = 360 °F-days, the old
-  // default). "Soon" starts once within the saved lead window.
-  const gddTargetC = Number(courseInfo.gddTarget) > 0 ? Number(courseInfo.gddTarget) : 200
-  const gddLeadC = courseInfo.gddLead != null ? Number(courseInfo.gddLead) : 20
-  const PGR_TARGET = Math.round(gddTargetC * 1.8)
-  const PGR_SOON = Math.round(Math.max(0, gddTargetC - gddLeadC) * 1.8)
-  const gddSeries = gddFromDaily(daily)
-  const seasonGdd = gddSeries.length ? gddSeries[gddSeries.length - 1].acc : 0
-  const seasonDays = gddSeries.length
-  const forecastGdd = Math.round((daily || []).filter((d) => d.date > localDateISO() && d.tMax != null && d.tMin != null).slice(0, 7).reduce((s, d) => s + Math.max(0, (d.tMax + d.tMin) / 2 - 50), 0))
-
-  // Pre-emergent nudge — the nearest actionable germination window, so Home
-  // flags it without opening the Timing tab. Only surfaces when it's in season
-  // and the soil is close to (or past) the germination threshold.
-  const preemNow = currentSoilTemp(soilSeries)
-  const preemRate = soilRate(soilSeries)
-  const PREEM_IDS = ['crabgrass', 'goosegrass', 'fallpreem']
-  let preem = null
-  if (preemNow != null) {
-    const month = new Date().getMonth() + 1
-    const rankProj = (p) => (p.crossed ? 0 : p.overdue ? 1 : (p.applyDays ?? 999))
-    const cands = TIMING_WINDOWS
-      .filter((w) => PREEM_IDS.includes(w.id) && w.months.includes(month))
-      .map((w) => ({ w, proj: projectWindow(w, preemNow, preemRate, new Date()) }))
-      .filter((x) => x.proj && !x.proj.stalled)
-      .sort((a, b) => rankProj(a.proj) - rankProj(b.proj))
-    preem = cands[0] || null
-  }
-
-  // Growth-reg timing — GDD since each area's last growth-suppressing spray.
-  const supMap = suppressionMap(products)
-  // Ignore future-dated sprays (planned but not yet out) so tomorrow's spray
-  // doesn't reset the growth-reg clock before it actually happens.
-  const todayIsoPgr = localDateISO()
-  const lastByArea = {}
-  const areaHasPGR = {}
-  ;(sheets || []).filter((s) => sheetApplied(s) && s.date && s.date <= todayIsoPgr).forEach((s) => {
-    const sup = (s.products || []).filter((p) => supMap[p.product])
-    if (!sup.length) return
-    if (sup.some((p) => supMap[p.product] === 'pgr')) areaHasPGR[s.area] = true
-    if (!lastByArea[s.area] || s.date > lastByArea[s.area]) lastByArea[s.area] = s.date
-  })
-  const pgrRows = Object.keys(areaHasPGR).map((area) => {
-    const gdd = gddSince(daily, lastByArea[area], 32)
-    return { area, gdd, status: gdd >= PGR_TARGET ? 'due' : gdd >= PGR_SOON ? 'soon' : 'ok' }
-  }).sort((a, b) => b.gdd - a.gdd)
-  const dueCount = pgrRows.filter((r) => r.status === 'due').length
-  const soonCount = pgrRows.filter((r) => r.status === 'soon').length
-  const topPgr = pgrRows[0]
-
-  // Clippings — latest reading + direction against the one before it (same area).
-  const clipsSorted = [...clippings].sort((a, b) => (a.date || '').localeCompare(b.date || ''))
-  const lastClip = clipsSorted[clipsSorted.length - 1]
-  const prevSameArea = lastClip ? clipsSorted.filter((c) => c.area === lastClip.area && c.date < lastClip.date).pop() : null
-  // Compare in litres so a mL reading vs an L one doesn't flip the direction.
-  const clipDir = lastClip && prevSameArea ? ((clipLitres(lastClip) ?? 0) > (clipLitres(prevSameArea) ?? 0) ? 'up' : (clipLitres(lastClip) ?? 0) < (clipLitres(prevSameArea) ?? 0) ? 'down' : 'flat') : null
-
-  const lastSoil = [...soilTests].sort((a, b) => (a.date || '').localeCompare(b.date || '')).pop()
-  const lastPractice = [...practices].filter((p) => p.date).sort((a, b) => a.date.localeCompare(b.date)).pop()
-  // Greens speed — average across the most recent reading date.
-  const speedDate = speeds.length ? speeds.map((s) => s.date).sort().pop() : null
-  const speedNums = speedDate ? speeds.filter((s) => s.date === speedDate && s.speed != null).map((s) => Number(s.speed)) : []
-  const speedAvg = speedNums.length ? speedNums.reduce((a, b) => a + b, 0) / speedNums.length : null
-  const daysAgo = (d) => { if (!d) return null; const n = Math.round((Date.now() - new Date(d + 'T00:00:00').getTime()) / 86400000); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago` }
-
-  const Tile = ({ onClick, icon, label, value, sub, tint = '#F0F6F2', fg = FERN }) => (
-    <button onClick={onClick} className="bg-white rounded-2xl border border-black/5 p-4 shadow-sm text-left w-full hover:shadow-md transition">
-      <div className="flex items-center gap-2 mb-2">
-        <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: tint, color: fg }}>{icon}</span>
-        <span className="font-body text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</span>
-      </div>
-      <p className="font-display text-xl font-bold text-slate-900 leading-tight">{value}</p>
-      {sub && <p className="font-body text-[12px] text-slate-400 mt-0.5">{sub}</p>}
-    </button>
-  )
-
-  return (
-    <div className="space-y-4">
-      {/* Season GDD hero */}
-      <button onClick={() => onGo('gdd')} className="w-full text-left rounded-2xl p-4 text-white shadow-sm" style={{ backgroundColor: FOREST }}>
-        <p className="font-body text-[11px] font-bold uppercase tracking-wide opacity-70">Season GDD (base 50°F)</p>
-        <p className="font-display text-3xl font-bold mt-0.5">{hasLocation ? Math.round(seasonGdd).toLocaleString() : '—'}</p>
-        <p className="font-body text-[11px] opacity-70 mt-0.5">{hasLocation ? `Accumulated since Jan 1 · ${seasonDays} days of weather${forecastGdd > 0 ? ` · +${forecastGdd} forecast next 7 days` : ''}` : 'Add your course location in Settings to track GDD'}</p>
-      </button>
-
-      {preem && (() => {
-        const { w, proj } = preem
-        let tone, head, line
-        if (proj.crossed) {
-          tone = { bg: '#FDECEA', fg: '#B23A2E', dot: '#B23A2E' }
-          head = `${w.label} · germination underway`
-          line = `Soil already past ~${w.threshold}°F. A pre-emergent now only catches un-germinated seed — treat young plants post-emergent.`
-        } else if (proj.overdue) {
-          tone = { bg: '#FEF3DD', fg: '#92660D', dot: '#B7791F' }
-          head = `${w.label} · apply now`
-          line = `Soil crosses ~${w.threshold}°F in ~${proj.daysToThreshold} days (est. ${fmtDate(proj.thresholdDate)}). You're inside the ${proj.lead}-day watering-in lead.`
-        } else {
-          tone = { bg: '#EAF2FB', fg: '#1E5BB8', dot: '#2563EB' }
-          head = `${w.label} · apply by ${fmtDate(proj.applyByDate)}`
-          line = `Soil crosses ~${w.threshold}°F in ~${proj.daysToThreshold} days (est. ${fmtDate(proj.thresholdDate)}). Apply ~${proj.applyDays} days out to water in first.`
-        }
-        return (
-          <button onClick={() => onGo('timing')} className="w-full text-left rounded-2xl p-4 shadow-sm flex items-start gap-3 hover:shadow-md transition" style={{ backgroundColor: tone.bg }}>
-            <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5" style={{ backgroundColor: '#fff', color: tone.fg }}><Bug size={16} /></span>
-            <div className="min-w-0 flex-1">
-              <p className="font-body text-[10px] font-bold uppercase tracking-wide" style={{ color: tone.fg }}>Pre-emergent window{preemRate != null && !proj.crossed ? ` · soil ${preemRate > 0 ? '+' : ''}${preemRate}°/day` : ''}</p>
-              <p className="font-body text-sm font-semibold text-slate-800 mt-0.5">{head}</p>
-              <p className="font-body text-[12px] text-slate-500 leading-relaxed mt-0.5">{line}</p>
-            </div>
-            <ChevronRight size={18} className="text-slate-300 shrink-0 mt-1" />
-          </button>
-        )
-      })()}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Tile
-          onClick={() => onGo('gdd')}
-          icon={<TrendingUp size={16} />}
-          label="Growth-Reg Timing"
-          tint={dueCount ? '#FEE2E2' : '#F0F6F2'} fg={dueCount ? '#B91C1C' : FERN}
-          value={pgrRows.length === 0 ? 'No PGR logged' : dueCount ? `${dueCount} area${dueCount !== 1 ? 's' : ''} due` : soonCount ? `${soonCount} due soon` : 'All on track'}
-          sub={topPgr ? `${topPgr.area}: ${topPgr.gdd} / ${PGR_TARGET} GDD` : 'Log a growth-reg spray to start the clock'}
-        />
-        <Tile
-          onClick={() => onGo('clippings')}
-          icon={<ClipboardList size={16} />}
-          label="Clipping Yield"
-          value={lastClip ? `${lastClip.volume} ${lastClip.unit || ''}`.trim() : 'No logs yet'}
-          sub={lastClip ? `${lastClip.area} · ${daysAgo(lastClip.date)}${clipDir ? ` · ${clipDir === 'up' ? '▲ up' : clipDir === 'down' ? '▼ down' : '– flat'}` : ''}` : 'Log clipping volumes to track growth'}
-        />
-        <Tile
-          onClick={() => onGo('soil')}
-          icon={<Droplet size={16} />}
-          label="Soil Tests"
-          value={soilTests.length ? `${soilTests.length} on file` : 'No tests yet'}
-          sub={lastSoil ? `Last: ${lastSoil.area || 'test'} · ${daysAgo(lastSoil.date)}` : 'Add a soil test to track nutrients'}
-        />
-        <Tile
-          onClick={() => onGo('practices')}
-          icon={<Scissors size={16} />}
-          label="Cultural Practices"
-          value={lastPractice ? lastPractice.practice : 'None logged'}
-          sub={lastPractice ? `${lastPractice.area || ''}${lastPractice.area ? ' · ' : ''}${daysAgo(lastPractice.date)}` : 'Log aeration, topdressing, rolling…'}
-        />
-      </div>
-
-      <button onClick={() => onGo('speed')} className="w-full bg-white rounded-2xl border border-black/5 p-4 shadow-sm flex items-center gap-3 text-left hover:shadow-md transition">
-        <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: '#F0F6F2', color: FERN }}><Gauge size={16} /></span>
-        <div className="min-w-0 flex-1">
-          <p className="font-body text-sm font-semibold text-slate-800">Greens Speed{speedAvg != null ? ` · ${fmtStimp(speedAvg)} avg` : ''}</p>
-          <p className="font-body text-[12px] text-slate-400">{speedAvg != null ? `${speedNums.length} green${speedNums.length !== 1 ? 's' : ''} · ${daysAgo(speedDate)}` : 'Log Stimpmeter readings to track consistency'}</p>
-        </div>
-        <ChevronRight size={18} className="text-slate-300 shrink-0" />
-      </button>
-    </div>
-  )
-}
-
 function ComingSoonCard({ title, desc }) {
   return (
     <div className="bg-white rounded-2xl border border-black/5 p-10 text-center shadow-sm">
