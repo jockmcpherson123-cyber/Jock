@@ -122,3 +122,114 @@ create policy "fert deletable" on public.fert_sheets
 create unique index if not exists tournament_people_code_uq
   on public.tournament_people (tournament_id, code)
   where code is not null;
+
+-- Outbox rows hold message bodies and recipient addresses — only managers
+-- should read them, not every club member.
+drop policy if exists "outbox select" on public.outbox;
+create policy "outbox select" on public.outbox
+  for select using (club_id = (select public.my_club()) and (select public.is_grounds_manager()));
+
+-- Lead Crew tab: read each member's check-in PER SHIFT HALF (checkins[date].AM
+-- / .PM, the per-half structure), derived from the shift's start time, falling
+-- back to the legacy whole-day cell and then the old flat field. (Replaces the
+-- phase51 version that only read the whole-day ->>'in'.)
+create or replace function public.lead_bundle(p_token_hash text)
+returns jsonb language plpgsql security definer set search_path = public as $function$
+declare
+  per public.tournament_people; v_teams jsonb;
+begin
+  if p_token_hash is null or length(p_token_hash) < 32 then return null; end if;
+  select * into per from public.tournament_people where portal_token_hash = p_token_hash limit 1;
+  if not found then return null; end if;
+
+  select coalesce(jsonb_agg(s.grp order by s.dsort, s.ssort, s.jobname), '[]'::jsonb)
+  into v_teams from (
+    select td.sort as dsort, ts.sort as ssort, j.name as jobname,
+      jsonb_build_object(
+        'dayShiftId', a.day_shift_id, 'date', td.date, 'dayLabel', td.label,
+        'shiftName', ts.name, 'start', to_char(coalesce(ds.start_time, ts.start_time), 'HH24:MI'),
+        'jobName', j.name,
+        'members', jsonb_agg(jsonb_build_object(
+          'id', op.id, 'name', op.name, 'first', split_part(op.name, ' ', 1),
+          'role', coalesce(op.role, op.data->>'role', 'Volunteer'),
+          'phone', coalesce(nullif(op.phone, ''), op.data->>'phone', ''),
+          'photo', coalesce(nullif(op.photo_url, ''), op.data->>'photo', ''),
+          'holes', coalesce(to_jsonb(a.holes), '[]'::jsonb),
+          'equipment', coalesce(eq.name, ''),
+          'inAt', coalesce(
+            op.data->'checkins'->(td.date::text)->(case when extract(hour from coalesce(ds.start_time, ts.start_time)) < 12 then 'AM' else 'PM' end)->>'in',
+            op.data->'checkins'->(td.date::text)->>'in',
+            case when not (op.data ? 'checkins') then op.data->>'checkedInAt' end),
+          'outAt', coalesce(
+            op.data->'checkins'->(td.date::text)->(case when extract(hour from coalesce(ds.start_time, ts.start_time)) < 12 then 'AM' else 'PM' end)->>'out',
+            op.data->'checkins'->(td.date::text)->>'out',
+            case when not (op.data ? 'checkins') then op.data->>'checkedOutAt' end)
+        ) order by a.position, op.name)
+      ) as grp
+    from public.jobs j
+    join public.assignments a on a.job_id = j.id
+    join public.day_shifts ds on ds.id = a.day_shift_id
+    join public.tournament_days td on td.id = ds.day_id
+    join public.tournament_shifts ts on ts.id = ds.shift_id
+    left join public.equipment eq on eq.id = a.equipment_id
+    join public.tournament_people op on op.id = a.person_id
+    where j.team_lead_id = per.id and a.person_id <> per.id
+    group by a.day_shift_id, td.date, td.label, td.sort, ts.name, ts.sort, j.id, j.name,
+             coalesce(ds.start_time, ts.start_time)
+  ) s;
+
+  return jsonb_build_object(
+    'isLead', exists(select 1 from public.jobs where team_lead_id = per.id),
+    'firstName', split_part(per.name, ' ', 1),
+    'teams', v_teams);
+end; $function$;
+revoke all on function public.lead_bundle(text) from public, anon, authenticated;
+grant execute on function public.lead_bundle(text) to service_role;
+
+-- Check-in writes ONLY the check-in cell (data.checkins[date][half]) plus the
+-- flat mirror fields, via jsonb_set — never a whole-data overwrite — so a
+-- concurrent desk edit of the same person isn't clobbered. First scan wins;
+-- a manual check-in from a far-away phone is flagged needsReview for the desk.
+create or replace function public.tp_set_checkin(
+  p_id uuid, p_checked_in boolean, p_date text, p_half text default 'AM',
+  p_method text default 'desk', p_needs_review boolean default false)
+returns public.tournament_people language plpgsql security definer set search_path = public as $$
+declare
+  v public.tournament_people;
+  d jsonb; day jsonb; cell jsonb; v_half text := coalesce(nullif(p_half, ''), 'AM');
+  now_ts text := now()::text;
+begin
+  select * into v from public.tournament_people where id = p_id for update;
+  if not found then raise exception 'That person is not on the roster.'; end if;
+  d := coalesce(v.data, '{}'::jsonb);
+
+  if p_date is not null and p_date <> '' then
+    day := coalesce(d->'checkins'->p_date, '{}'::jsonb);
+    -- Migrate a legacy whole-day cell into its AM slot the first time it's touched.
+    if (day ? 'in') or (day ? 'out') or (day ? 'method') then
+      day := jsonb_build_object('AM', jsonb_build_object('in', day->'in', 'out', day->'out', 'method', day->'method'));
+    end if;
+    cell := coalesce(day->v_half, '{}'::jsonb);
+    if p_checked_in then
+      if not (cell ? 'in') or cell->>'in' is null then cell := jsonb_set(cell, '{in}', to_jsonb(now_ts)); end if;
+      cell := jsonb_set(cell, '{out}', 'null'::jsonb);
+      if not (cell ? 'method') or cell->>'method' is null then cell := jsonb_set(cell, '{method}', to_jsonb(p_method)); end if;
+      if p_needs_review then cell := jsonb_set(cell, '{needsReview}', 'true'::jsonb); end if;
+    else
+      cell := jsonb_set(cell, '{out}', to_jsonb(now_ts));
+    end if;
+    day := jsonb_set(day, array[v_half], cell, true);
+    d := jsonb_set(d, array['checkins', p_date], day, true);
+    d := jsonb_set(d, '{checkedInAt}', coalesce(cell->'in', 'null'::jsonb));
+    d := jsonb_set(d, '{checkedOutAt}', coalesce(cell->'out', 'null'::jsonb));
+    d := jsonb_set(d, '{checkinMethod}', coalesce(cell->'method', d->'checkinMethod', 'null'::jsonb));
+  else
+    if p_checked_in then d := jsonb_set(jsonb_set(d, '{checkedInAt}', to_jsonb(now_ts)), '{checkedOutAt}', 'null'::jsonb);
+    else d := jsonb_set(d, '{checkedOutAt}', to_jsonb(now_ts)); end if;
+  end if;
+
+  update public.tournament_people set data = d, updated_at = now() where id = p_id returning * into v;
+  return v;
+end $$;
+revoke all on function public.tp_set_checkin(uuid, boolean, text, text, text, boolean) from public, anon;
+grant execute on function public.tp_set_checkin(uuid, boolean, text, text, text, boolean) to authenticated, service_role;

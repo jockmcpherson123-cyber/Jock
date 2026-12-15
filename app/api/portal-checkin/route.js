@@ -76,22 +76,18 @@ export async function POST(request) {
       if (dist > radius) return Response.json({ ok: false, far: true, distanceYd: Math.round(dist), radiusYd: radius, hasFence })
       method = 'geo'
     }
+    // A manual check-in that followed a "too far" reading is saved but flagged
+    // for the desk to review (the phone said they weren't on site).
+    const needsReview = !!(body.manual && body.wasFar)
 
-    // Stamp the check-in for this half (first check-in of the half wins). New
-    // data is per-half: checkins[date] = { AM: {...}, PM: {...} }. Migrate a
-    // legacy whole-day cell into its AM slot the first time it's touched.
-    const now = new Date().toISOString()
-    const checkins = { ...(d.checkins || {}) }
-    let day = { ...(checkins[date] || {}) }
-    if (day.in !== undefined || day.out !== undefined || day.method !== undefined) day = { AM: { in: day.in || null, out: day.out || null, method: day.method } }
-    const cell = { ...(day[half] || {}) }
-    cell.in = cell.in || now; cell.out = null; cell.method = method
-    day[half] = cell
-    checkins[date] = day
-    const nextData = { ...d, checkins, checkedInAt: cell.in, checkedOutAt: null, checkinMethod: method }
-    const { error: e2 } = await supabase.from('tournament_people').update({ data: nextData, updated_at: now }).eq('id', person.id)
-    if (e2) return Response.json({ ok: false, error: 'save failed' })
-    return Response.json({ ok: true, checkedIn: true, at: cell.in, method, hasFence, half })
+    // Stamp the check-in server-side, writing only the check-in cell (first
+    // check-in of the half wins) so a concurrent edit isn't clobbered.
+    const { data: saved, error: e2 } = await supabase.rpc('tp_set_checkin', {
+      p_id: person.id, p_checked_in: true, p_date: date, p_half: half, p_method: method, p_needs_review: needsReview,
+    })
+    if (e2 || !saved) return Response.json({ ok: false, error: 'save failed' })
+    const at = saved.data?.checkins?.[date]?.[half]?.in || saved.data?.checkedInAt || null
+    return Response.json({ ok: true, checkedIn: true, at, method, needsReview, hasFence, half })
   } catch {
     return Response.json({ ok: false, error: 'error' })
   }

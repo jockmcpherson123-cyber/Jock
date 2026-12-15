@@ -32,6 +32,13 @@ async function handle(request) {
   if (!supabase) return Response.json({ error: 'Not configured' }, { status: 500 })
   if (!emailConfigured()) return Response.json({ skipped: 'email not configured (set GMAIL_USER + GMAIL_APP_PASSWORD in Vercel)' })
 
+  // Recover rows a crashed worker left mid-send: anything stuck in 'sending' for
+  // over 5 minutes goes back to 'queued' so it isn't lost.
+  try {
+    await supabase.from('outbox').update({ status: 'queued', updated_at: new Date().toISOString() })
+      .eq('status', 'sending').lt('updated_at', new Date(Date.now() - 5 * 60000).toISOString())
+  } catch { /* best effort */ }
+
   // Keep the batch modest: Gmail sends are sequential (~1s each) and the function
   // has a time budget. Leftovers are picked up by the next nudge or the daily cron.
   const { data: rows, error } = await supabase.rpc('claim_outbox', { p_limit: 20 })
@@ -67,7 +74,8 @@ async function handle(request) {
     try {
       const r = await sendEmail({ to, subject: row.subject || 'Update', html, fromName: t.name || 'Congressional Grounds' })
       if (r.ok) {
-        await supabase.from('outbox').update({ status: 'sent', provider_id: r.id || null, error: null, updated_at: new Date().toISOString() }).eq('id', row.id)
+        // Blank the body once sent — no need to keep the message content around.
+        await supabase.from('outbox').update({ status: 'sent', body: null, provider_id: r.id || null, error: null, updated_at: new Date().toISOString() }).eq('id', row.id)
         sent++
       } else {
         await retry(supabase, row, String(r.error || 'send failed').slice(0, 300))

@@ -162,7 +162,9 @@ function CheckInCard({ token }) {
     return () => { document.removeEventListener('visibilitychange', onVis); clearInterval(id) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const manual = () => { setSt('working'); post({ manual: true }).then(apply).catch(() => setSt('prompt')) }
+  // wasFar: this manual check-in followed a "too far" reading, so the desk
+  // should review it (the phone said they weren't on site).
+  const manual = (wasFar = false) => { setSt('working'); post({ manual: true, wasFar }).then(apply).catch(() => setSt('prompt')) }
   const fmt = (iso) => { try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) } catch { return '' } }
   const shiftWord = half === 'PM' ? 'afternoon' : half === 'AM' ? 'morning' : ''
 
@@ -180,7 +182,7 @@ function CheckInCard({ token }) {
       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>You're about {dist} yds away — it'll check you in once you reach the course.</div>
       <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
         <button onClick={tryGeo} style={{ flex: 1, padding: '9px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontWeight: 700, fontSize: 13 }}>Try again</button>
-        <button onClick={manual} style={{ flex: 1, padding: '9px', borderRadius: 8, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700, fontSize: 13 }}>Check in manually</button>
+        <button onClick={() => manual(true)} style={{ flex: 1, padding: '9px', borderRadius: 8, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700, fontSize: 13 }}>Check in manually</button>
       </div>
     </div>
   )
@@ -189,7 +191,7 @@ function CheckInCard({ token }) {
     <div style={{ ...base }}>
       <div style={{ fontSize: 15, fontWeight: 700 }}>{shiftWord === 'afternoon' ? 'Afternoon check-in' : 'Check in'}</div>
       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>Tap when you're on site so we know you've arrived{shiftWord === 'afternoon' ? ' for the afternoon' : ''}.</div>
-      <button onClick={manual} style={{ width: '100%', marginTop: 10, padding: '10px', borderRadius: 8, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700, fontSize: 14 }}>I'm here — check me in</button>
+      <button onClick={() => manual()} style={{ width: '100%', marginTop: 10, padding: '10px', borderRadius: 8, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700, fontSize: 14 }}>I'm here — check me in</button>
     </div>
   )
 }
