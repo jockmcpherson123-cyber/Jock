@@ -59,20 +59,27 @@ export async function proxy(request) {
   // Data section and still sits behind the login.
   const isFieldData =
     (pathname === '/data' && request.nextUrl.searchParams.has('k')) ||
-    pathname === '/api/crew'
+    pathname === '/api/crew' ||
+    // These crew/kiosk pages and endpoints check the club key themselves, so
+    // they must not be bounced to /login.
+    pathname === '/tv' || pathname === '/routes' || pathname === '/part' ||
+    pathname === '/rig' || pathname === '/inventory' ||
+    pathname === '/api/part' || pathname === '/api/readings'
   // The tournament crew portal is reached by link, not login: each crew member
   // opens /me/<token>, and that page plus the routes it calls are protected by
   // the token / club key, not a session. The public sign-up and handbook (both
   // served through /api/tournament-public with the service key) and the email
   // outbox worker (fired by the Vercel cron, which has no session) sit here too.
   const isCrewPortal =
-    pathname.startsWith('/me') ||
+    pathname === '/me' || pathname.startsWith('/me/') || // exact, so it can't match e.g. /members
     pathname === '/handbook' ||
     pathname === '/volunteer-signup' ||
     pathname.startsWith('/api/portal-') ||
     pathname === '/api/tournament-public' ||
     pathname === '/api/tournament-weather' ||
-    pathname === '/api/outbox-worker'
+    pathname === '/api/outbox-worker' ||
+    // The daily license-expiry cron has no session; it checks CRON_SECRET itself.
+    pathname === '/api/license-check'
   // PWA / static helper files the browser requests without a session.
   const isPwaFile =
     pathname === '/sw.js' || pathname === '/offline.html' || pathname === '/manifest.webmanifest'

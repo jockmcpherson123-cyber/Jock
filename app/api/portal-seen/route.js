@@ -24,7 +24,7 @@ export async function POST(request) {
   try {
     const hash = await sha256hex(token)
     const { data, error } = await supabase.rpc('mark_seen', { p_token_hash: hash, p_update_id: updateId })
-    if (error) return Response.json({ error: error.message }, { status: 500 })
+    if (error) return Response.json({ error: 'Could not update.' }, { status: 500 })
     return Response.json({ ok: !!data })
   } catch (e) {
     return Response.json({ error: 'Failed' }, { status: 500 })

@@ -24,10 +24,20 @@ function keyOk(courseInfo, k) {
   return !!k && !!courseInfo?.partsKey && courseInfo.partsKey === k
 }
 
-// Never expose the key or any config that isn't needed by the crew views.
+// Public crew views get an ALLOW-LIST of only the display/config keys they need
+// — default-deny, so sensitive settings (partsKey, sensorKey, director PINs,
+// spray budget, time off, report emails, AI program notes, rainfall logs, …)
+// are never shipped to an unauthenticated viewer, even if new keys are added.
+const CREW_SAFE_KEYS = [
+  'clubName', 'deptName', 'courses', 'holes',
+  'crew', 'crewMembers', 'boardMessage',
+  'mowingSets', 'mowingOrder', 'mowDirs', 'mowingRoutes', 'mowingDirections',
+  'jobPpe', 'jobCards', 'jobTypes',
+]
 function safeCourseInfo(ci) {
-  const { partsKey, directorPins, ...rest } = ci || {}
-  return rest
+  const out = {}
+  for (const k of CREW_SAFE_KEYS) if (ci && ci[k] !== undefined) out[k] = ci[k]
+  return out
 }
 
 function rowToTask(r) {

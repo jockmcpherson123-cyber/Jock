@@ -16,6 +16,8 @@ import { useEffect, useState, useMemo, useRef, useLayoutEffect, useCallback } fr
 import * as db from '@/lib/db'
 import { fetchCurrent } from '@/lib/weather'
 import { directionForJob, stepLabel } from '@/lib/mowdir'
+import { courseHalf, courseToday } from '@/lib/tournament'
+import { parseDay } from '@/lib/dates'
 import MowFlat from '@/components/MowFlat'
 
 const C = { accent: '#1E3A5F', onAccent: '#ffffff', bg: '#ffffff', side: '#F7F9FB', text: '#1A1F36', muted: '#687385', faint: '#8A94A6', border: '#E3E8EE' }
@@ -41,8 +43,26 @@ export default function ShiftBoardTV() {
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
-    setP({ t: sp.get('t'), course: sp.get('course') || 'Front 9', day: Number(sp.get('day')) || 1, half: sp.get('half') || 'AM' })
+    const dayParam = sp.get('day')
+    const halfParam = sp.get('half')
+    // Remember whether the URL pinned a day/half; if not, the board follows the
+    // live day and half on its own.
+    setP({ t: sp.get('t'), course: sp.get('course') || 'Front 9', day: Number(dayParam) || 1, half: halfParam || 'AM', dayPinned: dayParam != null, halfPinned: halfParam != null })
   }, [])
+
+  // Follow the current day and half unless the URL pinned them. Tied to the
+  // clock so it rolls over at noon (AM→PM) and at midnight (next event day).
+  useEffect(() => {
+    if (!p || (p.dayPinned && p.halfPinned)) return
+    const s = tourn?.startDate || tourn?.start_date
+    const half = p.halfPinned ? p.half : courseHalf()
+    let day = p.day
+    if (!p.dayPinned && s) {
+      const diff = Math.floor((parseDay(courseToday()) - parseDay(s)) / 86400000)
+      day = Math.max(1, diff + 1)
+    }
+    if (day !== p.day || half !== p.half) setP((prev) => (prev ? { ...prev, day, half } : prev))
+  }, [tourn, clock, p])
 
   const load = useCallback(async () => { if (!p?.t) return; try { setRows(await db.fetchShiftAssignments(p.t)) } catch (e) { console.error(e) } }, [p?.t])
   useEffect(() => {

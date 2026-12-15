@@ -115,3 +115,10 @@ create policy "fert updatable" on public.fert_sheets
 drop policy if exists "fert deletable" on public.fert_sheets;
 create policy "fert deletable" on public.fert_sheets
   for delete to authenticated using (public.is_spray_manager());
+
+-- ── §14. Tournament — unique badge codes ───────────────────────────────────
+-- A badge code must be unique within a tournament (two people can't share a
+-- scan code). Partial index so multiple rows with no code yet are still fine.
+create unique index if not exists tournament_people_code_uq
+  on public.tournament_people (tournament_id, code)
+  where code is not null;
