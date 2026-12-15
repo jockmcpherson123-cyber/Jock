@@ -10,7 +10,7 @@ import { readTranslations, txGet } from '@/lib/translate'
 import { toEs } from '@/lib/es'
 import { fetchCurrent } from '@/lib/weather'
 import { localDateISO } from '@/lib/dates'
-import { directionForJob, stepLabel, surfaceKind } from '@/lib/mowdir'
+import { directionForJob, stepLabel } from '@/lib/mowdir'
 import MowFlat from '@/components/MowFlat'
 import HoleMap from '@/components/HoleMap'
 

@@ -137,21 +137,6 @@ function fmtDateHeading(d) {
   })
 }
 
-// Group a list of applications by planned date, preserving date order.
-function groupByDate(list) {
-  const groups = []
-  const index = {}
-  list.forEach((a) => {
-    const key = a.plannedDate || 'none'
-    if (index[key] == null) {
-      index[key] = groups.length
-      groups.push({ date: a.plannedDate || null, items: [] })
-    }
-    groups[index[key]].items.push(a)
-  })
-  return groups
-}
-
 // Sort key that pushes undated applications to the very end.
 const dateKey = (a) => a.plannedDate || '9999-99-99'
 
@@ -212,15 +197,6 @@ let _rowSeq = 0
 const rowKey = () => `r${Date.now()}_${_rowSeq++}`
 
 const round1 = (n) => Math.round(n * 10) / 10
-
-// Short label for a product on the tank banner — keep short names whole, else
-// use the first word (e.g. "Secure Action" → "Secure", "Primo MAXX" → "Primo").
-function shortName(name) {
-  const n = String(name || '').trim()
-  if (n.length <= 11) return n
-  const first = n.split(/\s+/)[0]
-  return first.length >= 4 ? first : n.slice(0, 11)
-}
 
 // Does an application carry its OWN tank count, so a "Both courses" area should
 // use it instead of the combined Blue+Gold default? True when the user flagged

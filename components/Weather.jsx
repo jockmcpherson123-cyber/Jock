@@ -830,19 +830,6 @@ function Stat({ icon, label, value, accent }) {
   )
 }
 
-function RiskCard({ title, model, style, detail, note }) {
-  return (
-    <div className="bg-white rounded-2xl border border-black/5 p-4 shadow-sm">
-      <div className="flex items-center justify-between mb-1.5">
-        <p className="font-body text-sm font-semibold text-slate-800">{title}</p>
-        <span className="font-body text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide" style={{ backgroundColor: style.bg, color: style.fg }}>{style.label}</span>
-      </div>
-      <p className="font-body text-[11px] text-slate-400 mb-1">{model} · {detail}</p>
-      <p className="font-body text-xs text-slate-600 leading-snug">{note}</p>
-    </div>
-  )
-}
-
 // Application-timing windows: each shows its status against the current soil temp.
 const TIMING_STATUS = {
   now: { bg: '#E8F3EC', fg: '#2C5238', dot: '#3A6B4A', label: 'Apply now' },

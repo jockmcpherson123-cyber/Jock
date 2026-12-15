@@ -1071,12 +1071,3 @@ function CourseTotals({ areas, netById }) {
 }
 
 
-function Placeholder({ title, note, phase }) {
-  return (
-    <div className="rounded-2xl border border-dashed p-10 text-center" style={{ borderColor: HAIR }}>
-      <p className="font-display text-[15px] font-semibold" style={{ color: FOREST }}>{title}</p>
-      <p className="font-body text-[12px] mt-1" style={{ color: INK_2 }}>{note}</p>
-      <p className="font-body text-[11px] mt-2 inline-block px-2.5 py-1 rounded-full" style={{ backgroundColor: '#E8E7E2', color: INK_3 }}>Phase {phase}</p>
-    </div>
-  )
-}

@@ -32,7 +32,6 @@ import {
   Package,
   Truck,
   MapPin,
-  Sparkles,
   Wind,
   Thermometer,
   Search,
@@ -40,7 +39,6 @@ import {
   Info,
   Menu,
   BarChart3,
-  UserPlus,
   CloudRain,
   Image as ImageIcon,
   Target,
@@ -57,28 +55,24 @@ import {
   Printer,
   Bug,
   Pencil,
-  GripVertical,
-  Sliders,
   Users,
   LayoutGrid,
   Upload,
 } from 'lucide-react'
 import {
-  uid, convertUnits, unitsAreCompatible, calcAmount, amtPerTankTotal, tankBreakdown, sheetBreakdown, effectiveTanks, lineAmounts, sheetLineAmts, fmtDate, aggregateNPK, npkDiagnostics, rotationByArea, rotationWarnings,
-  productUsage, sprayHistory, daysSinceByArea, downloadCSV, productCosts, costCPMA, programForecastByMonth, productStockValue, areaRate, sprayRateGalAc, productRateForN, eiqLoad, measureOut, areaInCourse, isPesticideType,
-  MICRONUTRIENTS, NUTRIENTS as NUT_COLS, nutrientReport, productHasAnalysis, productNutrientReady, nutrientGapReason,
+  uid, convertUnits, amtPerTankTotal, tankBreakdown, effectiveTanks, sheetLineAmts, fmtDate, rotationWarnings,
+  productUsage, productStockValue, areaRate, sprayRateGalAc, productRateForN, measureOut, areaInCourse, isPesticideType,
+  productNutrientReady, nutrientGapReason,
 } from '@/lib/calc'
-import { PRODUCT_TYPES, UNITS, DEFAULT_TARGETS, FORMULATIONS, FORMULATION_LABEL, guessFormulation, effectiveFormulation, sortByMixOrder } from '@/lib/defaults'
+import { DEFAULT_TARGETS, FORMULATIONS, FORMULATION_LABEL, effectiveFormulation, sortByMixOrder } from '@/lib/defaults'
 import { typeColorOf } from '@/lib/typeColors'
 import { esc, sheetRecordHTML, tankLabelHTML, recordGaps, seasonReportHTML, mdaRecordBookHTML, backupBinderHTML, sheetTrainingHTML, printRecordSinglePage, pdfRecordHTML } from '@/components/sheetPrint'
-import { Card, FieldLabel, Select, InfoChip, SectionHeader } from '@/components/ui'
+import { Card, FieldLabel, Select, SectionHeader } from '@/components/ui'
 import { BASIS_OPTIONS, ozToStockUnit, sheetDeductions, resolveArea, withSheetSetup, soilSection, normalizeUrl } from '@/lib/sheetHelpers'
 import { DocumentsLibrary, ChemicalHub, Inventory } from '@/components/chemInventory'
 import { Reports } from '@/components/reports'
 import * as db from '@/lib/db'
-import { duplicateCandidates } from '@/lib/products'
 import { fetchCurrent, fetchSeasonDaily, gddFromDaily, gddSince, fetchWeather, dailyFromHourly, sprayWindow, fetchBreakdownTemps, dailyFromForecastBlock, mergeDaily, fetchNbmForecast, overlayForecastTemps, projectGddReachDate, buildRainYear, weatherCodeInfo, seasonGddToDate, finalizeRainDaily, fetchTodayRain } from '@/lib/weather'
-import { fungicideLogByArea } from '@/lib/disease'
 import { recommend, suggestedAnnualN, baseSaturation, MLSN } from '@/lib/soil'
 import { applicationTimings, openWindows, soilTrend, currentSoilTemp, soilRate, projectWindow, TIMING_WINDOWS } from '@/lib/soiltiming'
 import { PROFILES, NUTRIENTS, photoSearchUrl } from '@/lib/knowledge'
@@ -127,7 +121,7 @@ const productJug = (prod) => (prod && prod.jugSize > 0 ? { size: Number(prod.jug
 
 // ── PALETTE ───────────────────────────────────────────────────────────────
 import { FOREST, FERN, GOLD, PAPER, PAPER_2, HAIR, INK, INK_2, INK_3, AMBER, RED, BLUE, PAGE } from '@/lib/theme'
-import { formatNumber, formatMoney, formatDate } from '@/lib/format'
+import { formatNumber, formatMoney } from '@/lib/format'
 const CREAM = '#F7F5EF'
 // Clubhouse × Instrument restyle: "soft stone" surfaces + warm-neutral inks
 // (warmth dialled out). Mirrors the CSS tokens in globals.css so inline styles
@@ -361,7 +355,6 @@ const NAV_PATHS = {
   'mech-home': '/mechanical', hoc: '/mechanical/height-of-cut',
   tournament: '/tournament', budget: '/finance', settings: '/settings',
 }
-const idByPath = (p) => Object.keys(NAV_PATHS).find((k) => NAV_PATHS[k] === p)
 
 // Flatten the sections (landing + its pages, plus the pinned-bottom items) into
 // one lookup list used for the initial screen and global-search jumps.
@@ -731,21 +724,6 @@ function LandingCardGrid({ pages, onPickId }) {
         </button>
       ))}
     </div>
-  )
-}
-
-// A tiny inline sparkline for the Data cards.
-function LandMiniSpark({ values = [], color = FERN, width = 128, height = 34 }) {
-  const nums = values.map(Number).filter((n) => !isNaN(n))
-  if (nums.length < 2) return <div style={{ height }} />
-  const min = Math.min(...nums), max = Math.max(...nums), span = max - min || 1
-  const step = width / (nums.length - 1)
-  const pts = nums.map((v, i) => `${(i * step).toFixed(1)},${(height - 3 - ((v - min) / span) * (height - 6)).toFixed(1)}`).join(' ')
-  return (
-    <svg width={width} height={height} className="overflow-visible">
-      <polyline points={pts} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={(width).toFixed(1)} cy={(height - 3 - ((nums[nums.length - 1] - min) / span) * (height - 6)).toFixed(1)} r="2.5" fill={color} />
-    </svg>
   )
 }
 
@@ -3168,75 +3146,6 @@ function agoLabel(since) {
   if (since === 1) return 'yesterday'
   return `${since} days ago`
 }
-function FungicideLogCard({ areas }) {
-  return (
-    <section>
-      <SectionHeader title="Recent Fungicide Sprays" subtitle="What you've put down lately, by area — and the diseases each spray typically covers" />
-      <div className="paper-card p-4 space-y-4">
-        {areas.map((a) => (
-          <div key={a.area}>
-            <p className="font-body text-sm font-bold mb-1.5" style={{ color: FOREST }}>{a.area}</p>
-            <div className="space-y-2">
-              {a.sprays.map((s) => (
-                <div key={s.date} className="rounded-lg px-3 py-2" style={{ backgroundColor: PAPER_2 }}>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-body text-[13px] font-semibold leading-tight" style={{ color: FOREST }}>{s.products.join(', ')}</p>
-                    <span className="font-body text-[11px] tnum shrink-0" style={{ color: INK_3 }}>{fmtDate(s.date)} · {agoLabel(s.since)}</span>
-                  </div>
-                  {s.diseases.length > 0 && (
-                    <p className="font-body text-[11px] leading-snug mt-1" style={{ color: FERN }}>
-                      <span className="font-bold uppercase tracking-wide text-[9px]" style={{ color: INK_3 }}>Covers </span>
-                      {s.diseases.join(' · ')}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="font-body text-[10px] mt-1.5" style={{ color: INK_3 }}>
-        Diseases shown are the typical targets for each product (from the Chemical Library) — a memory aid, not a lab test.
-      </p>
-    </section>
-  )
-}
-
-// PGR reapply timing — compact version of the Turf module's growth-reg tracker,
-// surfaced on the dashboard so timing lives next to the day's other priorities.
-function PgrTimingCard({ rows, target }) {
-  const st = { due: { bg: '#FEE2E2', fg: '#B91C1C', bar: '#DC2626', label: 'Reapply now' }, soon: { bg: '#FEF3DD', fg: '#92660D', bar: '#D97706', label: 'Soon' }, ok: { bg: '#E8F3EC', fg: FERN, bar: FERN, label: 'On track' } }
-  return (
-    <section>
-      <SectionHeader title="Growth-Reg Timing" subtitle={`GDD since the last growth-suppressing spray — PGR or DMI fungicide (base 0°C) · target ~${target}`} />
-      <div className="paper-card p-4 space-y-3">
-        {rows.map((r) => {
-          const s = st[r.status] || st.ok
-          return (
-            <div key={r.area}>
-              <div className="flex items-center justify-between mb-1 gap-2">
-                <span className="font-body text-sm font-semibold truncate" style={{ color: FOREST }}>{r.area}</span>
-                <span className="font-body text-[10px] font-bold px-2 py-0.5 rounded shrink-0 tnum" style={{ backgroundColor: s.bg, color: s.fg }}>
-                  {r.gdd} / {target} · {s.label}
-                </span>
-              </div>
-              <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: PAPER_2 }}>
-                <div className="h-full rounded-full transition-all" style={{ width: `${Math.max(4, r.pct)}%`, backgroundColor: s.bar }} />
-              </div>
-              <p className="font-body text-[10px] mt-0.5 truncate" style={{ color: INK_3 }}>Last: {r.last.products.join(', ')}{r.last.dmiOnly && <span className="font-bold" style={{ color: '#6D4AC2' }}> · DMI (also regulates)</span>} · {fmtDate(r.last.date)}</p>
-              {r.est && (
-                <p className="font-body text-[10px] font-semibold mt-0.5 truncate" style={{ color: r.status === 'due' ? '#B91C1C' : FERN }}>
-                  {r.status === 'due' ? 'Reapply now — target reached' : `Est. reapply ~${fmtDate(r.est.date)} (${r.est.days}d, forecast)`}
-                </p>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </section>
-  )
-}
-
 
 function EmptyState({ onNew, manage }) {
   return (
@@ -4858,20 +4767,6 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
   )
 }
 
-function FlowStep({ done, active, label, sub, icon }) {
-  return (
-    <div className="flex items-start gap-3">
-      <div className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5" style={{ backgroundColor: done ? '#E8F3EC' : active ? '#FEF3DD' : '#F1F5F9', color: done ? FERN : active ? '#92660D' : '#94A3B8' }}>
-        {icon}
-      </div>
-      <div>
-        <p className="font-body text-sm font-semibold" style={{ color: done ? '#1E293B' : '#64748B' }}>{label}</p>
-        <p className="font-body text-xs text-slate-400">{sub}</p>
-      </div>
-    </div>
-  )
-}
-
 function Row({ label, value }) {
   return (
     <div>
@@ -6329,7 +6224,6 @@ const DEFAULT_JOBS = [
   'Verticut', 'Spray Support', 'Detail / Trim',
 ]
 const TASK_STATUS = { todo: { label: 'To do', bg: '#FFFFFF', fg: '#64748B', bd: '#E2E8F0' }, doing: { label: 'Doing', bg: '#FBF1D3', fg: '#92660D', bd: '#F0DFA6' }, done: { label: 'Done ✓', bg: FERN, fg: '#FFFFFF', bd: FERN } }
-const nextStatus = (s) => (s === 'todo' ? 'doing' : s === 'doing' ? 'done' : 'todo')
 const shiftDate = (d, days) => { const dt = new Date(`${d}T00:00:00`); dt.setDate(dt.getDate() + days); return dt.toISOString().slice(0, 10) }
 const prettyDay = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
 
@@ -9324,12 +9218,6 @@ const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 const SERIES_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#4a3aa7', '#e34948', '#e87ba4', '#008300']
 const chartMs = (d) => { if (typeof d === 'number') return d; const p = String(d || '').split('-').map(Number); return p.length === 3 ? new Date(p[0], (p[1] || 1) - 1, p[2] || 1).getTime() : NaN }
 const chartMmDd = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}` }
-// Trailing average over the last `win` points — for dense metrics (clippings, speed).
-function trailingAvg(pts, win) {
-  const clean = (pts || []).filter((p) => p.value != null && p.value !== '' && !isNaN(Number(p.value)))
-  return clean.map((p, i) => { const s = Math.max(0, i - win + 1); const sl = clean.slice(s, i + 1); return { date: p.date, value: sl.reduce((a, b) => a + Number(b.value), 0) / sl.length } })
-}
-
 function TrendChart({ points = null, series = null, color = FERN, height = 170, unit = '', showAvg = true, refLine = null, band = null, guides = null, baseline = null, legend = true, onPick = null, shadeGuides = true, trailing = false }) {
   const [wrapRef, W] = useMeasuredWidth(560)
   // `trailing` turns a single-series chart into the Style-2 overlay: average to

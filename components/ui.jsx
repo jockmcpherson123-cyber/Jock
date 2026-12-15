@@ -25,15 +25,6 @@ export function Select({ value, onChange, options, placeholder }) {
   return <SearchSelect value={value} options={options} onPick={onChange} placeholder={placeholder || 'Search…'} />
 }
 
-export function InfoChip({ label, value }) {
-  return (
-    <div>
-      <p className="font-body text-[9px] uppercase text-slate-400">{label}</p>
-      <p className="font-body text-xs font-bold text-slate-700">{value}</p>
-    </div>
-  )
-}
-
 export function SectionHeader({ title, subtitle, noMargin }) {
   return (
     <div className={noMargin ? '' : 'mb-3'}>

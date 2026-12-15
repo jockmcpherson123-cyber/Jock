@@ -19,7 +19,7 @@ import { suggestDepth, planByDepth } from '@/lib/coursemap/depth'
 import { lonLatToPixel, lonLatTo3857, m3857ToLonLat } from '@/lib/coursemap/geo'
 import { resolveTarget, withException, coverageIssues, timelineMonths, targetFields, targetRangeFields, targetRangeLabel, moistureStatus, targetAvg } from '@/lib/coursemap/targets'
 import { fetchWeather, dailyFromHourly } from '@/lib/weather'
-import { formatNumber, formatDate } from '@/lib/format'
+import { formatDate } from '@/lib/format'
 import { tzInstant } from '@/lib/dates'
 
 const ringCentroid = (ring) => { let x = 0, y = 0; for (const [lon, lat] of ring) { x += lon; y += lat } return [x / ring.length, y / ring.length] }

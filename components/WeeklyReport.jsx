@@ -54,31 +54,6 @@ function TrendLine({ points, color = FERN, fmt = (v) => round(v, 1) }) {
     </svg>
   )
 }
-function TrendBars({ points, color = '#2563EB', fmt = (v) => round(v, 1) }) {
-  if (!points || points.length < 2) return null
-  const vs = points.map((p) => p.v)
-  const hi = Math.max(...vs) * 1.22 || 1
-  const iw = VBW - PADX * 2, ih = VBH - PADT - PADB
-  const bw = Math.min(26, (iw / points.length) * 0.7)
-  const xAt = (i) => PADX + (i + 0.5) / points.length * iw
-  return (
-    <svg viewBox={`0 0 ${VBW} ${VBH}`} width="100%" style={{ height: 'auto', display: 'block', maxWidth: 560 }} preserveAspectRatio="none">
-      {points.map((p, i) => {
-        const h = (p.v / hi) * ih
-        const top = PADT + ih - h
-        return (
-          <g key={i}>
-            <rect x={xAt(i) - bw / 2} y={top} width={bw} height={Math.max(1, h)} rx="1.5" fill={color} opacity="0.85" />
-            <text x={xAt(i)} y={Math.max(7, top - 2.5)} fontSize="7.5" fontWeight="700" fill="#556" textAnchor="middle">{fmt(p.v)}</text>
-          </g>
-        )
-      })}
-      <text x={xAt(0)} y={VBH - 4} fontSize="8" fill="#9aa69d" textAnchor="middle">{points[0].label}</text>
-      <text x={xAt(points.length - 1)} y={VBH - 4} fontSize="8" fill="#9aa69d" textAnchor="middle">{points[points.length - 1].label}</text>
-    </svg>
-  )
-}
-
 // Monday of this week, and the Monday–Sunday of NEXT week.
 function weekWindows(today = new Date()) {
   const d = new Date(today); d.setHours(0, 0, 0, 0)
@@ -532,31 +507,6 @@ export default function WeeklyReport({ daily = [], clippings = [], practices = [
             <p onClick={() => startEdit('notes', notes)} className="font-body text-[12px] text-slate-700 whitespace-pre-wrap leading-snug cursor-text">{notes.trim() || <span className="text-slate-300 no-print">Tap to add notes…</span>}</p>
           )}
         </div>
-
-        {/* AI program read — echoed here when enabled in GDD & Growth.
-            Parked for now (the AI reads are hidden); remove the `false &&` to restore. */}
-        {false && courseInfo?.adviceInReport && courseInfo?.programAdvice?.advice && (() => {
-          const a = courseInfo.programAdvice.advice
-          const genAt = courseInfo.programAdvice.generatedAt
-          const asOf = genAt ? new Date(genAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''
-          const ageDays = genAt ? Math.floor((Date.now() - new Date(genAt).getTime()) / 86400000) : null
-          const stale = ageDays != null && ageDays >= 7
-          return (
-            <div className="mt-2.5 rounded-lg px-3 py-2.5 avoid-break" style={{ backgroundColor: '#F8FAF8', border: '1px solid #D8E4DA' }}>
-              <p className="font-body text-[9px] font-bold uppercase tracking-wide mb-0.5 flex items-center justify-between gap-2" style={{ color: FERN }}>
-                <span>Program read · AI{asOf ? ` · as of ${asOf}` : ''}</span>
-                {stale && <span className="no-print" style={{ color: '#9B2C1E', textTransform: 'none', letterSpacing: 0 }}>Refresh — {ageDays} days old</span>}
-              </p>
-              <p className="font-display text-[14px] font-semibold" style={{ color: FOREST }}>{a.headline}</p>
-              {a.read && <p className="font-body text-[12px] text-slate-700 leading-snug mt-1">{a.read}</p>}
-              {Array.isArray(a.actions) && a.actions.length > 0 && (
-                <ul className="mt-1.5 space-y-0.5">
-                  {a.actions.map((x, i) => <li key={i} className="font-body text-[11.5px] text-slate-700"><b>{x.when}:</b> {x.do}</li>)}
-                </ul>
-              )}
-            </div>
-          )
-        })()}
 
         {/* Sprays next week (pulled from program + hand-typed) */}
         <div className="flex items-center justify-between">
