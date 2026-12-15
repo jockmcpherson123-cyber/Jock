@@ -68,3 +68,18 @@ proxy.js        Runs on every request: refreshes session, enforces login
 supabase/
   schema.sql    Database blueprint — run once in Supabase
 ```
+
+## Notes for maintainers
+
+- **`program_applications` table** (~1,500 rows) is no longer read by the app
+  code. It's kept as-is for historical record — don't drop it.
+- **Deployments** currently go to production straight from the
+  `claude/golf-grounds-management-app-7mc00h` branch. You may prefer production
+  on `main`, with this branch building previews — that's a Vercel project
+  setting (Git → Production Branch), not a code change.
+- **Private assets:** the FY budget seed (`supabase/phase33_seed.sql`) and the
+  irrigation files under `assets/course/` are private. Once the repo is
+  private, don't re-add new copies of these.
+- **Live migrations:** `supabase/` tracks phase44 onward. `phase50.sql` and
+  `create_tournament_shift_assignments.sql` were pulled back from the live
+  database so the repo matches what's running.
