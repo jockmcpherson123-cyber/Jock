@@ -25,7 +25,10 @@ const ringCentroid = (ring) => { let x = 0, y = 0; for (const [lon, lat] of ring
 
 const DEFAULT_TARGET = { lo: 20, hi: 30, aim: 25 } // fallback until a season is defined
 const GREEN_OK = '#1E7A46'
-const canApprove = (role) => role === 'superintendent' || role === 'director'
+// Sign-off on the day's moisture readings — NOT the legal spray approval (that
+// is director-only, enforced server-side via approve_spray_sheet). Named apart
+// so the two are never confused.
+const canApproveReadings = (role) => role === 'superintendent' || role === 'director'
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const shiftDate = (iso, days) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const statusOf = (avg, t) => {
@@ -337,8 +340,8 @@ export default function GreensToday({ ctx, courseId, manage, user, activeImagery
         <div className="flex items-center justify-between mb-2">
           <p className="font-body text-[11px] font-bold uppercase tracking-wide" style={{ color: INK_3 }}>Tonight's plan · all greens</p>
           {plan.day?.approved_at ? (
-            <span className="font-body text-[12px] font-bold" style={{ color: GREEN_OK }}>Approved ✓ {canApprove(user?.role) && <button onClick={toggleApprove} className="ml-2 underline" style={{ color: INK_3 }}>undo</button>}</span>
-          ) : canApprove(user?.role) ? (
+            <span className="font-body text-[12px] font-bold" style={{ color: GREEN_OK }}>Approved ✓ {canApproveReadings(user?.role) && <button onClick={toggleApprove} className="ml-2 underline" style={{ color: INK_3 }}>undo</button>}</span>
+          ) : canApproveReadings(user?.role) ? (
             <button onClick={toggleApprove} disabled={busy} className="font-body text-[12px] font-bold px-3 py-1.5 rounded-lg text-white" style={{ backgroundColor: FOREST }}>Approve for Lynx</button>
           ) : null}
         </div>

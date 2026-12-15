@@ -71,3 +71,47 @@ begin
 end $$;
 revoke execute on function public.patch_course_info(jsonb) from anon, public;
 grant execute on function public.patch_course_info(jsonb) to authenticated;
+
+-- ── §11. Assistant counts as a manager for writes ──────────────────────────
+-- The UI treats `assistant` as a manager, but the write policies only allowed
+-- superintendent/director, so an assistant's saves failed and their deletes
+-- "worked" then reappeared. Move every write policy onto is_spray_manager()
+-- (assistant/superintendent/director). Approval stays director-only through
+-- approve_spray_sheet; the §4c trigger already uses is_spray_manager().
+drop policy if exists "settings writable by managers" on public.app_settings;
+create policy "settings writable by managers" on public.app_settings
+  for all to authenticated using (public.is_spray_manager()) with check (public.is_spray_manager());
+
+drop policy if exists "products writable by managers" on public.products;
+create policy "products writable by managers" on public.products
+  for all to authenticated using (public.is_spray_manager()) with check (public.is_spray_manager());
+
+drop policy if exists "sheets deletable by managers" on public.spray_sheets;
+create policy "sheets deletable by managers" on public.spray_sheets
+  for delete to authenticated using (public.is_spray_manager());
+
+drop policy if exists "sheets insertable by managers" on public.spray_sheets;
+create policy "sheets insertable by managers" on public.spray_sheets
+  for insert to authenticated with check (public.is_spray_manager());
+
+drop policy if exists "sheets updatable by managers" on public.spray_sheets;
+create policy "sheets updatable by managers" on public.spray_sheets
+  for update to authenticated using (public.is_spray_manager()) with check (public.is_spray_manager());
+
+drop policy if exists "sheets readable by role" on public.spray_sheets;
+create policy "sheets readable by role" on public.spray_sheets
+  for select to authenticated using (public.is_spray_manager() or status = 'approved');
+
+-- Fert sheets were writable by ANY authenticated user; crew now have the fert
+-- fields read-only (§9), so lock writes to managers like the spray sheets.
+drop policy if exists "fert insertable" on public.fert_sheets;
+create policy "fert insertable" on public.fert_sheets
+  for insert to authenticated with check (public.is_spray_manager());
+
+drop policy if exists "fert updatable" on public.fert_sheets;
+create policy "fert updatable" on public.fert_sheets
+  for update to authenticated using (public.is_spray_manager()) with check (public.is_spray_manager());
+
+drop policy if exists "fert deletable" on public.fert_sheets;
+create policy "fert deletable" on public.fert_sheets
+  for delete to authenticated using (public.is_spray_manager());
