@@ -177,8 +177,13 @@ function MoistureSheet({ k, date, green, onSaved, onEntered }) {
     if (!s.n || busy) return
     setBusy(true)
     try {
-      const values = points.map((p) => vals[p.id]).filter((x) => x !== '' && x != null).map(Number).filter(Number.isFinite)
-      await postCrew(k, { action: 'moisture', greenId: green.id, values, points, date })
+      // Send {pointId, value, lat, lng} pairs so a blank middle spot can't
+      // shift every reading onto the wrong point's location.
+      const readings = points
+        .map((p) => ({ p, v: Number(vals[p.id]) }))
+        .filter((x) => Number.isFinite(x.v))
+        .map(({ p, v }) => ({ pointId: p.id, value: v, lat: p.lat ?? null, lng: p.lng ?? null, label: p.label || '' }))
+      await postCrew(k, { action: 'moisture', greenId: green.id, readings, date })
       onSaved(`${green.name}: ${s.avg}% avg · ${s.cv}% spread saved`)
       onEntered?.(green.id)
       setVals(Object.fromEntries(points.map((p) => [p.id, ''])))

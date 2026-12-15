@@ -222,18 +222,26 @@ export async function POST(request) {
     }
     if (action === 'moisture') {
       const greenId = body.greenId
-      const values = (body.values || []).map(Number).filter(Number.isFinite)
+      // Prefer {pointId, value, lat, lng} pairs (so a value keeps its own point);
+      // fall back to the old parallel values[]/points[] arrays.
+      const pairs = Array.isArray(body.readings)
+        ? body.readings.map((r) => ({ v: Number(r.value), lat: r.lat ?? null, lng: (r.lng ?? r.lon) ?? null, label: r.label || '', pointId: r.pointId })).filter((r) => Number.isFinite(r.v))
+        : null
+      const values = pairs ? pairs.map((r) => r.v) : (body.values || []).map(Number).filter(Number.isFinite)
       if (!greenId || !values.length) return Response.json({ error: 'no_values' }, { status: 400 })
       const { avg, cv } = stats(values)
       const { data } = await supabase.from('app_settings').select('course_info').eq('id', 1).maybeSingle()
       const ci = data?.course_info || {}
       const wetting = ci.wetting || {}
       const green = (wetting.greens || []).find((g) => g.id === greenId) || null
-      const points = Array.isArray(body.points) ? body.points : (green?.points || [])
+      // Each reading's own point (from the pairs) or the parallel points array.
+      const points = pairs ? pairs.map((r) => ({ lat: r.lat, lng: r.lng, label: r.label })) : (Array.isArray(body.points) ? body.points : (green?.points || []))
+      // The full spots list to persist back (so saved GPS stays current).
+      const savedPoints = Array.isArray(body.points) ? body.points : null
 
       // Keep the green's saved GPS spots current either way.
       let greens = wetting.greens || []
-      if (Array.isArray(body.points)) greens = greens.map((g) => (g.id === greenId ? { ...g, points: body.points } : g))
+      if (savedPoints) greens = greens.map((g) => (g.id === greenId ? { ...g, points: savedPoints } : g))
 
       // One moisture system: if this indicator green is linked to a course-map
       // green, write the unified moisture tables (so the reading shows on the
@@ -267,7 +275,7 @@ export async function POST(request) {
 
       if (wroteUnified) {
         // Persist only the updated spots — not a duplicate reading in the old store.
-        if (Array.isArray(body.points)) {
+        if (savedPoints) {
           await supabase.from('app_settings').update({ course_info: { ...ci, wetting: { ...wetting, greens } } }).eq('id', 1)
         }
       } else {

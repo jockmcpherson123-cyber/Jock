@@ -18,7 +18,9 @@
 //   GET  /api/readings?k=KEY  → accepted types + the app's area names (so an
 //                               integrator can map sensor zones to areas).
 import { createClient } from '@supabase/supabase-js'
-import { todayET } from '@/lib/dates'
+import { todayET, tzInstant } from '@/lib/dates'
+
+const MAX_READINGS = 500 // cap per request so one call can't dump unbounded rows
 
 function admin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -101,6 +103,7 @@ export async function POST(request) {
   const { courseInfo } = await settings(supabase)
   if (!keyOk(courseInfo, k)) return Response.json({ error: 'Not authorized' }, { status: 401 })
   if (!readings.length) return Response.json({ error: 'no_readings' }, { status: 400 })
+  if (readings.length > MAX_READINGS) return Response.json({ error: 'too_many_readings', max: MAX_READINGS }, { status: 413 })
 
   const clip = []; const speed = []; const firm = []; const moisture = []; const errors = []
   readings.forEach((r, i) => {
@@ -122,8 +125,10 @@ export async function POST(request) {
       else firm.push({ area, reading_date: date, firmness: v, unit: r.unit || 'Gravities', notes: r.notes || 'sensor import' })
     } else if (type === 'moisture') {
       const greenId = r.greenId || r.greenid
-      let values = Array.isArray(r.values) ? r.values : (r.value != null ? [r.value] : [])
-      if (typeof values === 'string') values = values.split(/[;|]/)
+      // Accept a CSV values string ("18;21;19"), an array, or a single value.
+      let values = r.values
+      if (typeof values === 'string') values = values.split(/[;|,]/)
+      else if (!Array.isArray(values)) values = (r.value != null ? [r.value] : [])
       values = values.map(num).filter((x) => x != null)
       if (!greenId || !values.length) errors.push({ i, error: 'moisture needs greenId + values' })
       else moisture.push({ greenId, date, values })
@@ -138,14 +143,29 @@ export async function POST(request) {
     if (speed.length) { const { error } = await supabase.from('greens_speeds').insert(speed); if (error) throw error; inserted.greenspeed = speed.length }
     if (firm.length) { const { error } = await supabase.from('greens_firmness').insert(firm); if (error) throw error; inserted.firmness = firm.length }
     if (moisture.length) {
-      const { data } = await supabase.from('app_settings').select('course_info').eq('id', 1).maybeSingle()
-      const ci = data?.course_info || {}
-      const wetting = ci.wetting || {}
-      const add = moisture.map((m) => { const { avg, cv } = stats(m.values); return { id: newId(), greenId: m.greenId, date: m.date, values: m.values, avg, cv } })
-      const nextCi = { ...ci, wetting: { ...wetting, readings: [...(wetting.readings || []), ...add] } }
-      const { error } = await supabase.from('app_settings').update({ course_info: nextCi }).eq('id', 1)
-      if (error) throw error
-      inserted.moisture = add.length
+      // Write moisture to the unified tables (moisture_rounds / moisture_readings),
+      // the same store the manual + heatmap screens read — not the settings blob.
+      const greens = courseInfo?.wetting?.greens || []
+      const byId = Object.fromEntries(greens.map((g) => [g.id, g]))
+      for (const m of moisture) {
+        const g = byId[m.greenId]
+        if (!g?.areaId) { errors.push({ error: `moisture green "${m.greenId}" isn't linked to a course-map area` }); continue }
+        const { data: areaRow } = await supabase.from('areas').select('club_id, course_id').eq('id', g.areaId).maybeSingle()
+        if (!areaRow?.club_id) { errors.push({ error: `area for green "${m.greenId}" not found` }); continue }
+        const { avg } = stats(m.values)
+        const takenAt = tzInstant(m.date, '12:00')
+        const { data: round, error: rErr } = await supabase.from('moisture_rounds').insert({
+          club_id: areaRow.club_id, area_id: g.areaId, started_at: takenAt, ended_at: takenAt,
+          n_readings: m.values.length, avg_vwc: avg, min_vwc: Math.min(...m.values), max_vwc: Math.max(...m.values),
+        }).select('id').single()
+        if (rErr || !round?.id) { errors.push({ error: `could not save moisture for "${m.greenId}"` }); continue }
+        const rows = m.values.map((v, idx) => ({
+          club_id: areaRow.club_id, course_id: areaRow.course_id || null, taken_at: takenAt,
+          lat: null, lon: null, vwc_pct: v, source: 'sensor', spot: `Spot ${idx + 1}`, area_id: g.areaId, round_id: round.id,
+        }))
+        const { error: mErr } = await supabase.from('moisture_readings').insert(rows)
+        if (!mErr) inserted.moisture += 1
+      }
     }
   } catch (e) {
     return Response.json({ error: e?.message || 'save_failed', inserted }, { status: 500 })
