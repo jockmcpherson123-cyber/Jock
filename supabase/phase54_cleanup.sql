@@ -41,8 +41,8 @@ create unique index if not exists greens_speeds_area_date_uq on public.greens_sp
 -- ── §18d. Drop the two empty legacy tables ──────────────────────────────────
 -- Check-ins now live in tournament_people.data.checkins and sign-ups go to
 -- tournament_people, so `checkins` and `tournament_signups` are unused.
--- NOT YET APPLIED: this is a destructive DROP, so it needs the Supabase
--- confirmation prompt answered (it timed out unanswered on the first attempt).
+-- APPLIED 2026-12-15 (migration phase54_18d_drop_empty_legacy_tables): both
+-- tables were verified empty (0 rows) and dropped; tournament_people intact.
 -- The guard only drops if still empty, so a surprise row stops it rather than
 -- losing data. (Leave club_secrets, forecasts, transfers, assignments and
 -- program_applications — empty-but-used or kept for history, per §17/§18d.)
