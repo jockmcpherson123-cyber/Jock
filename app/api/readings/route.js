@@ -140,8 +140,8 @@ export async function POST(request) {
   const inserted = { clipping: 0, greenspeed: 0, firmness: 0, moisture: 0 }
   try {
     if (clip.length) { const { error } = await supabase.from('clippings').insert(clip); if (error) throw error; inserted.clipping = clip.length }
-    if (speed.length) { const { error } = await supabase.from('greens_speeds').insert(speed); if (error) throw error; inserted.greenspeed = speed.length }
-    if (firm.length) { const { error } = await supabase.from('greens_firmness').insert(firm); if (error) throw error; inserted.firmness = firm.length }
+    if (speed.length) { const { error } = await supabase.from('greens_speeds').upsert(speed, { onConflict: 'area,reading_date' }); if (error) throw error; inserted.greenspeed = speed.length }
+    if (firm.length) { const { error } = await supabase.from('greens_firmness').upsert(firm, { onConflict: 'area,reading_date,unit' }); if (error) throw error; inserted.firmness = firm.length }
     if (moisture.length) {
       // Write moisture to the unified tables (moisture_rounds / moisture_readings),
       // the same store the manual + heatmap screens read — not the settings blob.

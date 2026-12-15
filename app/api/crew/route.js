@@ -188,7 +188,8 @@ export async function POST(request) {
         area: r.area, reading_date: date, speed: r.speed ?? null, notes: r.notes || '',
       }))
       if (!rows.length) return Response.json({ error: 'no_rows' }, { status: 400 })
-      const { error } = await supabase.from('greens_speeds').insert(rows)
+      // Upsert so a second tap for the same green + day updates, not duplicates.
+      const { error } = await supabase.from('greens_speeds').upsert(rows, { onConflict: 'area,reading_date' })
       if (error) throw error
       return Response.json({ ok: true, n: rows.length })
     }
@@ -197,7 +198,7 @@ export async function POST(request) {
         area: r.area, reading_date: date, firmness: r.firmness ?? null, unit: r.unit || 'Gravities', notes: r.notes || '',
       }))
       if (!rows.length) return Response.json({ error: 'no_rows' }, { status: 400 })
-      const { error } = await supabase.from('greens_firmness').insert(rows)
+      const { error } = await supabase.from('greens_firmness').upsert(rows, { onConflict: 'area,reading_date,unit' })
       if (error) throw error
       return Response.json({ ok: true, n: rows.length })
     }

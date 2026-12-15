@@ -8724,8 +8724,22 @@ function taskErrorText(e) {
 // Surface firmness (Gravities), recorded by the crew via the field QR and the
 // DEACON / sensor feed. Read-only here, exactly as it was inside Field Data —
 // now its own Data page: latest reading, a season trend and the full history.
-function FirmnessPage({ firmness = [], courseInfo = {}, courseFilter = '' }) {
+function FirmnessPage({ firmness = [], courseInfo = {}, courseFilter = '', areas = {}, manage = false, err = '', onAdd, onDelete }) {
   const [histOpen, setHistOpen] = useState(false)
+  const areaKeys = Object.keys(areas || {})
+  const [addForm, setAddForm] = useState({ area: '', date: localDateISO(), firmness: '' })
+  const [addBusy, setAddBusy] = useState(false)
+  const [addErr, setAddErr] = useState('')
+  const submitAdd = async () => {
+    if (addBusy || !onAdd) return
+    const area = (addForm.area || '').trim()
+    const val = Number(addForm.firmness)
+    if (!area || !addForm.date || !Number.isFinite(val)) { setAddErr('Pick a green, a date and a number.'); return }
+    setAddBusy(true); setAddErr('')
+    try { await onAdd({ area, date: addForm.date, firmness: val }); setAddForm({ area, date: addForm.date, firmness: '' }) }
+    catch (e) { console.error(e); setAddErr('Could not save — try again.') }
+    setAddBusy(false)
+  }
   const tok = (s) => String(s || '').trim().split(/\s+/)[0].toLowerCase()
   const fmtD = (d) => { const p = String(d || '').split('-'); return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : String(d || '') }
   const scoped = courseFilter ? (firmness || []).filter((f) => tok(f.area) === tok(courseFilter)) : (firmness || [])
@@ -8741,9 +8755,26 @@ function FirmnessPage({ firmness = [], courseInfo = {}, courseFilter = '' }) {
     <div className="max-w-3xl">
       <h2 className="font-display text-lg font-semibold mb-1" style={{ color: INK }}>Firmness</h2>
       <p className="font-body text-xs mb-4" style={{ color: INK_3 }}>Surface firmness in {unit}, from the crew’s field readings and the DEACON / sensor feed.</p>
+      {err && <div className="mb-3 rounded-lg px-3 py-2 font-body text-[12px]" style={{ backgroundColor: '#FDECEC', color: '#B91C1C' }}>{err}</div>}
+      {manage && onAdd && (
+        <div className="bg-white rounded-2xl border border-black/5 p-3 shadow-sm mb-4">
+          <p className="font-body text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: INK_3 }}>Add a reading by hand</p>
+          <div className="flex flex-wrap items-end gap-2">
+            <div><span className="font-body text-[10px] font-bold uppercase block mb-0.5" style={{ color: INK_3 }}>Green / area</span>
+              <input list="firmness-areas" value={addForm.area} onChange={(e) => setAddForm((f) => ({ ...f, area: e.target.value }))} placeholder="e.g. Blue Greens" className="rounded-lg px-2.5 py-2 text-sm font-body" style={{ border: `1px solid ${HAIR}`, minWidth: 150 }} />
+              <datalist id="firmness-areas">{areaKeys.map((a) => <option key={a} value={a} />)}</datalist></div>
+            <div><span className="font-body text-[10px] font-bold uppercase block mb-0.5" style={{ color: INK_3 }}>Date</span>
+              <input type="date" value={addForm.date} onChange={(e) => setAddForm((f) => ({ ...f, date: e.target.value }))} className="rounded-lg px-2.5 py-2 text-sm font-body" style={{ border: `1px solid ${HAIR}` }} /></div>
+            <div><span className="font-body text-[10px] font-bold uppercase block mb-0.5" style={{ color: INK_3 }}>{unit}</span>
+              <input inputMode="decimal" value={addForm.firmness} onChange={(e) => setAddForm((f) => ({ ...f, firmness: e.target.value.replace(/[^\d.]/g, '') }))} className="rounded-lg px-2.5 py-2 text-sm font-body tnum" style={{ border: `1px solid ${HAIR}`, width: 90 }} /></div>
+            <button onClick={submitAdd} disabled={addBusy} className="font-body text-xs font-bold px-4 py-2 rounded-full text-white disabled:opacity-50" style={{ backgroundColor: FOREST }}>{addBusy ? 'Saving…' : 'Add'}</button>
+          </div>
+          {addErr && <p className="font-body text-[11px] text-red-600 mt-1.5">{addErr}</p>}
+        </div>
+      )}
       {rows.length === 0 ? (
         <div className="bg-white rounded-2xl border p-8 text-center" style={{ borderColor: HAIR }}>
-          <p className="font-body text-sm" style={{ color: INK_2 }}>No firmness readings yet. They arrive from Greens Today → Add readings and the DEACON / sensor feed.</p>
+          <p className="font-body text-sm" style={{ color: INK_2 }}>No firmness readings yet. They arrive from Greens Today → Add readings{manage ? ', the box above,' : ''} and the DEACON / sensor feed.</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -8770,6 +8801,9 @@ function FirmnessPage({ firmness = [], courseInfo = {}, courseFilter = '' }) {
                     <span className="font-body text-[13px] flex-1 min-w-0 truncate" style={{ color: INK }}>{f.area}</span>
                     <span className="font-body text-[12px] w-16 text-right shrink-0" style={{ color: INK_3 }}>{fmtD(f.date)}</span>
                     <span className="font-body text-[13px] font-semibold tnum w-24 text-right shrink-0" style={{ color: FOREST }}>{Number(f.firmness)} {unit}</span>
+                    {manage && onDelete && f.id && (
+                      <button onClick={() => { if (typeof window === 'undefined' || window.confirm('Delete this firmness reading?')) onDelete(f.id) }} className="ml-2 shrink-0 text-slate-300 hover:text-red-500" aria-label="Delete reading"><Trash2 size={14} /></button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -8833,6 +8867,7 @@ function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav })
   const [soilTests, setSoilTests] = useState([])
   const [speeds, setSpeeds] = useState([])
   const [firmness, setFirmness] = useState([])
+  const [firmnessErr, setFirmnessErr] = useState('')
   const [scouting, setScouting] = useState([])
   const [soilSeries, setSoilSeries] = useState([])
   const [loadingTurf, setLoadingTurf] = useState(true)
@@ -8852,7 +8887,7 @@ function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav })
         setSoilTests(soils)
         setSpeeds(spds)
         setScouting(scts)
-        db.fetchGreensFirmness().then(setFirmness).catch(() => {})
+        db.fetchGreensFirmness().then((f) => { setFirmness(f); setFirmnessErr('') }).catch((e) => { console.error(e); setFirmnessErr('Couldn’t load firmness readings — reload to try again.') })
         if (settings.location?.lat != null) {
           const { lat, lng } = settings.location
           // Season archive + forecast merged: the archive lags a few days and has
@@ -8889,6 +8924,9 @@ function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav })
   }
   async function reloadScouting() {
     try { setScouting(await db.fetchScouting()) } catch (e) { console.error(e) }
+  }
+  async function reloadFirmness() {
+    try { setFirmness(await db.fetchGreensFirmness()); setFirmnessErr('') } catch (e) { console.error(e); setFirmnessErr('Couldn’t load firmness readings — reload to try again.') }
   }
   // Save a patch onto courseInfo (e.g. tuned PGR curve targets) and persist.
   async function saveTurfCourse(patch) {
@@ -9007,7 +9045,9 @@ function TurfPerformanceModule({ user, nav, hideChrome, course = '', onAppNav })
         )}
         {route === 'firmness' && (
           loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
-          : <FirmnessPage firmness={firmness} courseInfo={turf.courseInfo} courseFilter={course} />
+          : <FirmnessPage firmness={firmness} courseInfo={turf.courseInfo} courseFilter={course} areas={turf.areas} manage={canManage(user?.role)} err={firmnessErr}
+              onAdd={async (row) => { await db.addGreensFirmness([row]); await reloadFirmness() }}
+              onDelete={async (id) => { await db.deleteGreensFirmness(id); await reloadFirmness() }} />
         )}
         {route === 'scouting' && (
           loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
