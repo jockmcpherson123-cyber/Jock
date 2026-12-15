@@ -390,10 +390,14 @@ drop policy if exists "budget_audit insertable" on public.budget_audit;
 create policy "budget_audit insertable" on public.budget_audit for insert to authenticated
   with check ((select public.has_budget()) and (user_id = (select auth.uid())));
 
--- Budget helpers shouldn't be callable by anon; the spray guard is a trigger
--- function nothing should call directly.
-revoke execute on function public.has_budget() from anon;
-revoke execute on function public.has_budget_admin() from anon;
+-- Budget helpers shouldn't be callable by anon. They carry a public grant
+-- (which includes anon), so revoke from public and re-grant authenticated: anon
+-- is blocked, the signed-in Finance app is unchanged, and the bodies are
+-- untouched. The spray guard is a trigger function nothing should call directly.
+revoke execute on function public.has_budget() from public, anon;
+revoke execute on function public.has_budget_admin() from public, anon;
+grant execute on function public.has_budget() to authenticated;
+grant execute on function public.has_budget_admin() to authenticated;
 revoke execute on function public.spray_sheets_guard() from anon, authenticated, public;
 
 -- NOT done here, deliberately: dropping the advisor's "unused" indexes (the
