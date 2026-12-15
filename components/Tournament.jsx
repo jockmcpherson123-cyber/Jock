@@ -291,8 +291,12 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
     ['sendlinks', 'Send links', Link2],
   ]
   const curLabel = (SECTIONS.find((s) => s[0] === tab) || [null, 'Overview'])[1]
-  const linkSent = people.filter((p) => p.portalSentAt || p.hasPortalToken).length
-  const counts = { roster: String(people.length), signups: String(people.filter((p) => p.data?.source === 'signup').length), sendlinks: `${linkSent}/${people.length}` }
+  // A new sign-up waits as `pending` until the desk approves it in Sign-ups —
+  // until then it's kept off the active roster and out of link-sending/mail.
+  const activePeople = people.filter((p) => !p.data?.pending)
+  const pendingCount = people.length - activePeople.length
+  const linkSent = activePeople.filter((p) => p.portalSentAt || p.hasPortalToken).length
+  const counts = { roster: String(activePeople.length), signups: pendingCount ? `${pendingCount} new` : String(people.filter((p) => p.data?.source === 'signup').length), sendlinks: `${linkSent}/${activePeople.length}` }
   const go = (k) => { setTab(k); setNavOpen(false) }
 
   const navList = (
@@ -356,15 +360,15 @@ export default function Tournament({ courseInfo: courseInfoProp }) {
 
         {/* Content */}
         <div className="flex-1 min-w-0 p-4 sm:p-6" style={{ background: 'var(--surface)' }}>
-          {tab === 'overview' && <OverviewTab tournament={selected} people={people} onNav={setTab} showToast={showToast} />}
-          {tab === 'roster' && <RosterTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
-          {tab === 'signups' && <SignupsTab tournament={selected} people={people} showToast={showToast} />}
-          {tab === 'shiftboard' && <ShiftBoardTab tournament={selected} people={people} showToast={showToast} onSave={saveTournament} />}
+          {tab === 'overview' && <OverviewTab tournament={selected} people={activePeople} onNav={setTab} showToast={showToast} />}
+          {tab === 'roster' && <RosterTab tournament={selected} people={activePeople} onReload={loadPeople} showToast={showToast} courseInfo={courseInfo} />}
+          {tab === 'signups' && <SignupsTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
+          {tab === 'shiftboard' && <ShiftBoardTab tournament={selected} people={activePeople} showToast={showToast} onSave={saveTournament} />}
           {tab === 'vendors' && <VendorsTab tournament={selected} onSave={saveTournament} showToast={showToast} />}
-          {tab === 'checkin' && <CheckInTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} onSave={saveTournament} />}
-          {tab === 'updates' && <UpdatesTab tournament={selected} people={people} showToast={showToast} />}
-          {tab === 'handbook' && <HandbookTab tournament={selected} people={people} onSave={saveTournament} showToast={showToast} courseInfo={courseInfo} />}
-          {tab === 'sendlinks' && <SendLinksTab tournament={selected} people={people} onReload={loadPeople} showToast={showToast} />}
+          {tab === 'checkin' && <CheckInTab tournament={selected} people={activePeople} onReload={loadPeople} showToast={showToast} onSave={saveTournament} />}
+          {tab === 'updates' && <UpdatesTab tournament={selected} people={activePeople} showToast={showToast} />}
+          {tab === 'handbook' && <HandbookTab tournament={selected} people={activePeople} onSave={saveTournament} showToast={showToast} courseInfo={courseInfo} />}
+          {tab === 'sendlinks' && <SendLinksTab tournament={selected} people={activePeople} onReload={loadPeople} showToast={showToast} />}
           {tab === 'setup' && <SetupTab tournaments={tournaments} selected={selected} onReload={loadTournaments} onSelect={setSelId} onSave={saveTournament} showToast={showToast} />}
         </div>
       </div>
@@ -1303,7 +1307,22 @@ function signupTally(rows, f, tournament) {
   return [...counts.entries()].map(([opt, n]) => ({ opt, n }))
 }
 
-function SignupsTab({ tournament, people, showToast }) {
+function SignupsTab({ tournament, people, showToast, onReload }) {
+  // New sign-ups wait as pending until the desk approves them here.
+  const pending = useMemo(() => people.filter((p) => p.data?.pending), [people])
+  const approvePending = async (p) => {
+    try {
+      const { pending: _drop, ...restData } = p.data || {}
+      await db.updatePerson({ ...p, data: restData })
+      showToast && showToast(`Approved ${p.name || 'sign-up'} — added to the roster`)
+      onReload && (await onReload())
+    } catch (e) { console.error(e); showToast && showToast('Could not approve — try again') }
+  }
+  const declinePending = async (p) => {
+    if (typeof window !== 'undefined' && !window.confirm(`Remove ${p.name || 'this sign-up'}? They won't be added to the roster.`)) return
+    try { await db.deletePerson(p.id); showToast && showToast('Removed'); onReload && (await onReload()) }
+    catch (e) { console.error(e); showToast && showToast('Could not remove — try again') }
+  }
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('all') // all | Volunteer | Crew
   const [open, setOpen] = useState(() => new Set()) // expanded people
@@ -1316,6 +1335,7 @@ function SignupsTab({ tournament, people, showToast }) {
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
     return people
+      .filter((p) => !p.data?.pending) // pending sign-ups show in the approval banner, not the list
       .filter((p) => roleFilter === 'all' || p.role === roleFilter)
       .filter((p) => {
         if (!q) return true
@@ -1350,6 +1370,25 @@ function SignupsTab({ tournament, people, showToast }) {
 
   return (
     <div className="space-y-4">
+      {/* New sign-ups awaiting approval — approve to add to the roster, or remove. */}
+      {pending.length > 0 && (
+        <Card>
+          <p className="font-body text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>{pending.length} new sign-up{pending.length !== 1 ? 's' : ''} to review</p>
+          <p className="font-body text-[12px] mb-3" style={{ color: 'var(--muted)' }}>These came in from the public form. Approve to add them to the roster; they get no link or mail until you do.</p>
+          <div className="space-y-2">
+            {pending.map((p) => (
+              <div key={p.id} className="flex items-center gap-2 flex-wrap rounded-md px-3 py-2" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+                <div className="min-w-0 flex-1">
+                  <p className="font-body text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{p.name || 'Unnamed'}</p>
+                  <p className="font-body text-[11px] truncate" style={{ color: 'var(--muted)' }}>{[p.data?.email, p.data?.phone, p.data?.org].filter(Boolean).join(' · ') || 'No contact details'}</p>
+                </div>
+                <button onClick={() => approvePending(p)} className="font-body text-xs font-bold px-3 py-1.5 rounded-full text-white shrink-0" style={{ background: 'var(--accent)' }}>Approve</button>
+                <button onClick={() => declinePending(p)} className="font-body text-xs font-bold px-3 py-1.5 rounded-full shrink-0" style={{ color: '#B91C1C', border: '1px solid #F3C6C6' }}>Remove</button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       {/* Controls */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2 rounded-md px-3 flex-1 min-w-[180px]" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>

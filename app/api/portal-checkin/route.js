@@ -46,8 +46,9 @@ export async function POST(request) {
   try {
     const hash = await sha256hex(token)
     const { data: person, error } = await supabase.from('tournament_people')
-      .select('id, tournament_id, data').eq('portal_token_hash', hash).maybeSingle()
+      .select('id, tournament_id, data, portal_expires_at').eq('portal_token_hash', hash).maybeSingle()
     if (error || !person) return Response.json({ ok: false, error: 'not recognised' })
+    if (person.portal_expires_at && new Date(person.portal_expires_at) < new Date()) return Response.json({ ok: false, error: 'expired' })
 
     const { data: t } = await supabase.from('tournaments').select('data').eq('id', person.tournament_id).maybeSingle()
     const fence = t?.data?.geofence || null
