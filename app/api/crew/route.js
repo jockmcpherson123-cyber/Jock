@@ -7,6 +7,7 @@
 //                                                           boardMessage, location }
 //   GET ?view=routes&k=KEY → { courses, courseInfo }  (mowing route config)
 import { createClient } from '@supabase/supabase-js'
+import { tzInstant } from '@/lib/dates'
 
 function admin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -233,7 +234,7 @@ export async function POST(request) {
         try {
           const { data: area } = await supabase.from('areas').select('club_id, course_id').eq('id', green.areaId).maybeSingle()
           if (area?.club_id) {
-            const takenAt = `${date}T12:00:00`
+            const takenAt = tzInstant(date, '12:00') // real Eastern midday instant, not a zoneless string read as UTC
             const { data: round } = await supabase.from('moisture_rounds').insert({
               club_id: area.club_id, area_id: green.areaId, started_at: takenAt, ended_at: takenAt,
               n_readings: values.length, avg_vwc: avg, min_vwc: Math.min(...values), max_vwc: Math.max(...values),

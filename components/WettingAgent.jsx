@@ -23,7 +23,7 @@ import {
   Navigation,
 } from 'lucide-react'
 import { uid } from '@/lib/calc'
-import { localDateISO } from '@/lib/dates'
+import { localDateISO, tzInstant } from '@/lib/dates'
 import { gddSince, projectGddReachDate } from '@/lib/weather'
 import { fetchCourseContext as cmCourseContext, fetchGreens as cmFetchGreens, fetchMoistureForGreens as cmFetchMoistureForGreens, importReadings as cmImportReadings, countMigratedRounds as cmCountMigrated, deleteEmptyRounds as cmDeleteEmptyRounds } from '@/lib/coursemap/db'
 
@@ -263,7 +263,7 @@ export default function WettingAgent({ daily = [], areas = {}, courseInfo = {}, 
           const p = pts[i] || {}
           if (v == null || v === '' || isNaN(Number(v))) return
           // source stays within the DB's allowed set; the migration marker is on device.
-          placed.push({ areaId: green.areaId, vwcPct: Number(v), lat: p.lat ?? null, lon: (p.lng ?? p.lon) ?? null, spot: p.label || `Spot ${i + 1}`, takenAt: `${r.date}T12:00:00`, source: 'manual', device: 'migrated' })
+          placed.push({ areaId: green.areaId, vwcPct: Number(v), lat: p.lat ?? null, lon: (p.lng ?? p.lon) ?? null, spot: p.label || `Spot ${i + 1}`, takenAt: tzInstant(r.date, '12:00'), source: 'manual', device: 'migrated' })
         })
       })
       if (placed.length) await cmImportReadings({ clubId: ctx.club.id, courseId, placed, source: 'manual' })

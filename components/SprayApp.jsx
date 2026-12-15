@@ -87,7 +87,7 @@ import { computeFert, parseAnalysis, fmtNum } from '@/lib/fert'
 import { fungicidesFor, ratingsSourceFor, ownedMatch, diseasesForProduct } from '@/lib/fungicides'
 import { suppressionMap, suppressionKind } from '@/lib/pgr'
 import { modelForProduct, regulationStatus, suppressionAt, combinedSuppression, surfaceCol, withTargets, PGR_MODELS, PHASE_STYLE } from '@/lib/pgrmodel'
-import { localDateISO } from '@/lib/dates'
+import { localDateISO, dayInTZ } from '@/lib/dates'
 import { useMeasuredWidth } from '@/lib/useMeasuredWidth'
 import { fmtStimp, stimpToFeet, feetToParts } from '@/lib/greenspeed'
 import { mixPlan } from '@/lib/mix'
@@ -1329,7 +1329,7 @@ function DataLanding({ clubName, onPickId, course = '', courses = [] }) {
   // Moisture (round averages). The headline is the LATEST round (not an average
   // of rounds), captioned with that round's date + time.
   const moistRows = [...(d.moist || [])].filter((r) => r.avg != null).sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)))
-  const moistData = moistRows.map((r) => ({ date: String(r.startedAt).slice(0, 10), value: Number(r.avg) }))
+  const moistData = moistRows.map((r) => ({ date: dayInTZ(r.startedAt), value: Number(r.avg) }))
   const moistLatest = moistData.length ? moistData[moistData.length - 1].value : null
   const moistLatestRec = moistRows.length ? moistRows[moistRows.length - 1] : null
   const moistLatestWhen = moistLatestRec?.startedAt
@@ -1432,7 +1432,7 @@ function IrrigationLanding({ clubName, onPickId, course = '', courses = [] }) {
           const tgt = cmResolveTarget(targets, today)
           const latestByGreen = {}
           ;[...rounds].sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt))).forEach((r) => { latestByGreen[r.areaId] = r })
-          out.greens = greens.map((g) => { const r = latestByGreen[g.id]; return { name: g.name, hole: g.hole, avg: r?.avg != null ? Math.round(Number(r.avg) * 10) / 10 : null, date: r?.startedAt ? String(r.startedAt).slice(0, 10) : null } })
+          out.greens = greens.map((g) => { const r = latestByGreen[g.id]; return { name: g.name, hole: g.hole, avg: r?.avg != null ? Math.round(Number(r.avg) * 10) / 10 : null, date: r?.startedAt ? dayInTZ(r.startedAt) : null } })
           out.target = tgt
           out.plan = plan
         }

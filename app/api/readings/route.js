@@ -18,6 +18,7 @@
 //   GET  /api/readings?k=KEY  → accepted types + the app's area names (so an
 //                               integrator can map sensor zones to areas).
 import { createClient } from '@supabase/supabase-js'
+import { todayET } from '@/lib/dates'
 
 function admin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -35,9 +36,14 @@ function keyOk(courseInfo, k) {
   return !!k && !!want && want === k
 }
 const noStore = { 'Cache-Control': 'no-store' }
-const tomorrow = () => new Date(Date.now() + 86400000).toISOString().slice(0, 10)
-const todayIso = () => new Date().toISOString().slice(0, 10)
-const okDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') && d <= tomorrow() ? d : todayIso())
+// Validate a reading's date in the club's timezone (the server runs UTC): an
+// empty date defaults to today ET; a malformed or future date is REJECTED
+// (returns null) rather than silently coerced to today.
+const validDay = (d) => {
+  if (d == null || d === '') return todayET()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null
+  return d <= todayET() ? d : null
+}
 const num = (v) => { if (v == null || v === '') return null; const n = Number(String(v).replace(/,/g, '').trim()); return Number.isFinite(n) ? n : null }
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2))
 const stats = (values) => {
@@ -99,7 +105,8 @@ export async function POST(request) {
   const clip = []; const speed = []; const firm = []; const moisture = []; const errors = []
   readings.forEach((r, i) => {
     const type = String(r.type || '').toLowerCase()
-    const date = okDate(r.date)
+    const date = validDay(r.date)
+    if (date === null) { errors.push({ i, error: 'bad or future date' }); return }
     const area = String(r.area || '').trim()
     if (type === 'clipping' || type === 'clip') {
       const v = num(r.value ?? r.volume)

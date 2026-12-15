@@ -20,6 +20,7 @@ import { lonLatToPixel, lonLatTo3857, m3857ToLonLat } from '@/lib/coursemap/geo'
 import { resolveTarget, withException, coverageIssues, timelineMonths, targetFields, targetRangeFields, targetRangeLabel, moistureStatus, targetAvg } from '@/lib/coursemap/targets'
 import { fetchWeather, dailyFromHourly } from '@/lib/weather'
 import { formatNumber, formatDate } from '@/lib/format'
+import { tzInstant } from '@/lib/dates'
 
 const ringCentroid = (ring) => { let x = 0, y = 0; for (const [lon, lat] of ring) { x += lon; y += lat } return [x / ring.length, y / ring.length] }
 
@@ -582,7 +583,7 @@ function ManualReadings({ ctx, courseId, greens, onDone, aerial, georef }) {
 
   const save = async () => {
     if (!green || busy) return
-    const takenAt = `${date}T${time || '12:00'}:00`
+    const takenAt = tzInstant(date, time || '12:00') // real Eastern instant, not a zoneless string read as UTC
     const placed = entered.map((s) => ({
       areaId: green.id, vwcPct: Number(s.v), lat: s.lat, lon: s.lon,
       soilTempF: s.temp !== '' && !isNaN(Number(s.temp)) ? Number(s.temp) : null,

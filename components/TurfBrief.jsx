@@ -7,6 +7,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Play, Pause, RotateCcw, Sparkles } from 'lucide-react'
 import { sheetApplied } from '@/lib/applied'
+import { todayET } from '@/lib/dates'
 import { FERN } from '@/lib/theme'
 
 // editorial palette (paper-luxury, restrained)
@@ -36,7 +37,7 @@ export default function TurfBrief({ daily = [], clippings = [], speeds = [], soi
 
   // ── Build the whole brief from the course's own data ──────────────────────
   function buildLocalBrief() {
-    const todayIso = new Date().toISOString().slice(0, 10)
+    const todayIso = todayET()
     const region = location?.name || location?.address || courseInfo?.location?.name || null
     const areaGrasses = {}; Object.entries(areas || {}).forEach(([n, a]) => { if (a?.grasses?.length) areaGrasses[n] = a.grasses })
     const grasses = [...new Set([...(courseInfo?.siteGrasses || []), ...Object.values(areaGrasses).flat()])]

@@ -13,6 +13,7 @@ import {
 } from '@/lib/calc'
 import { sortByMixOrder } from '@/lib/defaults'
 import { sheetApplied } from '@/lib/applied'
+import { todayET, parseDay } from '@/lib/dates'
 
 export function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -390,8 +391,9 @@ export function backupBinderHTML(products = [], sheets = [], licenses = {}, play
 
   const inStock = (products || []).filter((p) => (Number(p.stock) || 0) > 0).sort((a, b) => a.name.localeCompare(b.name))
   const PEST = ['Fungicide', 'Herbicide', 'Insecticide', 'Growth Reg']
-  const cutoff = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayET() // the club's today, not UTC's
+  const back = parseDay(today); back.setDate(back.getDate() - 365)
+  const cutoff = `${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, '0')}-${String(back.getDate()).padStart(2, '0')}`
   const recent = (sheets || []).filter((s) => sheetApplied(s) && s.date && s.date >= cutoff && s.date <= today).sort((a, b) => String(b.date).localeCompare(String(a.date)))
   const sops = [...(playbook || [])].sort((a, b) => (b.emergency ? 1 : 0) - (a.emergency ? 1 : 0) || (a.sort || 0) - (b.sort || 0))
   const people = Object.entries(licenses || {}).sort((a, b) => a[0].localeCompare(b[0]))

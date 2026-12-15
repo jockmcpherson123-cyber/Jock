@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Upload, Layers } from 'lucide-react'
 import { FOREST, FERN, GOLD, HAIR, INK, INK_2, INK_3, PAPER } from '@/lib/theme'
 import * as cmdb from '@/lib/coursemap/db'
+import { todayET } from '@/lib/dates'
 import * as db from '@/lib/db'
 import GreensToday, { MoistureTargets } from '@/components/GreensToday'
 import WettingAgent from '@/components/WettingAgent'
@@ -202,7 +203,7 @@ export default function GreensMap({ user, nav }) {
         const cid = c.courses[0]?.id || ''
         setCourseId(cid)
         cmdb.fetchTargets(cid).then((tg) => {
-          const t = resolveTarget(tg, new Date().toISOString().slice(0, 10))
+          const t = resolveTarget(tg, todayET())
           if (live && t) setTargetTxt(`${t.aim}%`)
         }).catch(() => {})
         const imgs = await cmdb.fetchImagery(cid)

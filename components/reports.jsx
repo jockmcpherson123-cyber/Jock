@@ -15,7 +15,7 @@ import {
   npkDiagnostics, nutrientReport, productCosts, productUsage, programForecastByMonth,
   rotationByArea, sprayHistory, NUTRIENTS as NUT_COLS,
 } from '@/lib/calc'
-import { localDateISO } from '@/lib/dates'
+import { localDateISO, parseDay } from '@/lib/dates'
 import { computeFert } from '@/lib/fert'
 import { suggestedAnnualN } from '@/lib/soil'
 import { sheetApplied } from '@/lib/applied'
@@ -276,7 +276,7 @@ export function Reports({ sheets, products, areas, courseInfo = {}, fertSheets =
           {monthRows.map((m) => (
             <div key={m.month} className="bg-white rounded-2xl border border-black/5 p-4 shadow-sm">
               <p className="font-body font-semibold text-sm text-slate-900 mb-2">
-                {new Date(m.month + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                {parseDay(m.month + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
               </p>
               <p className="font-body text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Total Applied (lbs)</p>
               <div className="grid grid-cols-3 gap-2">

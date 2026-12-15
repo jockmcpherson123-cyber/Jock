@@ -9,7 +9,7 @@ import { fetchWeather, dailyFromHourly, summarize, fetchSeasonDaily, fetchYearDa
 import { applicationTimings, soilTrend, currentSoilTemp } from '@/lib/soiltiming'
 import { diseaseRisks, pestWatch, matchLibraryForPest } from '@/lib/pests'
 import { profileById, photoSearchUrl } from '@/lib/knowledge'
-import { localDateISO } from '@/lib/dates'
+import { localDateISO, todayET } from '@/lib/dates'
 
 import { FOREST, FERN, GOLD } from '@/lib/theme'
 
@@ -143,7 +143,7 @@ function RainfallYearCard({ rain, prev, canEdit, onEditDay }) {
       <div className="flex items-center justify-between mb-2">
         <p className="font-body text-xs font-bold text-slate-400 uppercase tracking-wide">Rainfall · {rain.year}</p>
         {canEdit && (
-          <button onClick={() => onEditDay(new Date().toISOString().slice(0, 10), null)} className="font-body text-[12px] font-bold px-3 py-1.5 rounded-full text-white" style={{ backgroundColor: FOREST }}>+ Add gauge reading</button>
+          <button onClick={() => onEditDay(todayET(), null)} className="font-body text-[12px] font-bold px-3 py-1.5 rounded-full text-white" style={{ backgroundColor: FOREST }}>+ Add gauge reading</button>
         )}
       </div>
       <div className="bg-white rounded-2xl border border-black/5 p-4 shadow-sm">
