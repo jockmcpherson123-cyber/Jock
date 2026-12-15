@@ -17,6 +17,11 @@ jobs:
           node-version: '20'
           cache: npm
       - run: npm ci
+      # Dead-code gate: fail the build on an unused file, an unused dependency
+      # or an import of something that isn't a declared dependency. Unused
+      # exports are reported by `npm run knip:all` but don't gate, since the app
+      # keeps some intentional library-style exports.
+      - run: npm run knip
       - run: npm test
       - run: npm run build
         env:

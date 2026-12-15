@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "app/**/{page,layout,route,loading,error,not-found,template,default,sitemap,robots,manifest,icon,opengraph-image}.{js,jsx}",
+    "proxy.js",
+    "next.config.{js,mjs}",
+    "public/sw.js",
+    "lib/__tests__/**/*.mjs",
+    "lib/**/*.test.mjs",
+    "test/**/*.mjs"
+  ],
+  "project": [
+    "app/**/*.{js,jsx}",
+    "components/**/*.{js,jsx}",
+    "lib/**/*.{js,jsx}"
+  ],
+  "paths": {
+    "@/*": ["./*"]
+  },
+  "ignoreDependencies": [
+    "tailwindcss",
+    "postcss"
+  ],
+  "ignore": [
+    "components/MowPattern.jsx",
+    "lib/turfArt.js",
+    "components/BudgetApp.jsx",
+    "lib/budget/**"
+  ]
+}

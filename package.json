@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --loader ./test/resolve-hooks.mjs --test"
+    "test": "node --loader ./test/resolve-hooks.mjs --test",
+    "knip": "knip --include files,dependencies,unlisted,binaries",
+    "knip:all": "knip"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
@@ -34,6 +36,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "knip": "^5.64.1",
     "tailwindcss": "^4"
   }
 }
