@@ -56,3 +56,40 @@ begin
   drop table public.checkins;
   drop table public.tournament_signups;
 end $$;
+
+-- ── §18e (part 1). Archive course_info, then drop the dead keys ──────────────
+-- APPLIED 2026-12-15. Jock approved the course-settings cleanup. Done in two
+-- guarded steps so it stays reversible:
+--
+-- 1) phase54_18e_settings_archive — a full, timestamped backup of course_info
+--    into settings_archive BEFORE touching anything. Managers may read it; only
+--    the service role (migrations) ever writes it.
+create table if not exists public.settings_archive (
+  id uuid primary key default gen_random_uuid(),
+  taken_at timestamptz not null default now(),
+  note text not null default '',
+  course_info jsonb not null
+);
+alter table public.settings_archive enable row level security;
+drop policy if exists "settings_archive readable by managers" on public.settings_archive;
+create policy "settings_archive readable by managers" on public.settings_archive
+  for select to authenticated using (public.is_spray_manager());
+insert into public.settings_archive (note, course_info)
+  select 'Pre-cleanup backup (§18e/§19.5): full course_info before any key removal or table move', course_info
+  from public.app_settings where id = 1;
+
+-- 2) phase54_18e_drop_dead_course_info_keys — remove the three keys only dead
+--    code used (aiBrief, programAdvice, adviceInReport). Their readers were
+--    deleted in §18b/§18c; a repo grep confirmed nothing reads them. course_info
+--    went 39 → 36 keys; events, rainDaily and the live config all intact.
+update public.app_settings
+set course_info = course_info - array['aiBrief','programAdvice','adviceInReport']::text[]
+where id = 1;
+
+-- Still PENDING (NOT a DB-only change — needs matching code shipped together):
+--   • §19.5 move `events` and `rainDaily` out of course_info into their own
+--     tables. Both are read live in SprayApp/Weather/WeeklyReport/CommandCenter/
+--     lib/weather, so a bare DB move would make the calendar + rain history
+--     vanish until the readers are updated. Must ship as a code+migration PR.
+--   • §18e re-sourcing of the always-empty keys (address, location,
+--     emergencyPhone, directorName, sensorKey) — code changes, no destructive DB.
