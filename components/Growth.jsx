@@ -15,6 +15,7 @@
 // curves (lib/pgrmodel), spray history and the daily weather. Course-aware.
 import { useState } from 'react'
 import { useMeasuredWidth } from '@/lib/useMeasuredWidth'
+import { round1 } from '@/lib/format'
 import { TrendingUp, TrendingDown, Info, Leaf, Activity, ChevronDown } from 'lucide-react'
 import { gddSince } from '@/lib/weather'
 import { localDateISO } from '@/lib/dates'
@@ -25,7 +26,6 @@ import { sheetApplied } from '@/lib/applied'
 import { FOREST, FERN, GOLD, HAIR, INK, INK_2, INK_3, RED, AMBER, BLUE, BAND } from '@/lib/theme'
 
 const tok = (s) => String(s || '').trim().split(/\s+/)[0].toLowerCase()
-const round1 = (n) => Math.round(n * 10) / 10
 const WARM = ['bermuda', 'zoysia', 'paspalum', 'seashore', 'kikuyu', 'st. augustine', 'buffalo']
 
 // Surfaces the growth read can run on. `measured` = you collect clippings there;

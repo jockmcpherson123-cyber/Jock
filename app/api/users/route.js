@@ -8,7 +8,7 @@
 //  a director first, so an operator/superintendent can't make accounts or
 //  promote themselves.
 // ════════════════════════════════════════════════════════════════════════
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin } from '@/lib/server/supabaseAdmin'
 import { getUser } from '@/lib/getUser'
 import { sendEmail, emailConfigured } from '@/lib/email'
 
@@ -24,13 +24,6 @@ export const dynamic = 'force-dynamic'
 const ROLES = ['operator', 'assistant', 'superintendent', 'director', 'finance']
 // Roles that can manage the app and its logins (everyone but plain operators).
 const MANAGE_ROLES = ['assistant', 'superintendent', 'director']
-
-function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return null
-  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } })
-}
 
 // A signed-in manager (assistant/superintendent/director) may manage users.
 // Returns { me, db } or an error.

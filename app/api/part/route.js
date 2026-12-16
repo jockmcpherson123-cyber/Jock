@@ -6,14 +6,7 @@
 //
 //   GET  ?id=<partId>            → the part's public fields (no cost/supplier)
 //   POST { id, delta } | { id, stock } → bump or set that part's stock, returns it
-import { createClient } from '@supabase/supabase-js'
-
-function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return null
-  return createClient(url, key)
-}
+import { supabaseAdmin as admin } from '@/lib/server/supabaseAdmin'
 
 // Public fields only — cost, supplier and notes are intentionally left off.
 const PUBLIC = 'id, part_number, name, category, brand, size, photo, stock, low_stock, unit, location'

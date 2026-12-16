@@ -5,19 +5,12 @@
 // this person's own data comes back. A bad or reset token gets the expired
 // page. The full tabbed "My Day" (Today / Shifts / Map / Weather / More) lands
 // in Step 4; this proves the link resolves end-to-end.
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin } from '@/lib/server/supabaseAdmin'
 import { sha256hex } from '@/lib/portalToken'
 import MyDay from './MyDay'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'My Day', robots: { index: false, follow: false } }
-
-function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return null
-  return createClient(url, key, { auth: { persistSession: false } })
-}
 
 // Greeting by course time (Eastern), whatever the phone is set to.
 function greeting() {
