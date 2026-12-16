@@ -23,7 +23,7 @@ import { sheetApplied } from '@/lib/applied'
 import { FERN, FOREST, GOLD } from '@/lib/theme'
 import { SearchSelect } from '@/components/pickers'
 import { Card, SectionHeader } from '@/components/ui'
-import { backupBinderHTML, mdaRecordBookHTML, pdfRecordHTML, seasonReportHTML } from '@/components/sheetPrint'
+import { backupBinderHTML, mdaRecordBookHTML, pdfRecordHTML, seasonReportHTML } from '@/lib/print/sheetPrint'
 
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100 }
 
