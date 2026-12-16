@@ -65,7 +65,7 @@ function weekWindows(today = new Date()) {
   return { thisMon, thisSun, nextMon, nextSun, today: d }
 }
 
-export default function WeeklyReport({ daily = [], clippings = [], practices = [], speeds = [], areas = {}, courseInfo = {}, onSaveCourse, userEmail = '', userName = '', courseFilter = '' }) {
+export default function WeeklyReport({ daily = [], clippings = [], practices = [], speeds = [], areas = {}, courseInfo = {}, directors = [], onSaveCourse, userEmail = '', userName = '', courseFilter = '' }) {
   const [apps, setApps] = useState([])
   const [fertSheets, setFertSheets] = useState([])
   const [sheets, setSheets] = useState([]) // actual spray sheets (so a hand-made sheet for next week shows too)
@@ -75,7 +75,7 @@ export default function WeeklyReport({ daily = [], clippings = [], practices = [
   // The global course bar jumps the report to a specific course when one is picked.
   useEffect(() => { if (courseFilter) setCourse(courseFilter) }, [courseFilter])
   const [recipient, setRecipient] = useState(courseInfo.reportRecipient || '')
-  const [sender, setSender] = useState(courseInfo.reportSender || courseInfo.directorName || userName || '')
+  const [sender, setSender] = useState(courseInfo.reportSender || directors[0] || userName || '')
   const [notes, setNotes] = useState(courseInfo.reportNotes || '')
   const [schedule, setSchedule] = useState(Array.isArray(courseInfo.reportSchedule) ? courseInfo.reportSchedule : [])
   const [schedDay, setSchedDay] = useState('Any')
