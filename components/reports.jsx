@@ -321,7 +321,7 @@ function NutrientFullReport({ sheets, products, areas, fertSheets = [], year, co
     const rows = []
     rows.push(['Course Name', courseInfo.clubName || ''])
     rows.push(['Report Type', 'Nutrient'])
-    if (courseInfo.address) rows.push(['Address', courseInfo.address])
+    if (location.address) rows.push(['Address', location.address])
     rows.push(['Date Range', `01/01/${year} - 12/31/${year}`])
     rows.push([])
     rows.push(['AREA', 'DATE', 'PRODUCT', ...NUT_COLS.map((n) => n.label)])

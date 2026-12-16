@@ -5141,8 +5141,16 @@ function SprayersSettings({ courseInfo = {}, onSave }) {
   const [busy, setBusy] = useState(false)
   const rigMix = courseInfo.rigMix || {}
   const key = courseInfo.partsKey || ''
+  // A dedicated sensor-feed key, separate from the crew-QR club key. /api/readings
+  // accepts sensorKey if set, else falls back to partsKey — so the feed can be
+  // rotated or revoked without reprinting every crew QR.
+  const sensorKey = courseInfo.sensorKey || ''
+  const feedKey = sensorKey || key
+  const genKey = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).replace(/-/g, '').slice(0, 16)
 
   const save = (list, extra = {}) => onSave({ courseInfo: { ...courseInfo, sprayers: list, ...extra } })
+  const rotateSensor = async () => { if (sensorKey && !confirm('Rotate the sensor key? The old one stops working immediately.')) return; await save(sprayers, { sensorKey: genKey() }) }
+  const removeSensor = async () => { await save(sprayers, { sensorKey: '' }) }
   const add = async () => {
     if (!name.trim()) return
     setBusy(true)
@@ -5180,14 +5188,28 @@ function SprayersSettings({ courseInfo = {}, onSave }) {
       {/* Sensor / DEACON data feed — POST readings straight into Field Data */}
       <div className="bg-white rounded-2xl border border-black/5 p-5 shadow-sm">
         <p className="font-display text-base font-semibold text-slate-900 mb-1">Sensor / DEACON data feed</p>
-        <p className="font-body text-[13px] text-slate-500 mb-3">Let DEACON, POGO, Spiio or a scheduled job POST moisture, green speed, firmness &amp; clipping readings straight into Field Data — no browser scraping. They go to this URL with your club key.</p>
-        {key ? (
+        <p className="font-body text-[13px] text-slate-500 mb-3">Let DEACON, POGO, Spiio or a scheduled job POST moisture, green speed, firmness &amp; clipping readings straight into Field Data — no browser scraping. They go to this URL with your feed key.</p>
+        {feedKey ? (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <code className="flex-1 min-w-0 truncate font-mono text-[12px] bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2">{readingsUrl}?k={key}</code>
-              <button onClick={() => copy(`${readingsUrl}?k=${key}`)} className="font-body text-[11px] font-bold px-3 py-2 rounded-full shrink-0" style={{ color: FOREST, border: `1px solid ${HAIR}` }}>Copy</button>
+              <code className="flex-1 min-w-0 truncate font-mono text-[12px] bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2">{readingsUrl}?k={feedKey}</code>
+              <button onClick={() => copy(`${readingsUrl}?k=${feedKey}`)} className="font-body text-[11px] font-bold px-3 py-2 rounded-full shrink-0" style={{ color: FOREST, border: `1px solid ${HAIR}` }}>Copy</button>
             </div>
-            <p className="font-body text-[11px] text-slate-400">POST JSON <code className="font-mono">{'{ k, readings:[{type, area, date, value, unit}] }'}</code> or CSV (<code className="font-mono">type,area,date,value,unit</code>). Types: moisture, clipping, greenspeed, firmness. It uses the same key as the crew QR codes.</p>
+            <p className="font-body text-[11px] text-slate-400">POST JSON <code className="font-mono">{'{ k, readings:[{type, area, date, value, unit}] }'}</code> or CSV (<code className="font-mono">type,area,date,value,unit</code>). Types: moisture, clipping, greenspeed, firmness.</p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {sensorKey ? (
+                <>
+                  <span className="font-body text-[11px] text-slate-500">Using a dedicated sensor key, separate from the crew QR codes.</span>
+                  <button onClick={rotateSensor} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full shrink-0" style={{ color: FOREST, border: `1px solid ${HAIR}` }}>Rotate</button>
+                  <button onClick={removeSensor} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full shrink-0" style={{ color: INK_3, border: `1px solid ${HAIR}` }}>Use the club key</button>
+                </>
+              ) : (
+                <>
+                  <span className="font-body text-[11px] text-slate-400">Uses the same key as the crew QR codes.</span>
+                  <button onClick={rotateSensor} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-full shrink-0" style={{ color: FOREST, border: `1px solid ${HAIR}` }}>Use a separate sensor key</button>
+                </>
+              )}
+            </div>
           </div>
         ) : (
           <button onClick={enableFeed} className="font-body text-sm font-bold px-4 py-2.5 rounded-xl text-white" style={{ backgroundColor: FOREST }}>Enable data feed</button>
@@ -5516,7 +5538,10 @@ function CourseInfoSettings({ courseInfo, grassTypes = [], onSave }) {
         <FieldLabel>Club Name</FieldLabel>
         <input value={draft.clubName || ''} onChange={(e) => setDraft({ ...draft, clubName: e.target.value })} className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-body mb-3" />
         <FieldLabel>Department Name</FieldLabel>
-        <input value={draft.deptName || ''} onChange={(e) => setDraft({ ...draft, deptName: e.target.value })} className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-body" />
+        <input value={draft.deptName || ''} onChange={(e) => setDraft({ ...draft, deptName: e.target.value })} className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-body mb-3" />
+        <FieldLabel>Shop / emergency phone</FieldLabel>
+        <input value={draft.emergencyPhone || ''} onChange={(e) => setDraft({ ...draft, emergencyPhone: e.target.value })} placeholder="e.g. (301) 555-0137" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-body" />
+        <p className="font-body text-[11px] text-slate-400 mt-1">Prints on the spray record beside Poison Control, so the crew has the shop number to hand.</p>
       </Card>
 
       <Card>
@@ -8201,7 +8226,7 @@ function TurfPerformanceModule({ user, nav, course = '', onAppNav }) {
         // fall back to the full library when the club hasn't selected any yet.
         const siteGrasses = settings.courseInfo?.siteGrasses || []
         const grassChoices = siteGrasses.length ? siteGrasses : (settings.grassTypes || [])
-        setTurf({ location: settings.location, sheets, products, areas: settings.areas, grassTypes: grassChoices, soilTypes: settings.soilTypes || [], courseInfo: settings.courseInfo || {} })
+        setTurf({ location: settings.location, sheets, products, areas: settings.areas, grassTypes: grassChoices, soilTypes: settings.soilTypes || [], courseInfo: settings.courseInfo || {}, directors: settings.directors || [] })
         setClippings(clips)
         setPractices(pracs)
         setSoilTests(soils)
@@ -8268,7 +8293,7 @@ function TurfPerformanceModule({ user, nav, course = '', onAppNav }) {
         {route === 'knowledge' && <KnowledgeTab courseInfo={turf.courseInfo} products={turf.products} />}
         {route === 'report' && (
           loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
-          : <WeeklyReport daily={daily} clippings={clippings} practices={practices} speeds={speeds} areas={turf.areas} courseInfo={turf.courseInfo} onSaveCourse={saveTurfCourse} userEmail={user?.email} userName={user?.fullName} courseFilter={course} />
+          : <WeeklyReport daily={daily} clippings={clippings} practices={practices} speeds={speeds} areas={turf.areas} courseInfo={turf.courseInfo} directors={turf.directors || []} onSaveCourse={saveTurfCourse} userEmail={user?.email} userName={user?.fullName} courseFilter={course} />
         )}
         {route === 'hoc' && (
           loadingTurf ? <div className="pt-10 flex justify-center"><Loader2 className="animate-spin text-slate-300" size={26} /></div>
