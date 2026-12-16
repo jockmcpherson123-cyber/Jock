@@ -79,7 +79,7 @@ Step 5):
 |---|---|---|
 | Project URL | "Project URL" | connecting to the DB |
 | anon key | "anon" / "publishable" public key | the browser side |
-| service role key | "service_role" **secret** key | server-only actions (crew, readings, parts, license checks) |
+| service role key | "service_role" **secret** key | server-only actions (crew, readings, parts) |
 
 > 🔒 The **service role key is a secret** — it bypasses all row-level security.
 > Never put it in `NEXT_PUBLIC_*`, never commit it, never paste it in the
@@ -102,10 +102,10 @@ show a "not set up" message.
 
 ---
 
-## Step 4 — (Optional) Email for reports & license alerts
+## Step 4 — (Optional) Email for reports
 
-Two features send email: emailing a report (`/api/send-report`) and the daily
-license-expiry alert (the cron in `vercel.json`). Skip this entirely if you
+Emailing a report (`/api/send-report`) and the crew-portal outbox (the daily
+cron in `vercel.json`) send email. Skip this entirely if you
 don't need email yet — the rest of the app is unaffected.
 
 Pick **one** email method:
@@ -116,9 +116,9 @@ Pick **one** email method:
 - **Gmail app password:** set `GMAIL_USER` (your address) and
   `GMAIL_APP_PASSWORD` (a Google "App Password", not your normal password).
 
-For the daily license alert also set `LICENSE_ALERT_EMAIL` (who gets it),
-`LICENSE_ALERT_FROM` (the from-address), and `CRON_SECRET` (any long random
-string — it stops outsiders from triggering the cron).
+Also set `CRON_SECRET` (any long random string — it stops outsiders from
+triggering the outbox cron). License expiries show as an alert on Home; there
+is no license email.
 
 ---
 
@@ -146,8 +146,6 @@ cp .env.example .env.local
 | `RESEND_API_KEY` | Optional (email via Resend) | resend.com |
 | `REPORT_FROM_EMAIL` | Optional (email) | a verified from-address |
 | `GMAIL_USER` / `GMAIL_APP_PASSWORD` | Optional (email via Gmail) | your Google account |
-| `LICENSE_ALERT_EMAIL` | Optional (license cron) | whoever should get alerts |
-| `LICENSE_ALERT_FROM` | Optional (license cron) | a from-address |
 | `CRON_SECRET` | Optional (protects the daily cron) | any long random string you invent |
 
 The `NEXT_PUBLIC_` ones are meant to be seen by the browser — that's fine,
@@ -180,7 +178,7 @@ talking. 🎉
    previews).
 4. Click **Deploy**. Every future `git push` to your main branch auto-deploys.
 
-The daily license-check cron in `vercel.json` runs automatically on Vercel —
+The daily outbox-worker cron in `vercel.json` runs automatically on Vercel —
 nothing to configure, but it only *does* something if the email + `CRON_SECRET`
 vars are set.
 
