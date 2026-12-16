@@ -5,18 +5,11 @@
 // button), sends through the shared mailer (Gmail when GMAIL_USER +
 // GMAIL_APP_PASSWORD are set, else Resend), and marks sent / failed with
 // 1/5/15-minute retries.
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin } from '@/lib/server/supabaseAdmin'
 import { sendEmail, emailConfigured } from '@/lib/email'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
-
-function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return null
-  return createClient(url, key, { auth: { persistSession: false } })
-}
 
 const RETRY_MIN = [1, 5, 15] // minutes, by attempt number
 

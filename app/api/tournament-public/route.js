@@ -6,15 +6,8 @@
 //                                            location, signupOpen, form, handbook? }
 //   POST { tournamentId, values } → adds the volunteer straight to the roster
 //                                   (one-stop sign-up; answers mapped by field)
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin } from '@/lib/server/supabaseAdmin'
 import { uniqueCode, signupFieldsOf, signupIntroOf, signupImageOf, SIGNUP_MAPS } from '@/lib/tournament'
-
-function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return null
-  return createClient(url, key)
-}
 
 export async function GET(request) {
   const supabase = admin()

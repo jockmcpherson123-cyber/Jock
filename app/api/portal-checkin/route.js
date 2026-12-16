@@ -3,17 +3,10 @@
 // person with the service key, and verify the location is inside the
 // tournament's geo-fence server-side — so a check-in can't be faked from home.
 // Manual check-in (a backup when GPS is denied/weak) is allowed and flagged.
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin } from '@/lib/server/supabaseAdmin'
 import { sha256hex } from '@/lib/portalToken'
 
 export const dynamic = 'force-dynamic'
-
-function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return null
-  return createClient(url, key, { auth: { persistSession: false } })
-}
 
 // Distance in yards between two lat/lng points (haversine).
 function distanceYd(lat1, lon1, lat2, lon2) {

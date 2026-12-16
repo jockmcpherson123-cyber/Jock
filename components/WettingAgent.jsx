@@ -23,6 +23,7 @@ import {
   Navigation,
 } from 'lucide-react'
 import { uid } from '@/lib/calc'
+import { round1 } from '@/lib/format'
 import { localDateISO, tzInstant } from '@/lib/dates'
 import { gddSince, projectGddReachDate } from '@/lib/weather'
 import { fetchCourseContext as cmCourseContext, fetchGreens as cmFetchGreens, fetchMoistureForGreens as cmFetchMoistureForGreens, importReadings as cmImportReadings, countMigratedRounds as cmCountMigrated, deleteEmptyRounds as cmDeleteEmptyRounds } from '@/lib/coursemap/db'
@@ -54,7 +55,6 @@ const CV_FADE_ABS = 9       // …or this absolute CV → fading
 const CV_REAPPLY_ABS = 12   // …or this absolute CV → reapply
 
 // ── small math helpers ──────────────────────────────────────────────────────
-const round1 = (n) => Math.round(n * 10) / 10
 function stats(values) {
   const v = values.map(Number).filter((x) => Number.isFinite(x))
   if (!v.length) return { n: 0, avg: null, cv: null }

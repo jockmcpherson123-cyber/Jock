@@ -16,7 +16,7 @@
 //    • CRON_SECRET             — optional. If set, the request must include it.
 // ════════════════════════════════════════════════════════════════════════
 
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin } from '@/lib/server/supabaseAdmin'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,7 +45,7 @@ export async function GET(request) {
   if (!url || !serviceKey) return Response.json({ ok: true, skipped: 'Supabase not configured' })
   if (!resendKey || to.length === 0) return Response.json({ ok: true, skipped: 'Email not configured' })
 
-  const supabase = createClient(url, serviceKey)
+  const supabase = supabaseAdmin()
   const { data, error } = await supabase.from('app_settings').select('applicator_licenses').eq('id', 1).maybeSingle()
   if (error) return Response.json({ error: error.message }, { status: 500 })
 

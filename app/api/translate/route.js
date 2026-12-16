@@ -11,7 +11,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import Anthropic from '@anthropic-ai/sdk'
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin } from '@/lib/server/supabaseAdmin'
 import { requireUser } from '@/lib/requireUser'
 
 export const dynamic = 'force-dynamic'
@@ -21,11 +21,9 @@ export const maxDuration = 60
 // this route authorizes on EITHER a valid club key OR a signed-in session.
 async function keyAuthorized(k) {
   if (!k) return false
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return false
+  const admin = supabaseAdmin()
+  if (!admin) return false
   try {
-    const admin = createClient(url, key)
     const { data } = await admin.from('app_settings').select('course_info').eq('id', 1).maybeSingle()
     const partsKey = data?.course_info?.partsKey
     return !!partsKey && partsKey === k

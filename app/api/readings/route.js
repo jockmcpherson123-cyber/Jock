@@ -17,17 +17,10 @@
 //
 //   GET  /api/readings?k=KEY  → accepted types + the app's area names (so an
 //                               integrator can map sensor zones to areas).
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin } from '@/lib/server/supabaseAdmin'
 import { todayET, tzInstant } from '@/lib/dates'
 
 const MAX_READINGS = 500 // cap per request so one call can't dump unbounded rows
-
-function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return null
-  return createClient(url, key)
-}
 async function settings(supabase) {
   const { data } = await supabase.from('app_settings').select('course_info, areas').eq('id', 1).maybeSingle()
   return { courseInfo: data?.course_info || {}, areas: data?.areas || {} }

@@ -3,17 +3,10 @@
 // returns the lead's crews grouped by day-shift + job, each member with role,
 // phone, holes, equipment and today's check-in. Service-role only, like the
 // main portal bundle.
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin } from '@/lib/server/supabaseAdmin'
 import { sha256hex } from '@/lib/portalToken'
 
 export const dynamic = 'force-dynamic'
-
-function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return null
-  return createClient(url, key, { auth: { persistSession: false } })
-}
 
 const EMPTY = { isLead: false, teams: [] }
 

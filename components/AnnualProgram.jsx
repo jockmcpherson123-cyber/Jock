@@ -7,6 +7,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Upload, Calendar, Trash2, Loader2, AlertTriangle, Check, FileSpreadsheet, Plus, ChevronDown, ChevronRight, CalendarDays, MapPin, DollarSign, Package, Pencil, ClipboardList, Gauge, LayoutGrid, Sparkles, TrendingUp, X } from 'lucide-react'
 import * as db from '@/lib/db'
+import { round1 } from '@/lib/format'
 import { parseWorkbook } from '@/lib/importXlsx'
 import { downloadCSV, areaMatch, planAppOz, sheetsToApplications, sprayYears, labelFlag, isDryProduct } from '@/lib/calc'
 import { fetchSeasonDaily, fetchBreakdownTemps, gddSince } from '@/lib/weather'
@@ -195,8 +196,6 @@ function groupByEvent(list) {
 
 let _rowSeq = 0
 const rowKey = () => `r${Date.now()}_${_rowSeq++}`
-
-const round1 = (n) => Math.round(n * 10) / 10
 
 // Does an application carry its OWN tank count, so a "Both courses" area should
 // use it instead of the combined Blue+Gold default? True when the user flagged

@@ -6,15 +6,8 @@
 //   GET ?view=board&k=KEY&date=YYYY-MM-DD[&course=Blue] → { tasks, club, crew,
 //                                                           boardMessage, location }
 //   GET ?view=routes&k=KEY → { courses, courseInfo }  (mowing route config)
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin } from '@/lib/server/supabaseAdmin'
 import { tzInstant } from '@/lib/dates'
-
-function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return null
-  return createClient(url, key)
-}
 
 async function settings(supabase) {
   const { data } = await supabase.from('app_settings').select('course_info, location').eq('id', 1).maybeSingle()
