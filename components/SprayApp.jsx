@@ -808,16 +808,18 @@ function HomeLanding({ clubName, onPickId }) {
     ciRef.current = nextCi
     setData((d) => (d ? { ...d, settings: { ...d.settings, courseInfo: nextCi } } : d))
     ;(async () => {
-      try { const merged = await db.patchCourseInfo({ rainDaily }); ciRef.current = merged } catch (e) { console.error(e) }
+      // Persist the frozen rain to its own table (phase55); ciRef already holds
+      // the new value, and saveRainDaily falls back to course_info if needed.
+      try { await db.saveRainDaily(rainDaily) } catch (e) { console.error(e) }
     })()
   }, [wx.season, wx.forecast])
 
   const saveEvents = async (next) => {
     const prev = events
     setEvents(next)
-    // Merge just the events key server-side so a calendar edit never clobbers
-    // another screen's course_info; roll back the optimistic update on failure.
-    try { await db.patchCourseInfo({ events: next }) }
+    // Save the calendar to its own events table (phase55); setEvents replaces
+    // the set in one transaction, and falls back to course_info if needed.
+    try { await db.setEvents(next) }
     catch (e) { console.error(e); setEvents(prev) }
   }
 
