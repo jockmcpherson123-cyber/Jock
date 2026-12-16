@@ -122,6 +122,7 @@ const productJug = (prod) => (prod && prod.jugSize > 0 ? { size: Number(prod.jug
 // ── PALETTE ───────────────────────────────────────────────────────────────
 import { FOREST, FERN, GOLD, PAPER, PAPER_2, HAIR, INK, INK_2, INK_3, AMBER, RED, BLUE, PAGE } from '@/lib/theme'
 import { formatNumber, formatMoney } from '@/lib/format'
+import { SECTIONS_MANAGER, NAV_MANAGER_BOTTOM, FINANCE_SECTION, SECTIONS_BUDGET_ONLY, SECTIONS_CREW, NAV_PATHS, flattenNav, sectionKeyOf } from '@/lib/nav'
 const CREAM = '#F7F5EF'
 // Clubhouse × Instrument restyle: "soft stone" surfaces + warm-neutral inks
 // (warmth dialled out). Mirrors the CSS tokens in globals.css so inline styles
@@ -251,130 +252,6 @@ class ErrorBoundary extends React.Component {
     }
     return this.props.children
   }
-}
-
-// ── SIDEBAR NAVIGATION MODEL ─────────────────────────────────────────────────
-// One grouped left rail drives the whole app. Every screen is a sidebar item that
-// maps to a module (m) and the route/section within it (r). This replaced the old
-// top module-switcher + per-module tab strips.
-// Each manager section has a clickable landing page plus its drop-down pages.
-// Tapping the section label opens that section's landing and expands its pages;
-// only the current section stays expanded. Every page maps to a module (m) and a
-// route (r) within it, exactly as before — this is a re-grouping, not a rewrite.
-const SECTIONS_MANAGER = [
-  { key: 'home', title: 'Home',
-    landing: { id: 'home', label: 'Home', m: 'land', r: 'home' },
-    items: [
-      { id: 'jobboard', label: 'Job Board', m: 'board', r: 'workboard' },
-      { id: 'weekly', label: 'Weekly Report', m: 'turf', r: 'report', follow: true, noAll: true },
-      { id: 'weather', label: 'Weather', m: 'spray', r: 'weather' },
-      { id: 'season', label: 'Season Reports', m: 'spray', r: 'reports' },
-    ] },
-  { key: 'spray', title: 'Spray Program',
-    landing: { id: 'spray-home', label: 'Spray Program', m: 'land', r: 'spray' },
-    items: [
-      { id: 'program', label: 'Annual Program', m: 'spray', r: 'program', follow: true, noAll: true },
-      { id: 'sheets', label: 'Spray Sheets', m: 'spray', r: 'list', follow: true, noAll: true },
-      { id: 'fert', label: 'Fert Sheets', m: 'spray', r: 'fert', follow: true },
-      { id: 'invcount', label: 'Inventory', m: 'spray', r: 'invcount' },
-      { id: 'chemicals', label: 'Chemical Library', m: 'spray', r: 'chemicals' },
-    ] },
-  { key: 'data', title: 'Data',
-    landing: { id: 'data-home', label: 'Data', m: 'land', r: 'data', follow: true, noAll: true },
-    items: [
-      { id: 'wetting', label: 'Moisture & Wetting Agents', m: 'greensmap', r: 'moisture', follow: true, noAll: true },
-      { id: 'speed', label: 'Green Speeds', m: 'turf', r: 'speed', follow: true, noAll: true },
-      { id: 'clippings', label: 'Clipping Yields', m: 'turf', r: 'clippings', follow: true, noAll: true },
-      { id: 'firmness', label: 'Firmness', m: 'turf', r: 'firmness', follow: true, noAll: true },
-      { id: 'scouting', label: 'Scouting', m: 'turf', r: 'scouting', follow: true, noAll: true },
-      { id: 'practices', label: 'Practices', m: 'turf', r: 'practices', follow: true, noAll: true },
-      { id: 'gdd', label: 'GDD & Growth', m: 'turf', r: 'gdd', follow: true, noAll: true },
-      { id: 'soil', label: 'Soil Tests', m: 'turf', r: 'soil', follow: true, noAll: true },
-    ] },
-  { key: 'irrigation', title: 'Irrigation',
-    landing: { id: 'irr-home', label: 'Irrigation', m: 'land', r: 'irrigation', follow: true, noAll: true },
-    items: [
-      { id: 'greenstoday', label: 'Greens Today', m: 'greensmap', r: 'today', follow: true, noAll: true },
-      { id: 'irrmap', label: 'Irrigation Map', m: 'map', r: 'map' },
-      { id: 'parts', label: 'Parts', m: 'map', r: 'parts' },
-    ] },
-  { key: 'resources', title: 'Resources',
-    landing: { id: 'res-home', label: 'Resources', m: 'land', r: 'resources' },
-    items: [
-      { id: 'reference', label: 'Reference', m: 'turf', r: 'knowledge' },
-      { id: 'training', label: 'Training', m: 'spray', r: 'training' },
-      { id: 'playbook', label: 'Playbook', m: 'playbook', r: null },
-      { id: 'coursemap', label: 'Course Map', m: 'greensmap', r: 'map' },
-      { id: 'chemguide', label: 'Chemistry Guide', m: 'spray', r: 'chemguide' },
-      { id: 'timing', label: 'Soil-Temp Timing', m: 'turf', r: 'timing' },
-    ] },
-  { key: 'mechanical', title: 'Mechanical',
-    landing: { id: 'mech-home', label: 'Mechanical', m: 'land', r: 'mechanical', follow: true, noAll: true },
-    items: [
-      { id: 'hoc', label: 'Height of Cut', m: 'turf', r: 'hoc', follow: true },
-    ] },
-  { key: 'tournament', title: 'Tournament',
-    landing: { id: 'tournament', label: 'Tournament', m: 'tournament', r: null },
-    items: [] },
-]
-const NAV_MANAGER_BOTTOM = [{ id: 'settings', label: 'Settings', m: 'spray', r: 'settings' }]
-
-// Finance section — appended for managers who hold the budget permission, and the
-// whole rail for a finance-only (CFO/Accounting) user. Budget is unchanged.
-const FINANCE_SECTION = { key: 'finance', title: 'Finance', landing: { id: 'budget', label: 'Budget', m: 'budget', r: null }, items: [] }
-const SECTIONS_BUDGET_ONLY = [FINANCE_SECTION]
-
-// Operators keep their short rail. No landings — these are plain groups, always
-// expanded, exactly as before.
-const SECTIONS_CREW = [
-  { key: 'tospray', items: [{ id: 'tospray', label: 'To Spray', m: 'spray', r: 'tospray', icon: Droplet }] },
-  { key: 'spraying', title: 'Spraying', items: [
-    { id: 'records', label: 'Records', m: 'spray', r: 'records' },
-    { id: 'fert', label: 'Fert Sheets', m: 'spray', r: 'fert' },
-    { id: 'inventory', label: 'Inventory', m: 'spray', r: 'inventory' },
-    { id: 'documents', label: 'Labels & SDS', m: 'spray', r: 'documents' },
-    { id: 'chemguide', label: 'Chemistry Guide', m: 'spray', r: 'chemguide' },
-    { id: 'weather', label: 'Weather', m: 'spray', r: 'weather' },
-  ] },
-  { key: 'course', title: 'Course', items: [
-    { id: 'jobboard', label: 'Job Board', m: 'board', r: 'workboard' },
-    { id: 'playbook', label: 'Playbook', m: 'playbook', r: null },
-  ] },
-]
-
-// Each page's own URL, so pages can be bookmarked and a refresh lands on the
-// same page. The manager Data section is rooted at /data; the crew's Field Data
-// QR shares /data but carries a club key (?k=), which the /data route branches
-// on (keyed = crew page, keyless = this manager section).
-const NAV_PATHS = {
-  home: '/', jobboard: '/home/job-board', weekly: '/home/weekly-report', weather: '/home/weather', season: '/home/season-reports',
-  'spray-home': '/spray', program: '/spray/annual-program', sheets: '/spray/sheets', fert: '/spray/fert-sheets', invcount: '/spray/inventory', chemicals: '/spray/chemical-library',
-  'data-home': '/data', wetting: '/data/moisture', speed: '/data/green-speeds', clippings: '/data/clipping-yields', firmness: '/data/firmness', scouting: '/data/scouting', practices: '/data/practices', gdd: '/data/gdd', soil: '/data/soil-tests',
-  'irr-home': '/irrigation', greenstoday: '/irrigation/greens-today', irrmap: '/irrigation/map', parts: '/irrigation/parts',
-  'res-home': '/resources', reference: '/resources/reference', training: '/resources/training', playbook: '/resources/playbook', coursemap: '/resources/course-map', chemguide: '/resources/chemistry-guide', timing: '/resources/soil-temp-timing',
-  'mech-home': '/mechanical', hoc: '/mechanical/height-of-cut',
-  tournament: '/tournament', budget: '/finance', settings: '/settings',
-}
-
-// Flatten the sections (landing + its pages, plus the pinned-bottom items) into
-// one lookup list used for the initial screen and global-search jumps.
-function flattenNav(sections, bottom = []) {
-  const out = []
-  for (const s of sections) {
-    if (s.landing) out.push(s.landing)
-    for (const it of (s.items || [])) out.push(it)
-  }
-  for (const it of bottom) out.push(it)
-  return out
-}
-
-// Which section key owns a given nav-item id (its landing or any of its pages).
-function sectionKeyOf(sections, id) {
-  for (const s of sections) {
-    if (s.landing?.id === id) return s.key
-    if ((s.items || []).some((it) => it.id === id)) return s.key
-  }
-  return null
 }
 
 // ── ROOT ────────────────────────────────────────────────────────────────────
