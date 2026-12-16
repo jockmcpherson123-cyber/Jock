@@ -10,7 +10,7 @@
 //    • It receives the current `user` (with role) from the server.
 // ════════════════════════════════════════════════════════════════════════
 
-import React, { useState, useEffect, useRef, useMemo } from 'react'
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import {
   Plus,
   Trash2,
@@ -66,7 +66,7 @@ import {
 } from '@/lib/calc'
 import { DEFAULT_TARGETS, FORMULATIONS, FORMULATION_LABEL, effectiveFormulation, sortByMixOrder } from '@/lib/defaults'
 import { typeColorOf } from '@/lib/typeColors'
-import { esc, sheetRecordHTML, tankLabelHTML, recordGaps, seasonReportHTML, mdaRecordBookHTML, backupBinderHTML, sheetTrainingHTML, printRecordSinglePage, pdfRecordHTML } from '@/components/sheetPrint'
+import { esc, sheetRecordHTML, tankLabelHTML, recordGaps, seasonReportHTML, mdaRecordBookHTML, backupBinderHTML, sheetTrainingHTML, printRecordSinglePage, pdfRecordHTML } from '@/lib/print/sheetPrint'
 import { Card, FieldLabel, Select, SectionHeader } from '@/components/ui'
 import { BASIS_OPTIONS, ozToStockUnit, sheetDeductions, resolveArea, withSheetSetup, soilSection, normalizeUrl } from '@/lib/sheetHelpers'
 import { DocumentsLibrary, ChemicalHub, Inventory } from '@/components/chemInventory'
@@ -3839,7 +3839,7 @@ function SheetEditor({ sheet, onSave, onCancel, saving, products, areas, operato
 // Spray-record print & PDF templates (esc, sheetRecordHTML, tankLabelHTML,
 // recordGaps, seasonReportHTML, mdaRecordBookHTML, backupBinderHTML,
 // sheetTrainingHTML, printRecordSinglePage, pdfRecordHTML) live in
-// ./sheetPrint — imported at the top of this file.
+// @/lib/print/sheetPrint — imported at the top of this file.
 
 // ── SIGNATURE PAD ─────────────────────────────────────────────────────────
 // A finger/stylus signature box for the iPad. Emits a PNG data URL via onChange
