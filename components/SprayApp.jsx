@@ -4100,7 +4100,8 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
   // is ever output (fixes the "other sheets show up" + blank-PDF bugs).
   const [pdfBusy, setPdfBusy] = useState(false)
   const buildRecordHtml = () => sheetRecordHTML(sheet, area, products, sheetTargets, courseInfo, location)
-  const gaps = recordGaps(sheet, area, products, sheetTargets)
+  const rg = recordGaps(sheet, area, products, sheetTargets, courseInfo, location)
+  const gaps = rg.gaps
   const printRecord = () => printRecordSinglePage(buildRecordHtml())
   // Tank label — QR points at the first product's label URL if we have one.
   const printTankLabel = async () => {
@@ -4161,7 +4162,7 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
         <div className="no-print mb-5 rounded-2xl p-4" style={{ backgroundColor: '#FBF1DA', border: '1px solid #EAD6A3' }}>
           <div className="flex items-center gap-2 mb-1.5">
             <AlertTriangle size={16} style={{ color: '#92660D' }} />
-            <p className="font-body text-[13px] font-bold" style={{ color: '#92660D' }}>For a Maryland inspection record, this is still missing:</p>
+            <p className="font-body text-[13px] font-bold" style={{ color: '#92660D' }}>{rg.label}: {rg.present} of {rg.total} Maryland items. Still missing:</p>
           </div>
           <ul className="font-body text-[12.5px] leading-relaxed" style={{ color: '#7A5A12' }}>
             {gaps.map((g) => <li key={g} className="flex items-start gap-1.5"><span className="mt-[7px] w-1 h-1 rounded-full shrink-0" style={{ backgroundColor: '#B08A2A' }} />{g}</li>)}
