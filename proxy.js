@@ -77,9 +77,7 @@ export async function proxy(request) {
     pathname.startsWith('/api/portal-') ||
     pathname === '/api/tournament-public' ||
     pathname === '/api/tournament-weather' ||
-    pathname === '/api/outbox-worker' ||
-    // The daily license-expiry cron has no session; it checks CRON_SECRET itself.
-    pathname === '/api/license-check'
+    pathname === '/api/outbox-worker'
   // PWA / static helper files the browser requests without a session.
   const isPwaFile =
     pathname === '/sw.js' || pathname === '/offline.html' || pathname === '/manifest.webmanifest'
