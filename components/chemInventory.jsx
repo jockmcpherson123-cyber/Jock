@@ -24,7 +24,7 @@ import { suppressionKind } from '@/lib/pgr'
 import { modelForProduct } from '@/lib/pgrmodel'
 import { duplicateCandidates } from '@/lib/products'
 import {
-  BASIS_OPTIONS, normalizeUrl, ozToStockUnit, resolveArea, sheetDeductions, withSheetSetup,
+  BASIS_OPTIONS, heldForProduct, normalizeUrl, ozToStockUnit, resolveArea, sheetDeductions, withSheetSetup,
 } from '@/lib/sheetHelpers'
 import { AMBER, FERN, FOREST, GOLD, INK_2, INK_3, RED } from '@/lib/theme'
 import { typeColorOf } from '@/lib/typeColors'
@@ -1743,13 +1743,9 @@ function buildProductMovements(product, { sheets = [], stockDeliveries = [], del
     else e.running = null
   }
   const everCounted = ev.some((e) => e.type === 'count')
-  let committed = 0
-  sheets.filter((s) => s.status === 'approved' && !s.stockDeducted).forEach((s) => {
-    const area = withSheetSetup(resolveArea(areas, s.area) || {}, s)
-    const d = sheetDeductions(s, area).find((x) => x.name === name)
-    if (d) committed += (d.unit === 'oz' || d.unit === 'fl oz') ? ozToStockUnit(d.total, { unit }) : convertUnits(d.total, d.unit, unit)
-  })
-  return { events: ev.reverse(), everCounted, committed: round2(committed) }
+  // Held = committed to approved, not-yet-filed sprays — the one shared helper.
+  const committed = heldForProduct(name, unit, sheets, areas)
+  return { events: ev.reverse(), everCounted, committed }
 }
 
 const MOVE_TONE = {
@@ -1782,7 +1778,7 @@ function StockMovementLog({ product, movements, manage, onAdjust }) {
     <div className="border-t border-black/5 px-4 py-3 bg-slate-50/60">
       {committed > 0 && (
         <p className="font-body text-[11px] text-slate-500 mb-2">
-          <span className="font-bold" style={{ color: '#92660D' }}>{round2(committed)} {unit} committed</span> — on an approved sheet, not yet sprayed.
+          <span className="font-bold" style={{ color: '#92660D' }}>{round2(committed)} {unit} held</span> — on an approved spray, not yet sprayed. Available is {round2((Number(product.stock) || 0) - committed)} {unit}.
         </p>
       )}
       {events.length === 0 ? (
@@ -2038,9 +2034,12 @@ export function Inventory({ products, deliveries, onAddDelivery, manage = false,
         {filtered.map((p) => {
           const onHand = Number(p.stock) || 0
           const movements = buildProductMovements(p, { sheets, stockDeliveries, deliveries, stockAdjustments, invCounts, areas })
+          const held = movements.committed
+          const available = round2(onHand - held)
           const neverCounted = !movements.everCounted
           const needCount = onHand < 0 || neverCounted
-          const low = onHand < 0 || (p.lowStockThreshold > 0 && onHand <= p.lowStockThreshold)
+          // Low is judged on what's actually AVAILABLE (on hand minus held).
+          const low = onHand < 0 || (p.lowStockThreshold > 0 && available <= p.lowStockThreshold)
           const gal = /oz/i.test(p.unit || '') && onHand >= 128 ? ` (${(onHand / 128).toFixed(1)} gal)` : ''
           const isOpen = expanded === p.name
           return (
@@ -2050,7 +2049,7 @@ export function Inventory({ products, deliveries, onAddDelivery, manage = false,
                   <ChevronDown size={15} style={{ transform: isOpen ? 'none' : 'rotate(-90deg)', transition: 'transform .15s', opacity: 0.5 }} className="shrink-0" />
                   <div className="min-w-0">
                     <p className="font-body font-semibold text-sm text-slate-900 truncate">{p.name}</p>
-                    <p className="font-body text-[11px] text-slate-400">{p.type}{movements.committed > 0 ? <span style={{ color: '#92660D' }}> · {round2(movements.committed)} {p.unit} committed</span> : ''}</p>
+                    <p className="font-body text-[11px] text-slate-400">{p.type}{held > 0 ? <span style={{ color: '#92660D' }}> · {round2(held)} {p.unit} held</span> : ''}</p>
                   </div>
                 </div>
                 <div className="text-right shrink-0 pl-2">
@@ -2066,7 +2065,15 @@ export function Inventory({ products, deliveries, onAddDelivery, manage = false,
                     </>
                   ) : (
                     <>
-                      <p className="font-display text-xl font-bold" style={{ color: low ? '#DC2626' : FOREST }}>{round2(onHand)}<span className="text-xs font-body font-medium text-slate-400"> {p.unit}{gal}</span></p>
+                      <p className="font-display text-xl font-bold" style={{ color: FOREST }}>{round2(onHand)}<span className="text-xs font-body font-medium text-slate-400"> {p.unit}{gal}</span></p>
+                      <p className="font-body text-[10px] text-slate-400">on hand</p>
+                      {held > 0 && (
+                        <p className="font-body text-[10.5px] mt-0.5">
+                          <span style={{ color: '#92660D' }}>{round2(held)} held</span>
+                          {' · '}
+                          <span className="font-bold" style={{ color: low ? '#DC2626' : FOREST }}>{round2(available)} avail</span>
+                        </p>
+                      )}
                       {low && <p className="font-body text-[10px] font-bold text-red-500">LOW STOCK</p>}
                     </>
                   )}
