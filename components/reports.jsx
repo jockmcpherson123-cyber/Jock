@@ -23,7 +23,7 @@ import { sheetApplied } from '@/lib/applied'
 import { FERN, FOREST, GOLD } from '@/lib/theme'
 import { SearchSelect } from '@/components/pickers'
 import { Card, SectionHeader } from '@/components/ui'
-import { backupBinderHTML, mdaRecordBookHTML, pdfRecordHTML, seasonReportHTML } from '@/lib/print/sheetPrint'
+import { backupBinderHTML, mdaRecordBookHTML, mdaRecordBookCSV, pdfRecordHTML, seasonReportHTML } from '@/lib/print/sheetPrint'
 
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100 }
 
@@ -72,6 +72,16 @@ export function Reports({ sheets, products, areas, courseInfo = {}, fertSheets =
       setExportErr('Could not build the MDA Record Book. Try again, and if it keeps failing, screenshot this and send it over.')
     }
     setMdaBusy(false)
+  }
+  const makeMdaCsv = () => {
+    setExportErr('')
+    try {
+      const safeClub = (courseInfo.clubName || 'Club').replace(/[^a-z0-9]+/gi, '-')
+      downloadCSV(mdaRecordBookCSV(sheets, products, areas, courseInfo, location, applicatorLicenses, reportYear), `MDA-Record_${safeClub}_${reportYear}.csv`)
+    } catch (e) {
+      console.error(e)
+      setExportErr('Could not build the MDA Record CSV. Try again, and if it keeps failing, screenshot this and send it over.')
+    }
   }
   const [binderBusy, setBinderBusy] = useState(false)
   const makeBinder = async () => {
@@ -181,6 +191,9 @@ export function Reports({ sheets, products, areas, courseInfo = {}, fertSheets =
           </button>
           <button onClick={makeMdaRecord} disabled={mdaBusy} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 disabled:opacity-50 border" style={{ color: FOREST, borderColor: FOREST, backgroundColor: 'white' }}>
             <ShieldCheck size={14} /> {mdaBusy ? 'Building…' : 'MDA Record Book'}
+          </button>
+          <button onClick={makeMdaCsv} className="font-body text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-1.5 border" style={{ color: FOREST, borderColor: FOREST, backgroundColor: 'white' }}>
+            <ShieldCheck size={14} /> MDA CSV
           </button>
         </div>
         {exportErr && <p className="font-body text-[12px] text-red-600 mt-2 w-full">{exportErr}</p>}

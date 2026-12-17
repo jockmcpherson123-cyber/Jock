@@ -134,7 +134,7 @@ const GOLD_SOFT = '#B9982F' // toned-down gold for decorative hairlines
 // · superintendent · director. The three upper roles can manage the app and the
 // logins; only a director gives final approval.
 const canManage = (role) => role === 'assistant' || role === 'superintendent' || role === 'director'
-const canApprove = (role) => role === 'director'
+const canApprove = (role) => role === 'director' || role === 'superintendent'
 // Who can open Settings → Users & Logins and create/change accounts.
 const canManageUsers = (role) => canManage(role)
 // Budget section: superintendent, director and finance (CFO/Accounting) can see
@@ -2362,7 +2362,7 @@ function SprayOpsModule({ user, nav, course = '' }) {
           <SettingsPage
             areas={areas} operators={operators} directors={directors} targets={targets}
             sheetTypes={sheetTypes} courseInfo={courseInfo} location={location} grassTypes={grassTypes} soilTypes={soilTypes}
-            applicatorLicenses={applicatorLicenses} userRole={user.role} canUsers={canManageUsers(user.role)}
+            applicatorLicenses={applicatorLicenses} userRole={user.role} userName={user?.fullName || ''} canUsers={canManageUsers(user.role)}
             onSave={async (patch) => { await saveSettings(patch); showToast('Settings updated') }}
           />
         )}
@@ -4100,7 +4100,8 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
   // is ever output (fixes the "other sheets show up" + blank-PDF bugs).
   const [pdfBusy, setPdfBusy] = useState(false)
   const buildRecordHtml = () => sheetRecordHTML(sheet, area, products, sheetTargets, courseInfo, location)
-  const gaps = recordGaps(sheet, area, products, sheetTargets)
+  const rg = recordGaps(sheet, area, products, sheetTargets, courseInfo, location)
+  const gaps = rg.gaps
   const printRecord = () => printRecordSinglePage(buildRecordHtml())
   // Tank label — QR points at the first product's label URL if we have one.
   const printTankLabel = async () => {
@@ -4161,7 +4162,7 @@ function SheetViewer({ sheet, onBack, onEdit, onDelete, onSprayAgain, onApprove,
         <div className="no-print mb-5 rounded-2xl p-4" style={{ backgroundColor: '#FBF1DA', border: '1px solid #EAD6A3' }}>
           <div className="flex items-center gap-2 mb-1.5">
             <AlertTriangle size={16} style={{ color: '#92660D' }} />
-            <p className="font-body text-[13px] font-bold" style={{ color: '#92660D' }}>For a Maryland inspection record, this is still missing:</p>
+            <p className="font-body text-[13px] font-bold" style={{ color: '#92660D' }}>{rg.label}: {rg.present} of {rg.total} Maryland items. Still missing:</p>
           </div>
           <ul className="font-body text-[12.5px] leading-relaxed" style={{ color: '#7A5A12' }}>
             {gaps.map((g) => <li key={g} className="flex items-start gap-1.5"><span className="mt-[7px] w-1 h-1 rounded-full shrink-0" style={{ backgroundColor: '#B08A2A' }} />{g}</li>)}
@@ -4862,7 +4863,7 @@ function OnboardingWizard({ courseInfo = {}, grassTypes = [], areas = {}, soilTy
 }
 
 // ── SETTINGS ──────────────────────────────────────────────────────────────
-function SettingsPage({ areas, operators, directors, targets, sheetTypes, courseInfo, location, grassTypes, soilTypes, applicatorLicenses, userRole, canUsers = false, onSave }) {
+function SettingsPage({ areas, operators, directors, targets, sheetTypes, courseInfo, location, grassTypes, soilTypes, applicatorLicenses, userRole, userName = '', canUsers = false, onSave }) {
   const [section, setSection] = useState('course')
   // Grasses actually on site (from onboarding) drive the area/turf pickers; the
   // full library is still edited in Lists and offered when nothing's selected.
@@ -4885,7 +4886,7 @@ function SettingsPage({ areas, operators, directors, targets, sheetTypes, course
       {section === 'course' && <CourseInfoSettings courseInfo={courseInfo} grassTypes={grassTypes} onSave={onSave} />}
       {section === 'location' && <LocationSettings location={location} onSave={onSave} />}
       {section === 'aerial' && <AerialSettings />}
-      {section === 'people' && <PeopleSettings operators={operators} directors={directors} applicatorLicenses={applicatorLicenses} userRole={userRole} approver={courseInfo?.sprayApprover || ''} onSave={onSave} />}
+      {section === 'people' && <PeopleSettings operators={operators} directors={directors} applicatorLicenses={applicatorLicenses} userRole={userRole} userName={userName} approver={courseInfo?.sprayApprover || ''} onSave={onSave} />}
       {section === 'users' && canUsers && <UsersSettings />}
       {section === 'areas' && <AreasSettings areas={areas} grassTypes={grassChoices} soilTypes={soilTypes} courses={courseInfo?.courses || []} onSave={onSave} />}
       {section === 'sprayers' && <SprayersSettings courseInfo={courseInfo} onSave={onSave} />}
@@ -5647,23 +5648,24 @@ function NameListEditor({ title, items, onSave, accent, presets }) {
   )
 }
 
-function PeopleSettings({ operators, directors, applicatorLicenses = {}, userRole, approver = '', onSave }) {
+function PeopleSettings({ operators, directors, applicatorLicenses = {}, userRole, userName = '', approver = '', onSave }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
       <ApplicatorsEditor operators={operators} licenses={applicatorLicenses} onSave={onSave} />
-      <DirectorsEditor directors={directors} approver={approver} role={userRole} onSave={onSave} />
+      <DirectorsEditor directors={directors} approver={approver} role={userRole} userName={userName} onSave={onSave} />
     </div>
   )
 }
 
 // Directors / approvers plus a private PIN each types to approve a spray sheet.
-function DirectorsEditor({ directors, approver = '', role, onSave }) {
+function DirectorsEditor({ directors, approver = '', role, userName = '', onSave }) {
   const [newName, setNewName] = useState('')
   const [show, setShow] = useState({})
   const [pinSet, setPinSet] = useState({})  // { name: boolean } — from the server, never the PIN
   const [draft, setDraft] = useState({})    // typed-but-unsaved PIN per director
   const [pinMsg, setPinMsg] = useState({})  // per-director "PIN saved" / error
-  const isDirector = role === 'director'
+  // A director may set anyone's PIN; a superintendent only their own.
+  const canSetPinFor = (name) => role === 'director' || (role === 'superintendent' && name === userName)
 
   const loadStatus = useCallback(() => { db.directorPinStatus().then(setPinSet).catch(() => {}) }, [])
   useEffect(() => { loadStatus() }, [loadStatus])
@@ -5693,8 +5695,8 @@ function DirectorsEditor({ directors, approver = '', role, onSave }) {
 
   return (
     <Card>
-      <p className="font-display text-base font-semibold text-slate-900 mb-1">Directors / Approvers</p>
-      <p className="font-body text-[11px] text-slate-400 mb-3">Each director sets a private PIN. They type it (and sign) to approve a spray sheet — proving it was really them.</p>
+      <p className="font-display text-base font-semibold text-slate-900 mb-1">Approve sprays</p>
+      <p className="font-body text-[11px] text-slate-400 mb-3">Directors and superintendents. Each needs a PIN — they type it (and sign) to approve a spray sheet, proving it was really them.</p>
 
       <div className="rounded-xl border border-slate-100 p-3 mb-3" style={{ backgroundColor: '#F3F7F3' }}>
         <FieldLabel noMargin>Spray approver</FieldLabel>
@@ -5713,7 +5715,7 @@ function DirectorsEditor({ directors, approver = '', role, onSave }) {
               <button onClick={() => removePerson(name)} className="text-slate-300 hover:text-red-500 transition" aria-label={`Remove ${name}`}><Trash2 size={15} /></button>
             </div>
             <FieldLabel>Approval PIN — {pinSet[name] ? 'PIN set' : 'No PIN yet'}</FieldLabel>
-            {isDirector ? (
+            {canSetPinFor(name) ? (
               <>
                 <div className="relative max-w-[220px]">
                   <input
@@ -5732,7 +5734,7 @@ function DirectorsEditor({ directors, approver = '', role, onSave }) {
                 {pinMsg[name] && <p className="font-body text-[11px] mt-1" style={{ color: pinMsg[name] === 'PIN saved' ? '#1FA463' : '#DC2626' }}>{pinMsg[name]}</p>}
               </>
             ) : (
-              <p className="font-body text-[11px] text-slate-400">Only a director can set their PIN.</p>
+              <p className="font-body text-[11px] text-slate-400">{role === 'superintendent' ? 'Only a director can set another person’s PIN.' : 'Only a director or superintendent can set a PIN.'}</p>
             )}
           </div>
         ))}
